@@ -8,6 +8,7 @@ import { HowItWorks } from './components/public/HowItWorks';
 import { WhyChooseUs } from './components/public/WhyChooseUs';
 import { ContactSection } from './components/public/ContactSection';
 import { AboutSection } from './components/public/AboutSection';
+import { TrustSection } from './components/public/TrustSection';
 import { ServiceDetailView } from './components/public/ServiceDetailView';
 import { CustomerPortal } from './components/customer/CustomerPortal';
 import { ProviderPortal } from './components/provider/ProviderPortal';
@@ -44,6 +45,7 @@ const AppContent: React.FC = () => {
           <>
             <AboutSection />
             <WhyChooseUs />
+            <TrustSection />
             <ContactSection />
           </>
         ) : activeNav === 'prefabrication' ? (
@@ -75,6 +77,7 @@ const AppContent: React.FC = () => {
             <HowItWorks />
             <WhyChooseUs />
             <AboutSection />
+            <TrustSection />
             <ContactSection />
           </>
         )}
