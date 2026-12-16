@@ -335,6 +335,24 @@ export interface OfferItem {
   serviceCategory?: string;
 }
 
+export interface SiteTestimonial {
+  id: string;
+  quote: string;
+  author: string;
+  role?: string;
+  company?: string;
+  rating?: number;
+  active?: boolean;
+}
+
+export interface SiteClient {
+  id: string;
+  name: string;
+  logoUrl?: string;
+  websiteUrl?: string;
+  active?: boolean;
+}
+
 export interface SiteContent {
   heroTagline: string;
   heroHeadline: string;
@@ -343,4 +361,6 @@ export interface SiteContent {
   aboutHeadline: string;
   aboutDescription: string;
   footerNotice: string;
+  testimonials?: SiteTestimonial[];
+  clients?: SiteClient[];
 }
