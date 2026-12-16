@@ -9,6 +9,7 @@ const SESSION_COOKIE = process.env.NODE_ENV === 'production'
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 10;
+const MAX_LOGIN_ATTEMPT_ENTRIES = 10_000;
 
 type UserRow = {
   id: string;
@@ -107,6 +108,15 @@ function isRateLimited(req: Request): boolean {
   const key = getRateLimitKey(req);
   const current = loginAttempts.get(key);
   if (!current || current.resetAt <= now) {
+    if (loginAttempts.size >= MAX_LOGIN_ATTEMPT_ENTRIES) {
+      for (const [entryKey, entry] of loginAttempts) {
+        if (entry.resetAt <= now) loginAttempts.delete(entryKey);
+      }
+      if (loginAttempts.size >= MAX_LOGIN_ATTEMPT_ENTRIES) {
+        const oldestKey = loginAttempts.keys().next().value;
+        if (oldestKey) loginAttempts.delete(oldestKey);
+      }
+    }
     loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
     return false;
   }
