@@ -86,7 +86,7 @@ interface AppContextType {
   currentUser: UserAccount | null;
   users: UserAccount[];
   login: (email: string, password: string, requiredRole?: UserRole) => Promise<{ success: boolean; message?: string; user?: UserAccount }>;
-  logout: () => void;
+  logout: () => Promise<void>;
   registerCustomer: (data: {
     name: string;
     email: string;
@@ -164,7 +164,7 @@ interface AppContextType {
 
   // Operations
   addBooking: (
-    booking: Omit<Booking, 'id' | 'bookingNumber' | 'createdAt' | 'status' | 'paymentStatus' | 'paidAmount' | 'termsAccepted'> & {
+    booking: Omit<Booking, 'id' | 'bookingNumber' | 'createdAt' | 'status' | 'paymentStatus' | 'paidAmount' | 'termsAccepted' | 'bookingType'> & {
       bookingType?: BookingType;
       paymentStatus?: PaymentStatus;
       paidAmount?: number;
@@ -577,7 +577,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Add Booking
   const addBooking = (
-    bookingData: Omit<Booking, 'id' | 'bookingNumber' | 'createdAt' | 'status' | 'paymentStatus' | 'paidAmount' | 'termsAccepted'> & {
+    bookingData: Omit<Booking, 'id' | 'bookingNumber' | 'createdAt' | 'status' | 'paymentStatus' | 'paidAmount' | 'termsAccepted' | 'bookingType'> & {
       bookingType?: BookingType;
       paymentStatus?: PaymentStatus;
       paidAmount?: number;
@@ -1122,6 +1122,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         quotations,
         invoices,
         leads,
+        payments,
         settings,
         selectedInvoice,
         setSelectedInvoice,
@@ -1133,6 +1134,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         openBookingForService,
         isTelegramModalOpen,
         setIsTelegramModalOpen,
+        activePaymentModal,
+        openPaymentModal,
+        closePaymentModal,
+        activeReceipt,
+        setActiveReceipt,
+        recordPayment,
+        updatePaymentStatus,
+        updatePaymentTerms,
+        isLegalModalOpen,
+        setIsLegalModalOpen,
+        legalModalTab,
+        setLegalModalTab,
+        openLegalModal,
         addBooking,
         updateBookingStatus,
         assignProviderToBooking,
