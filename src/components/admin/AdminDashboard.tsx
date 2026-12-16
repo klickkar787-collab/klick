@@ -57,6 +57,7 @@ import {
 export const AdminDashboard: React.FC = () => {
   const {
     currentUser,
+    cmsSaveStatus,
     openAuthModal,
     bookings,
     quotations,
@@ -775,9 +776,19 @@ export const AdminDashboard: React.FC = () => {
                   Live updates to headlines, banner text, and corporate descriptions.
                 </p>
               </div>
-              {contentSavedMsg && (
-                <span className="text-xs text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-lg">
-                  ✓ Website Content Saved!
+              {cmsSaveStatus !== 'idle' && (
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className={`text-xs font-bold px-3 py-1 rounded-lg border ${
+                    cmsSaveStatus === 'saved'
+                      ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                      : cmsSaveStatus === 'error'
+                        ? 'text-rose-700 bg-rose-50 border-rose-200'
+                        : 'text-blue-700 bg-blue-50 border-blue-200'
+                  }`}
+                >
+                  {cmsSaveStatus === 'saving' ? 'Saving changes…' : cmsSaveStatus === 'saved' ? '✓ Changes synced' : 'Save failed — please edit to retry'}
                 </span>
               )}
             </div>
