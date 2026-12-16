@@ -56,7 +56,7 @@ export const LoginModal: React.FC = () => {
 
   if (!isAuthModalOpen) return null;
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
     setSuccessMessage('');
@@ -67,7 +67,7 @@ export const LoginModal: React.FC = () => {
     }
 
     const targetRole: UserRole = activeTab === 'admin' ? 'admin' : activeTab === 'provider' ? 'provider' : 'customer';
-    const result = login(email, password, targetRole);
+    const result = await login(email, password, targetRole);
 
     if (result.success && result.user) {
       setSuccessMessage(`Welcome back, ${result.user.name}!`);
@@ -86,7 +86,7 @@ export const LoginModal: React.FC = () => {
     }
   };
 
-  const handleRegisterSubmit = (e: React.FormEvent) => {
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
 
@@ -95,12 +95,12 @@ export const LoginModal: React.FC = () => {
       return;
     }
 
-    if (password.length < 6) {
-      setErrorMessage('Password must be at least 6 characters long.');
+    if (password.length < 12 || password.length > 256) {
+      setErrorMessage('Password must be between 12 and 256 characters.');
       return;
     }
 
-    const result = registerCustomer({
+    const result = await registerCustomer({
       name: regName,
       email,
       password,
@@ -121,21 +121,6 @@ export const LoginModal: React.FC = () => {
     }
   };
 
-  const fillQuickCredentials = (role: 'admin' | 'provider' | 'customer') => {
-    setActiveTab(role);
-    setErrorMessage('');
-    setSuccessMessage('');
-    if (role === 'admin') {
-      setEmail('admin@klickkar.com');
-      setPassword('Admin@KlickKar2026');
-    } else if (role === 'provider') {
-      setEmail('rajesh.fab@klickkar.com');
-      setPassword('Vendor@123');
-    } else {
-      setEmail('anil.gupta@sharmaenterprises.in');
-      setPassword('Customer@123');
-    }
-  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fade-in">
@@ -228,34 +213,6 @@ export const LoginModal: React.FC = () => {
             <Sparkles className="w-3.5 h-3.5" />
             <span>Register</span>
           </button>
-        </div>
-
-        {/* Demo Credentials Quick-Select Pill Bar */}
-        <div className="bg-slate-50 px-6 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between text-[11px] gap-2">
-          <span className="text-slate-500 font-semibold">Quick Demo Login:</span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => fillQuickCredentials('admin')}
-              className="bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-md font-bold hover:bg-rose-100 cursor-pointer"
-            >
-              Demo Admin
-            </button>
-            <button
-              type="button"
-              onClick={() => fillQuickCredentials('provider')}
-              className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-md font-bold hover:bg-amber-100 cursor-pointer"
-            >
-              Demo Vendor
-            </button>
-            <button
-              type="button"
-              onClick={() => fillQuickCredentials('customer')}
-              className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md font-bold hover:bg-blue-100 cursor-pointer"
-            >
-              Demo Customer
-            </button>
-          </div>
         </div>
 
         {/* Form Body */}
@@ -402,7 +359,7 @@ export const LoginModal: React.FC = () => {
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Password * (Min 6 characters)
+                  Password * (Min 12 characters)
                 </label>
                 <input
                   type="password"
