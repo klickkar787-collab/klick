@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   Booking,
@@ -12,6 +12,8 @@ import {
   OfferItem,
   UserAccount,
   UserRole,
+  SiteTestimonial,
+  SiteClient,
 } from '../../types';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
 import { exportInvoicePDF } from '../../utils/pdfGenerator';
@@ -175,7 +177,16 @@ export const AdminDashboard: React.FC = () => {
 
   // Website Content CMS Form States
   const [contentForm, setContentForm] = useState(siteContent);
+  const [testimonialsJson, setTestimonialsJson] = useState(JSON.stringify(siteContent.testimonials ?? [], null, 2));
+  const [clientsJson, setClientsJson] = useState(JSON.stringify(siteContent.clients ?? [], null, 2));
+  const [contentValidationError, setContentValidationError] = useState('');
   const [contentSavedMsg, setContentSavedMsg] = useState(false);
+
+  useEffect(() => {
+    setContentForm(siteContent);
+    setTestimonialsJson(JSON.stringify(siteContent.testimonials ?? [], null, 2));
+    setClientsJson(JSON.stringify(siteContent.clients ?? [], null, 2));
+  }, [siteContent]);
 
   // User RBAC Management States
   const [showUserModal, setShowUserModal] = useState(false);
@@ -304,9 +315,23 @@ export const AdminDashboard: React.FC = () => {
   // Handlers for Content CMS
   const handleSaveContentCMS = (e: React.FormEvent) => {
     e.preventDefault();
-    updateSiteContent(contentForm);
-    setContentSavedMsg(true);
-    setTimeout(() => setContentSavedMsg(false), 3000);
+    try {
+      const testimonials = JSON.parse(testimonialsJson) as SiteTestimonial[];
+      const clients = JSON.parse(clientsJson) as SiteClient[];
+      if (!Array.isArray(testimonials) || testimonials.some((item) => !item || typeof item.id !== 'string' || !item.id.trim() || typeof item.quote !== 'string' || !item.quote.trim() || typeof item.author !== 'string' || !item.author.trim())) {
+        throw new Error('Testimonials must be an array of objects with id, quote, and author.');
+      }
+      if (!Array.isArray(clients) || clients.some((item) => !item || typeof item.id !== 'string' || !item.id.trim() || typeof item.name !== 'string' || !item.name.trim())) {
+        throw new Error('Clients must be an array of objects with id and name.');
+      }
+      updateSiteContent({ ...contentForm, testimonials, clients });
+      setContentValidationError('');
+      setContentSavedMsg(true);
+      setTimeout(() => setContentSavedMsg(false), 3000);
+    } catch (error) {
+      setContentValidationError(error instanceof Error ? error.message : 'Invalid JSON content.');
+      setContentSavedMsg(false);
+    }
   };
 
   // Handlers for User RBAC
@@ -857,6 +882,20 @@ export const AdminDashboard: React.FC = () => {
                   />
                 </div>
               </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+                <div className="space-y-2">
+                  <label className="block font-bold text-slate-700 uppercase">Testimonials (JSON)</label>
+                  <p className="text-[11px] text-slate-500">Add approved customer feedback only. Required fields: id, quote, author. Optional: role, company, rating (1–5), active.</p>
+                  <textarea rows={9} value={testimonialsJson} onChange={(e) => setTestimonialsJson(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 font-mono text-[11px] text-slate-900" spellCheck={false} />
+                </div>
+                <div className="space-y-2">
+                  <label className="block font-bold text-slate-700 uppercase">Clients & Partners (JSON)</label>
+                  <p className="text-[11px] text-slate-500">Add approved client/partner names and logo URLs. Required fields: id, name. Optional: logoUrl, websiteUrl, active.</p>
+                  <textarea rows={9} value={clientsJson} onChange={(e) => setClientsJson(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 font-mono text-[11px] text-slate-900" spellCheck={false} />
+                </div>
+              </div>
+              {contentValidationError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{contentValidationError}</p>}
 
               <div className="pt-2">
                 <button
