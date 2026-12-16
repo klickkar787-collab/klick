@@ -96,10 +96,10 @@ interface AppContextType {
     companyName?: string;
     gstin?: string;
   }) => Promise<{ success: boolean; message?: string; user?: UserAccount }>;
-  addUser: (user: Omit<UserAccount, 'id' | 'createdAt'>) => UserAccount;
-  updateUserStatus: (id: string, status: UserAccount['status']) => void;
-  resetUserPassword: (id: string, newPassword: string) => void;
-  deleteUser: (id: string) => void;
+  addUser: (user: Omit<UserAccount, 'id' | 'createdAt'>) => Promise<UserAccount>;
+  updateUserStatus: (id: string, status: UserAccount['status']) => Promise<void>;
+  resetUserPassword: (id: string, newPassword: string) => Promise<void>;
+  deleteUser: (id: string) => Promise<void>;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
   authModalTargetRole: UserRole | null;
@@ -392,6 +392,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setCurrentUser(user);
         setRoleState(user.role);
         setUsers((previous) => [user, ...previous.filter((item) => item.id !== user.id)]);
+        if (user.role === 'admin') {
+          fetch('/api/admin/users', { credentials: 'same-origin' })
+            .then(async (response) => response.ok ? response.json() : null)
+            .then((data) => {
+              if (active && Array.isArray(data?.users)) {
+                setUsers(data.users.map((item: Omit<UserAccount, 'password'>) => ({ ...item, password: '' })));
+              }
+            })
+            .catch(() => undefined);
+        }
       })
       .catch(() => {
         // No active session or temporary network issue: remain signed out.
@@ -453,6 +463,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setUsers((previous) => [user, ...previous.filter((item) => item.id !== user.id)]);
       setCurrentUser(user);
       setRole(user.role);
+      if (user.role === 'admin') {
+        const usersResponse = await fetch('/api/admin/users', { credentials: 'same-origin' });
+        const usersPayload = await usersResponse.json().catch(() => ({}));
+        if (usersResponse.ok && Array.isArray(usersPayload?.users)) {
+          setUsers(usersPayload.users.map((item: Omit<UserAccount, 'password'>) => ({ ...item, password: '' })));
+        }
+      }
       return { success: true, user };
     } catch {
       return { success: false, message: 'Unable to reach the authentication service. Please try again.' };
@@ -502,29 +519,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const addUser = (userData: Omit<UserAccount, 'id' | 'createdAt'>) => {
-    const newUser: UserAccount = {
-      ...userData,
-      id: `user-${Date.now()}`,
-      createdAt: new Date().toISOString().split('T')[0],
-      status: userData.status || 'Active',
-    };
-    setUsers((prev) => [newUser, ...prev]);
-    return newUser;
+  const addUser = async (userData: Omit<UserAccount, 'id' | 'createdAt'>) => {
+    const response = await fetch('/api/admin/users', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(userData),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload?.user) throw new Error(payload?.error || 'Unable to create user account.');
+    const user: UserAccount = { ...payload.user, password: '' };
+    setUsers((previous) => [user, ...previous.filter((item) => item.id !== user.id)]);
+    return user;
   };
 
-  const updateUserStatus = (id: string, status: UserAccount['status']) => {
-    setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, status } : u)));
+  const updateUserStatus = async (id: string, status: UserAccount['status']) => {
+    const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload?.user) throw new Error(payload?.error || 'Unable to update account status.');
+    const user: UserAccount = { ...payload.user, password: '' };
+    setUsers((previous) => previous.map((item) => item.id === id ? user : item));
   };
 
-  const resetUserPassword = (id: string, newPassword: string) => {
-    setUsers((prev) =>
-      prev.map((u) => (u.id === id ? { ...u, password: newPassword } : u))
-    );
+  const resetUserPassword = async (id: string, newPassword: string) => {
+    const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}/password`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: newPassword }),
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload?.error || 'Unable to reset account password.');
+    }
   };
 
-  const deleteUser = (id: string) => {
-    setUsers((prev) => prev.filter((u) => u.id !== id));
+  const deleteUser = async (id: string) => {
+    const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload?.error || 'Unable to disable user account.');
+    }
+    setUsers((previous) => previous.filter((item) => item.id !== id));
   };
 
   // Dynamic Service CRUD
