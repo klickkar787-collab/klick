@@ -64,8 +64,8 @@ export function createCmsRouter(pool: Pool | null): Router {
           `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
            VALUES ($1, 'cms.updated', 'site_content', 'public_bundle', $2)`,
           [res.locals.authUser.id, JSON.stringify({
-            service_count: bundle.services.length,
-            offer_count: bundle.offers.length,
+            service_count: (bundle.services as unknown[]).length,
+            offer_count: (bundle.offers as unknown[]).length,
             site_content_fields: Object.keys(bundle.siteContent as Record<string, unknown>).length,
           })],
         );
