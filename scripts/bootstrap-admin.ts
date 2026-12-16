@@ -11,7 +11,7 @@ if (!connectionString || !email || !password) {
   console.error('Set DATABASE_URL_DIRECT (or DATABASE_URL), BOOTSTRAP_ADMIN_EMAIL, and BOOTSTRAP_ADMIN_PASSWORD.');
   throw new Error('Missing database connection or bootstrap admin credentials.');
 }
-if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || password.length < 12 || password.length > 256) {
+if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 256) {
   throw new Error('Admin email or password does not meet the required format.');
 }
 
