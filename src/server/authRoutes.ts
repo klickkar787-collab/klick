@@ -208,6 +208,9 @@ export function createAuthRouter(pool: Pool | null): Router {
     if (!isSameOrigin(req)) {
       return res.status(403).json({ error: 'Request origin could not be verified.' });
     }
+    if (isRateLimited(req)) {
+      return res.status(429).json({ error: 'Too many account attempts. Please try again later.' });
+    }
     if (!requireDatabase(res, pool)) return;
 
     const body = req.body;
@@ -245,6 +248,7 @@ export function createAuthRouter(pool: Pool | null): Router {
         'INSERT INTO user_sessions (user_id, token_hash, expires_at, ip_address, user_agent) VALUES ($1, $2, $3, $4, $5)',
         [user.id, hashSessionToken(token), new Date(Date.now() + SESSION_TTL_MS), req.ip || req.socket.remoteAddress || null, (req.get('user-agent') || '').slice(0, 500) || null],
       );
+      clearRateLimit(req);
       setSessionCookie(res, token);
       return res.status(201).json({ user: toPublicUser(user) });
     } catch (error) {
