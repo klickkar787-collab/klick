@@ -145,6 +145,7 @@ export function createAuthRouter(pool: Pool | null): Router {
 
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body.password === 'string' ? body.password : '';
+    const requiredRole = body.requiredRole === 'admin' || body.requiredRole === 'provider' || body.requiredRole === 'customer' ? body.requiredRole : null;
     if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'Enter a valid email address.' });
     }
@@ -167,6 +168,9 @@ export function createAuthRouter(pool: Pool | null): Router {
 
       if (!user || !passwordValid) {
         return res.status(401).json({ error: 'Invalid email address or password.' });
+      }
+      if (requiredRole && user.role !== requiredRole) {
+        return res.status(403).json({ error: 'These credentials do not match the selected account type.' });
       }
       if (user.status !== 'active') {
         return res.status(403).json({ error: 'This account is not active. Please contact the administrator.' });
@@ -196,6 +200,56 @@ export function createAuthRouter(pool: Pool | null): Router {
     } catch (error) {
       console.error('Authentication login failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+    }
+  });
+
+
+  router.post('/register', async (req: Request, res: Response) => {
+    if (!isSameOrigin(req)) {
+      return res.status(403).json({ error: 'Request origin could not be verified.' });
+    }
+    if (!requireDatabase(res, pool)) return;
+
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ error: 'A JSON object is required.' });
+    }
+
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const phone = typeof body.phone === 'string' ? body.phone.trim().slice(0, 40) : '';
+    const companyName = typeof body.companyName === 'string' ? body.companyName.trim().slice(0, 160) : null;
+    const password = typeof body.password === 'string' ? body.password : '';
+
+    if (!name || name.length > 160 || !phone || !email || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Enter your name, a valid email, and phone number.' });
+    }
+    if (password.length < 12 || password.length > 256) {
+      return res.status(400).json({ error: 'Password must be between 12 and 256 characters.' });
+    }
+
+    try {
+      const passwordHash = await hashPassword(password);
+      const result = await pool.query<UserRow>(
+        `INSERT INTO user_accounts (email, email_normalized, full_name, phone, company_name, role, status, password_hash)
+         VALUES ($1, $2, $3, $4, $5, 'customer', 'active', $6)
+         ON CONFLICT (email_normalized) DO NOTHING
+         RETURNING id, email, full_name, phone, company_name, role, status, password_hash, created_at, last_login_at`,
+        [email, email, name, phone, companyName, passwordHash],
+      );
+      const user = result.rows[0];
+      if (!user) return res.status(409).json({ error: 'An account with this email already exists. Please log in.' });
+
+      const token = createSessionToken();
+      await pool.query(
+        'INSERT INTO user_sessions (user_id, token_hash, expires_at, ip_address, user_agent) VALUES ($1, $2, $3, $4, $5)',
+        [user.id, hashSessionToken(token), new Date(Date.now() + SESSION_TTL_MS), req.ip || req.socket.remoteAddress || null, (req.get('user-agent') || '').slice(0, 500) || null],
+      );
+      setSessionCookie(res, token);
+      return res.status(201).json({ user: toPublicUser(user) });
+    } catch (error) {
+      console.error('Authentication registration failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Account registration is temporarily unavailable.' });
     }
   });
 
