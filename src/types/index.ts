@@ -316,7 +316,7 @@ export interface UserAccount {
   companyName?: string;
   gstin?: string;
   address?: string;
-  status: 'Active' | 'Suspended' | 'Pending';
+  status: 'Active' | 'Suspended' | 'Pending' | 'Disabled';
   createdAt: string;
   lastLogin?: string;
   providerSpecialization?: string[];
