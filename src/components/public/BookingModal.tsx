@@ -37,7 +37,7 @@ export const BookingModal: React.FC = () => {
   const [preferredTimeSlot, setPreferredTimeSlot] = useState('10:00 AM - 01:00 PM');
   const [urgency, setUrgency] = useState<'Standard' | 'Urgent (Within 24 Hrs)' | 'Emergency'>('Standard');
   const [description, setDescription] = useState('');
-  const [budgetEstimate, setBudgetEstimate] = useState<number>(50000);
+  const [budgetEstimate, setBudgetEstimate] = useState<number | undefined>(50000);
 
   const [submittedBookingNumber, setSubmittedBookingNumber] = useState<string | null>(null);
 
@@ -46,7 +46,7 @@ export const BookingModal: React.FC = () => {
       setServiceId(preselectedServiceId);
       const s = services.find((srv) => srv.id === preselectedServiceId);
       if (s) {
-        setBudgetEstimate(s.basePrice);
+        setBudgetEstimate(s.priceOnRequest ? undefined : s.basePrice);
       }
     }
   }, [preselectedServiceId, services]);
@@ -69,7 +69,7 @@ export const BookingModal: React.FC = () => {
       preferredDate: preferredDate || new Date().toISOString().split('T')[0],
       preferredTimeSlot: preferredTimeSlot,
       description: description || `Requirement for ${selectedSrv.name} at ${serviceArea}`,
-      budgetEstimate: Number(budgetEstimate),
+      budgetEstimate: selectedSrv.priceOnRequest ? undefined : Number(budgetEstimate),
       urgency: urgency,
     });
 
@@ -162,7 +162,7 @@ export const BookingModal: React.FC = () => {
                   onChange={(e) => {
                     setServiceId(e.target.value);
                     const s = services.find((x) => x.id === e.target.value);
-                    if (s) setBudgetEstimate(s.basePrice);
+                    if (s) setBudgetEstimate(s.priceOnRequest ? undefined : s.basePrice);
                   }}
                   className="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-hidden focus:border-blue-600 bg-white"
                   required
@@ -190,6 +190,13 @@ export const BookingModal: React.FC = () => {
                 </select>
               </div>
             </div>
+
+            {services.find((service) => service.id === serviceId)?.priceOnRequest && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+                <strong className="block">Price on Request</strong>
+                Final pricing will be shared after property details, location, and verification. No fixed estimate is added to this booking.
+              </div>
+            )}
 
             {/* Customer Details */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
