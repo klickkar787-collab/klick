@@ -31,6 +31,7 @@ interface ServiceMeta {
   hsnSac: string;
   basePrice: number;
   unit: string;
+  priceOnRequest?: boolean;
   heroImage: string;
   description: string;
   specs: string[];
@@ -383,6 +384,7 @@ const SERVICE_CATALOG: Record<string, ServiceMeta> = {
     tagline: 'Industrial Sheds, Factory Land Leasing & PEB Warehouse Rentals in Noida & NCR',
     hsnSac: '9972',
     basePrice: 50000,
+    priceOnRequest: true,
     unit: 'consultancy & setup',
     heroImage: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=80&w=1200&auto=format&fit=crop',
     description:
@@ -517,7 +519,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey })
             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs space-y-2 font-mono">
               <div className="flex justify-between">
                 <span className="text-slate-500">Starting Price:</span>
-                <strong className="text-blue-700 font-bold">{formatINR(meta.basePrice)} {meta.unit}</strong>
+                <strong className="text-blue-700 font-bold">{meta.priceOnRequest ? 'Price on Request' : `${formatINR(meta.basePrice)} ${meta.unit}`}</strong>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">GST Rate:</span>
