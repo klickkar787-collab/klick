@@ -23,7 +23,7 @@ function toPublicUser(row: DbUser) {
     phone: row.phone || '',
     ...(row.company_name ? { companyName: row.company_name } : {}),
     role: row.role,
-    status: row.status === 'active' ? 'Active' : row.status === 'suspended' ? 'Suspended' : 'Pending',
+    status: row.status === 'active' ? 'Active' : row.status === 'suspended' ? 'Suspended' : row.status === 'disabled' ? 'Disabled' : 'Pending',
     createdAt: new Date(row.created_at).toISOString().slice(0, 10),
     ...(row.last_login_at ? { lastLogin: new Date(row.last_login_at).toISOString() } : {}),
   };
