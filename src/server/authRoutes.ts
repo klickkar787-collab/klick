@@ -30,7 +30,7 @@ type PublicUser = {
   phone: string;
   companyName?: string;
   role: UserRow['role'];
-  status: 'Active' | 'Suspended' | 'Pending';
+  status: 'Active' | 'Suspended' | 'Pending' | 'Disabled';
   createdAt: string;
   lastLogin?: string;
 };
