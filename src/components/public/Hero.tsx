@@ -33,7 +33,7 @@ export const Hero: React.FC = () => {
   const [showVideoModal, setShowVideoModal] = useState<boolean>(false);
 
   const selectedService = services.find((s) => s.id === calcServiceId) || services[0];
-  const calculatedEstimate = (selectedService?.basePrice || 1000) * calcQuantity;
+  const calculatedEstimate = selectedService?.priceOnRequest ? null : (selectedService?.basePrice || 1000) * calcQuantity;
 
   return (
     <div className="relative bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white overflow-hidden">
@@ -180,42 +180,45 @@ export const Hero: React.FC = () => {
                   >
                     {services.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name} ({formatINR(s.basePrice)} {s.unit})
+                        {s.name} ({s.priceOnRequest ? 'Price on Request' : `${formatINR(s.basePrice)} ${s.unit}`})
                       </option>
                     ))}
                   </select>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <div className="flex-1">
-                    <label className="text-slate-300 font-semibold block mb-1.5">Quantity / Scope ({selectedService.unit}):</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={1000}
-                      value={calcQuantity}
-                      onChange={(e) => setCalcQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                      className="w-full bg-slate-800 border border-slate-600 text-white rounded-xl h-11 px-3 text-sm font-mono text-center font-bold focus:outline-hidden focus:border-blue-500"
-                    />
+                {selectedService?.priceOnRequest ? (
+                  <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-3 text-sm font-bold text-amber-300">
+                    Price on Request — final quotation after property details and verification.
                   </div>
-
-                  <div className="text-right">
-                    <div className="text-slate-400 text-[11px]">Estimated Price</div>
-                    <div className="text-lg font-bold font-mono text-emerald-400">
-                      {formatINR(calculatedEstimate)}
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1">
+                      <label className="text-slate-300 font-semibold block mb-1.5">Quantity / Scope ({selectedService.unit}):</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={1000}
+                        value={calcQuantity}
+                        onChange={(e) => setCalcQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+                        className="w-full bg-slate-800 border border-slate-600 text-white rounded-xl h-11 px-3 text-sm font-mono text-center font-bold focus:outline-hidden focus:border-blue-500"
+                      />
+                    </div>
+                    <div className="text-right">
+                      <div className="text-slate-400 text-[11px]">Estimated Price</div>
+                      <div className="text-lg font-bold font-mono text-emerald-400">{formatINR(calculatedEstimate ?? 0)}</div>
                     </div>
                   </div>
-                </div>
+                )}
 
                 <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
                   <span className="text-[11px] text-slate-400">
-                    + 18% GST input credit eligible
+                    {selectedService?.priceOnRequest ? 'Final commercial terms shared after verification' : '+ 18% GST input credit eligible'}
                   </span>
                   <button
                     onClick={() => openBookingForService(selectedService.id)}
                     className="bg-blue-600 hover:bg-blue-500 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1 shadow-xs"
                   >
-                    <span>Lock Estimate</span>
+                    <span>{selectedService?.priceOnRequest ? 'Request Property Quote' : 'Lock Estimate'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
