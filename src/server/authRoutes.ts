@@ -182,15 +182,25 @@ export function createAuthRouter(pool: Pool | null): Router {
       const ipAddress = req.ip || req.socket.remoteAddress || null;
       const userAgent = (req.get('user-agent') || '').slice(0, 500) || null;
 
-      await pool.query(
-        `INSERT INTO user_sessions (user_id, token_hash, expires_at, ip_address, user_agent)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [user.id, tokenHash, expiresAt, ipAddress, userAgent],
-      );
-      await pool.query(
-        'UPDATE user_accounts SET last_login_at = now(), updated_at = now() WHERE id = $1',
-        [user.id],
-      );
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO user_sessions (user_id, token_hash, expires_at, ip_address, user_agent)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [user.id, tokenHash, expiresAt, ipAddress, userAgent],
+        );
+        await client.query(
+          'UPDATE user_accounts SET last_login_at = now(), updated_at = now() WHERE id = $1',
+          [user.id],
+        );
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
 
       clearRateLimit(req);
       setSessionCookie(res, token);
