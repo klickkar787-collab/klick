@@ -1,0 +1,174 @@
+import { Router, Request, Response, RequestHandler } from 'express';
+import type { Pool } from 'pg';
+import { hashPassword } from './authCrypto.ts';
+import { requireAuthenticated } from './authRoutes.ts';
+
+type DbUser = {
+  id: string;
+  email: string;
+  full_name: string;
+  phone: string | null;
+  company_name: string | null;
+  role: 'admin' | 'provider' | 'customer';
+  status: 'active' | 'pending' | 'suspended' | 'disabled';
+  created_at: Date | string;
+  last_login_at: Date | string | null;
+};
+
+function toPublicUser(row: DbUser) {
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.full_name,
+    phone: row.phone || '',
+    ...(row.company_name ? { companyName: row.company_name } : {}),
+    role: row.role,
+    status: row.status === 'active' ? 'Active' : row.status === 'suspended' ? 'Suspended' : 'Pending',
+    createdAt: new Date(row.created_at).toISOString().slice(0, 10),
+    ...(row.last_login_at ? { lastLogin: new Date(row.last_login_at).toISOString() } : {}),
+  };
+}
+
+function isSameOrigin(req: Request): boolean {
+  const origin = req.get('origin');
+  const host = req.get('host');
+  if (!origin || !host) return false;
+  try {
+    return new URL(origin).host.toLowerCase() === host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function validId(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+}
+
+export function createAdminRouter(pool: Pool | null): Router {
+  const router = Router();
+  const adminOnly: RequestHandler = pool
+    ? requireAuthenticated(pool, 'admin')
+    : (_req, res) => { res.status(503).json({ error: 'Authentication service is temporarily unavailable.' }); };
+  router.use(adminOnly);
+
+  router.get('/users', async (_req: Request, res: Response) => {
+    if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+    try {
+      const result = await pool.query<DbUser>(
+        `SELECT id, email, full_name, phone, company_name, role, status, created_at, last_login_at
+         FROM user_accounts
+         ORDER BY created_at DESC`,
+      );
+      return res.json({ users: result.rows.map(toPublicUser) });
+    } catch (error) {
+      console.error('Admin user list failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to load user accounts.' });
+    }
+  });
+
+  router.post('/users', async (req: Request, res: Response) => {
+    if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+    if (!isSameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const body = req.body;
+    const name = typeof body?.name === 'string' ? body.name.trim() : '';
+    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const password = typeof body?.password === 'string' ? body.password : '';
+    const phone = typeof body?.phone === 'string' ? body.phone.trim().slice(0, 40) : '';
+    const companyName = typeof body?.companyName === 'string' ? body.companyName.trim().slice(0, 160) : null;
+    const role = body?.role === 'provider' || body?.role === 'customer' ? body.role : null;
+
+    if (!name || name.length > 160 || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !role) {
+      return res.status(400).json({ error: 'Enter a valid name, email, and account role.' });
+    }
+    if (password.length < 12 || password.length > 256) {
+      return res.status(400).json({ error: 'Password must be between 12 and 256 characters.' });
+    }
+
+    try {
+      const passwordHash = await hashPassword(password);
+      const result = await pool.query<DbUser>(
+        `INSERT INTO user_accounts (email, email_normalized, full_name, phone, company_name, role, status, password_hash)
+         VALUES ($1, $1, $2, $3, $4, $5, 'active', $6)
+         ON CONFLICT (email_normalized) DO NOTHING
+         RETURNING id, email, full_name, phone, company_name, role, status, created_at, last_login_at`,
+        [email, name, phone || null, companyName, role, passwordHash],
+      );
+      if (!result.rows[0]) return res.status(409).json({ error: 'An account with this email already exists.' });
+      return res.status(201).json({ user: toPublicUser(result.rows[0]) });
+    } catch (error) {
+      console.error('Admin user creation failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to create user account.' });
+    }
+  });
+
+  router.patch('/users/:id/status', async (req: Request, res: Response) => {
+    if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+    if (!isSameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const id = req.params.id;
+    const statusMap: Record<string, DbUser['status']> = { Active: 'active', Pending: 'pending', Suspended: 'suspended' };
+    const status = statusMap[String(req.body?.status || '')];
+    if (!validId(id) || !status) return res.status(400).json({ error: 'Invalid user or account status.' });
+    if (res.locals.authUser?.id === id && status !== 'active') {
+      return res.status(400).json({ error: 'You cannot suspend or disable your own active admin session.' });
+    }
+    try {
+      const result = await pool.query<DbUser>(
+        `UPDATE user_accounts SET status = $2, updated_at = now()
+         WHERE id = $1
+         RETURNING id, email, full_name, phone, company_name, role, status, created_at, last_login_at`,
+        [id, status],
+      );
+      if (!result.rows[0]) return res.status(404).json({ error: 'User account not found.' });
+      if (status !== 'active') {
+        await pool.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+      }
+      return res.json({ user: toPublicUser(result.rows[0]) });
+    } catch (error) {
+      console.error('Admin user status update failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to update account status.' });
+    }
+  });
+
+  router.patch('/users/:id/password', async (req: Request, res: Response) => {
+    if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+    if (!isSameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const id = req.params.id;
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!validId(id) || password.length < 12 || password.length > 256) {
+      return res.status(400).json({ error: 'Invalid user or password. Password must be 12 to 256 characters.' });
+    }
+    try {
+      const passwordHash = await hashPassword(password);
+      const result = await pool.query('UPDATE user_accounts SET password_hash = $2, password_changed_at = now(), updated_at = now() WHERE id = $1', [id, passwordHash]);
+      if (!result.rowCount) return res.status(404).json({ error: 'User account not found.' });
+      await pool.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+      return res.status(204).end();
+    } catch (error) {
+      console.error('Admin password reset failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to reset account password.' });
+    }
+  });
+
+  router.delete('/users/:id', async (req: Request, res: Response) => {
+    if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+    if (!isSameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const id = req.params.id;
+    if (!validId(id) || res.locals.authUser?.id === id) {
+      return res.status(400).json({ error: 'Invalid user or self-deletion is not allowed.' });
+    }
+    try {
+      const result = await pool.query(
+        "UPDATE user_accounts SET status = 'disabled', updated_at = now() WHERE id = $1",
+        [id],
+      );
+      if (!result.rowCount) return res.status(404).json({ error: 'User account not found.' });
+      await pool.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+      return res.status(204).end();
+    } catch (error) {
+      console.error('Admin user disable failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to disable user account.' });
+    }
+  });
+
+  return router;
+}
