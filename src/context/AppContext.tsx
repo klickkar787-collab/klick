@@ -27,7 +27,6 @@ import {
   INITIAL_QUOTATIONS,
   INITIAL_INVOICES,
   INITIAL_TELEGRAM_LEADS,
-  INITIAL_USERS,
   INITIAL_OFFERS,
   INITIAL_SITE_CONTENT,
   INITIAL_PAYMENTS,
@@ -86,7 +85,7 @@ interface AppContextType {
   // Authentication & RBAC
   currentUser: UserAccount | null;
   users: UserAccount[];
-  login: (email: string, password: string, requiredRole?: UserRole) => { success: boolean; message?: string; user?: UserAccount };
+  login: (email: string, password: string, requiredRole?: UserRole) => Promise<{ success: boolean; message?: string; user?: UserAccount }>;
   logout: () => void;
   registerCustomer: (data: {
     name: string;
@@ -96,7 +95,7 @@ interface AppContextType {
     address?: string;
     companyName?: string;
     gstin?: string;
-  }) => { success: boolean; message?: string; user?: UserAccount };
+  }) => Promise<{ success: boolean; message?: string; user?: UserAccount }>;
   addUser: (user: Omit<UserAccount, 'id' | 'createdAt'>) => UserAccount;
   updateUserStatus: (id: string, status: UserAccount['status']) => void;
   resetUserPassword: (id: string, newPassword: string) => void;
@@ -226,33 +225,14 @@ const STORAGE_KEYS = {
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Authentication & Users
-  const [users, setUsers] = useState<UserAccount[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.USERS);
-      return saved ? JSON.parse(saved) : INITIAL_USERS;
-    } catch {
-      return INITIAL_USERS;
-    }
-  });
-
-  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.AUTH_USER);
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
-
-  const [role, setRoleState] = useState<UserRole>(() => {
-    if (currentUser) return currentUser.role;
-    const saved = localStorage.getItem(STORAGE_KEYS.ROLE);
-    return (saved as UserRole) || 'customer';
-  });
+  // Authentication state is hydrated only from the server session; never trust localStorage for identity.
+  const [users, setUsers] = useState<UserAccount[]>([]);
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [role, setRoleState] = useState<UserRole>('customer');
 
   const setRole = (newRole: UserRole) => {
     setRoleState(newRole);
-    localStorage.setItem(STORAGE_KEYS.ROLE, newRole);
+    // UI role is a display state only; authorization is enforced by server sessions.
   };
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -398,16 +378,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(payments));
   }, [payments]);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
-  }, [users]);
-
-  useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem(STORAGE_KEYS.AUTH_USER, JSON.stringify(currentUser));
-    } else {
-      localStorage.removeItem(STORAGE_KEYS.AUTH_USER);
-    }
-  }, [currentUser]);
+    let active = true;
+    fetch('/api/auth/me', { credentials: 'same-origin' })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((payload) => {
+        if (!active || !payload?.user) return;
+        const serverUser = payload.user as Omit<UserAccount, 'password'>;
+        const user: UserAccount = { ...serverUser, password: '' };
+        setCurrentUser(user);
+        setRoleState(user.role);
+        setUsers((previous) => [user, ...previous.filter((item) => item.id !== user.id)]);
+      })
+      .catch(() => {
+        // No active session or temporary network issue: remain signed out.
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(services));
@@ -445,51 +431,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
   }, [settings]);
 
-  // Auth Operations
-  const login = (email: string, password: string, requiredRole?: UserRole) => {
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanPassword = password.trim();
-
-    const user = users.find(
-      (u) => u.email.toLowerCase() === cleanEmail && u.password === cleanPassword
-    );
-
-    if (!user) {
-      return { success: false, message: 'Invalid email address or password. Please check your credentials.' };
+  // Auth Operations: server-issued HttpOnly session cookie is the source of truth.
+  const login = async (email: string, password: string, requiredRole?: UserRole) => {
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, requiredRole }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.user) {
+        return { success: false, message: payload?.error || 'Authentication failed. Please verify your credentials.' };
+      }
+      const serverUser = payload.user as Omit<UserAccount, 'password'>;
+      const user: UserAccount = { ...serverUser, password: '' };
+      setUsers((previous) => [user, ...previous.filter((item) => item.id !== user.id)]);
+      setCurrentUser(user);
+      setRole(user.role);
+      return { success: true, user };
+    } catch {
+      return { success: false, message: 'Unable to reach the authentication service. Please try again.' };
     }
-
-    if (user.status === 'Suspended') {
-      return { success: false, message: 'This account has been suspended by administration. Contact Info@klickkar.com.' };
-    }
-
-    if (requiredRole && user.role !== requiredRole) {
-      const roleName = requiredRole === 'admin' ? 'Administrator' : requiredRole === 'provider' ? 'Vendor / Technician' : 'Customer';
-      return {
-        success: false,
-        message: `These credentials belong to a ${user.role.toUpperCase()} account. Please switch to the ${roleName} login tab.`,
-      };
-    }
-
-    const updatedUser = {
-      ...user,
-      lastLogin: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-    };
-
-    setUsers((prev) => prev.map((u) => (u.id === user.id ? updatedUser : u)));
-    setCurrentUser(updatedUser);
-    setRole(updatedUser.role);
-    setIsAuthModalOpen(false);
-
-    return { success: true, user: updatedUser };
   };
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch {
+      // Clear local UI state even if the network is unavailable; server session will expire naturally.
+    }
     setCurrentUser(null);
     setRole('customer');
+    setUsers([]);
     setActiveNav('home');
   };
 
-  const registerCustomer = (data: {
+  const registerCustomer = async (data: {
     name: string;
     email: string;
     password: string;
@@ -498,34 +476,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     companyName?: string;
     gstin?: string;
   }) => {
-    const cleanEmail = data.email.trim().toLowerCase();
-    const existing = users.find((u) => u.email.toLowerCase() === cleanEmail);
-
-    if (existing) {
-      return { success: false, message: 'An account with this email already exists. Please log in.' };
+    try {
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.user) {
+        return { success: false, message: payload?.error || 'Registration failed.' };
+      }
+      const serverUser = payload.user as Omit<UserAccount, 'password'>;
+      const user: UserAccount = { ...serverUser, password: '' };
+      setUsers((previous) => [user, ...previous.filter((item) => item.id !== user.id)]);
+      setCurrentUser(user);
+      setRole('customer');
+      return { success: true, user };
+    } catch {
+      return { success: false, message: 'Unable to reach the registration service. Please try again.' };
     }
-
-    const newUser: UserAccount = {
-      id: `cust-${Date.now()}`,
-      name: data.name.trim(),
-      email: cleanEmail,
-      password: data.password.trim(),
-      phone: data.phone.trim(),
-      role: 'customer',
-      status: 'Active',
-      address: data.address?.trim() || 'Noida, Uttar Pradesh',
-      companyName: data.companyName?.trim() || '',
-      gstin: data.gstin?.trim() || '',
-      createdAt: new Date().toISOString().split('T')[0],
-      lastLogin: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-    };
-
-    setUsers((prev) => [newUser, ...prev]);
-    setCurrentUser(newUser);
-    setRole('customer');
-    setIsAuthModalOpen(false);
-
-    return { success: true, user: newUser };
   };
 
   const addUser = (userData: Omit<UserAccount, 'id' | 'createdAt'>) => {
@@ -1101,7 +1071,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const resetAllData = () => {
-    setUsers(INITIAL_USERS);
+    setUsers([]);
     setCurrentUser(null);
     setRole('customer');
     setServices(INITIAL_SERVICES);
