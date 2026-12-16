@@ -62,3 +62,23 @@ test('auth endpoints fail closed when the database is not configured', async () 
     assert.equal(logout.status, 503);
   });
 });
+
+test('auth login rate limit blocks repeated attempts from one client', async () => {
+  await withAuthServer(async (baseUrl) => {
+    const headers = { 'Content-Type': 'application/json', Origin: baseUrl };
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const response = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
+      });
+      assert.equal(response.status, 503);
+    }
+    const blocked = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
+    });
+    assert.equal(blocked.status, 429);
+  });
+});
