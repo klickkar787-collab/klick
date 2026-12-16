@@ -105,24 +105,37 @@ export function createAdminRouter(pool: Pool | null): Router {
     if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
     if (!isSameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     const id = req.params.id;
-    const statusMap: Record<string, DbUser['status']> = { Active: 'active', Pending: 'pending', Suspended: 'suspended' };
+    const statusMap: Record<string, DbUser['status']> = { Active: 'active', Pending: 'pending', Suspended: 'suspended', Disabled: 'disabled' };
     const status = statusMap[String(req.body?.status || '')];
     if (!validId(id) || !status) return res.status(400).json({ error: 'Invalid user or account status.' });
     if (res.locals.authUser?.id === id && status !== 'active') {
       return res.status(400).json({ error: 'You cannot suspend or disable your own active admin session.' });
     }
     try {
-      const result = await pool.query<DbUser>(
-        `UPDATE user_accounts SET status = $2, updated_at = now()
-         WHERE id = $1
-         RETURNING id, email, full_name, phone, company_name, role, status, created_at, last_login_at`,
-        [id, status],
-      );
-      if (!result.rows[0]) return res.status(404).json({ error: 'User account not found.' });
-      if (status !== 'active') {
-        await pool.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const result = await client.query<DbUser>(
+          `UPDATE user_accounts SET status = $2, updated_at = now()
+           WHERE id = $1
+           RETURNING id, email, full_name, phone, company_name, role, status, created_at, last_login_at`,
+          [id, status],
+        );
+        if (!result.rows[0]) {
+          await client.query('ROLLBACK');
+          return res.status(404).json({ error: 'User account not found.' });
+        }
+        if (status !== 'active') {
+          await client.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+        }
+        await client.query('COMMIT');
+        return res.json({ user: toPublicUser(result.rows[0]) });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
       }
-      return res.json({ user: toPublicUser(result.rows[0]) });
     } catch (error) {
       console.error('Admin user status update failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to update account status.' });
@@ -139,10 +152,23 @@ export function createAdminRouter(pool: Pool | null): Router {
     }
     try {
       const passwordHash = await hashPassword(password);
-      const result = await pool.query('UPDATE user_accounts SET password_hash = $2, password_changed_at = now(), updated_at = now() WHERE id = $1', [id, passwordHash]);
-      if (!result.rowCount) return res.status(404).json({ error: 'User account not found.' });
-      await pool.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
-      return res.status(204).end();
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const result = await client.query('UPDATE user_accounts SET password_hash = $2, password_changed_at = now(), updated_at = now() WHERE id = $1', [id, passwordHash]);
+        if (!result.rowCount) {
+          await client.query('ROLLBACK');
+          return res.status(404).json({ error: 'User account not found.' });
+        }
+        await client.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+        await client.query('COMMIT');
+        return res.status(204).end();
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
     } catch (error) {
       console.error('Admin password reset failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to reset account password.' });
@@ -157,13 +183,26 @@ export function createAdminRouter(pool: Pool | null): Router {
       return res.status(400).json({ error: 'Invalid user or self-deletion is not allowed.' });
     }
     try {
-      const result = await pool.query(
-        "UPDATE user_accounts SET status = 'disabled', updated_at = now() WHERE id = $1",
-        [id],
-      );
-      if (!result.rowCount) return res.status(404).json({ error: 'User account not found.' });
-      await pool.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
-      return res.status(204).end();
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const result = await client.query(
+          "UPDATE user_accounts SET status = 'disabled', updated_at = now() WHERE id = $1",
+          [id],
+        );
+        if (!result.rowCount) {
+          await client.query('ROLLBACK');
+          return res.status(404).json({ error: 'User account not found.' });
+        }
+        await client.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+        await client.query('COMMIT');
+        return res.status(204).end();
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
     } catch (error) {
       console.error('Admin user disable failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to disable user account.' });
