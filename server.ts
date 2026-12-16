@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { pool } from './src/server/db.ts';
 import { createAuthRouter } from './src/server/authRoutes.ts';
+import { createAdminRouter } from './src/server/adminRoutes.ts';
 
 dotenv.config();
 
@@ -12,10 +13,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 const port = parseInt(process.env.PORT || '3000', 10);
 
 app.use(express.json({ limit: '32kb' }));
 app.use('/api/auth', createAuthRouter(pool));
+app.use('/api/admin', createAdminRouter(pool));
 
 const apiKey = process.env.GEMINI_API_KEY;
 let aiClient: GoogleGenAI | null = null;
