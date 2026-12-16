@@ -28,14 +28,17 @@ export type PaymentMode =
   | 'IMPS'
   | 'Bank Transfer'
   | 'Demand Draft (DD)'
-  | 'Cash on Site';
+  | 'Cash on Site'
+  | 'Bank Transfer (NEFT/RTGS)';
 
 export type PaymentStatus =
   | 'Pending'
   | 'Paid'
   | 'Partially Paid'
   | 'Failed'
-  | 'Refunded';
+  | 'Refunded'
+  | 'Unpaid'
+  | 'Cancelled';
 
 export type PaymentPlanType =
   | 'Advance Payment'
