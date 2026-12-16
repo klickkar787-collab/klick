@@ -244,6 +244,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const [activeNav, setActiveNav] = useState<string>('home');
+  const [cmsLoaded, setCmsLoaded] = useState(false);
 
   // Dynamic Services CMS
   const [services, setServices] = useState<ServiceItem[]>(() => {
@@ -408,6 +409,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/cms', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((payload) => {
+        if (!active || !payload?.bundle) return;
+        const bundle = payload.bundle as { services?: ServiceItem[]; offers?: OfferItem[]; siteContent?: Partial<SiteContent> };
+        if (Array.isArray(bundle.services)) setServices(bundle.services);
+        if (Array.isArray(bundle.offers)) setOffers(bundle.offers);
+        if (bundle.siteContent && typeof bundle.siteContent === 'object') {
+          setSiteContent((previous) => ({ ...previous, ...bundle.siteContent }));
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => { if (active) setCmsLoaded(true); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!cmsLoaded || currentUser?.role !== 'admin') return;
+    fetch('/api/cms', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bundle: { services, offers, siteContent } }),
+    }).catch(() => undefined);
+  }, [cmsLoaded, currentUser?.role, services, offers, siteContent]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(services));
