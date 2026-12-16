@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   UserRole,
   Booking,
@@ -106,6 +106,7 @@ interface AppContextType {
   openAuthModal: (targetRole?: UserRole) => void;
 
   // Data & Dynamic CMS
+  cmsSaveStatus: 'idle' | 'saving' | 'saved' | 'error';
   services: ServiceItem[];
   addService: (service: Omit<ServiceItem, 'id'>) => ServiceItem;
   updateService: (service: ServiceItem) => void;
@@ -245,6 +246,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [activeNav, setActiveNav] = useState<string>('home');
   const [cmsLoaded, setCmsLoaded] = useState(false);
+  const [cmsSaveStatus, setCmsSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const cmsSaveQueue = useRef<Promise<void>>(Promise.resolve());
+  const cmsSaveVersion = useRef(0);
 
   // Dynamic Services CMS
   const [services, setServices] = useState<ServiceItem[]>(() => {
@@ -430,12 +434,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     if (!cmsLoaded || currentUser?.role !== 'admin') return;
-    fetch('/api/cms', {
-      method: 'PUT',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bundle: { services, offers, siteContent } }),
-    }).catch(() => undefined);
+
+    const version = ++cmsSaveVersion.current;
+    const payload = JSON.stringify({ bundle: { services, offers, siteContent } });
+    setCmsSaveStatus('saving');
+
+    const debounce = window.setTimeout(() => {
+      cmsSaveQueue.current = cmsSaveQueue.current
+        .catch(() => undefined)
+        .then(async () => {
+          const response = await fetch('/api/cms', {
+            method: 'PUT',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+          });
+          if (!response.ok) {
+            const result = await response.json().catch(() => ({}));
+            throw new Error(result?.error || 'CMS save failed');
+          }
+          if (version === cmsSaveVersion.current) setCmsSaveStatus('saved');
+        })
+        .catch(() => {
+          if (version === cmsSaveVersion.current) setCmsSaveStatus('error');
+        });
+    }, 500);
+
+    return () => window.clearTimeout(debounce);
   }, [cmsLoaded, currentUser?.role, services, offers, siteContent]);
 
   useEffect(() => {
@@ -1183,6 +1208,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setIsAuthModalOpen,
         authModalTargetRole,
         openAuthModal,
+        cmsSaveStatus,
         services,
         addService,
         updateService,
