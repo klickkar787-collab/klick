@@ -15,7 +15,10 @@ if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || passwor
   throw new Error('Admin email or password does not meet the required format.');
 }
 
-const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10_000 });
+const databaseUrl = connectionString as string;
+const adminEmail = email as string;
+const adminPassword = password as string;
+const pool = new Pool({ connectionString: databaseUrl, max: 1, connectionTimeoutMillis: 10_000 });
 
 async function main() {
   const client = await pool.connect();
@@ -27,11 +30,11 @@ async function main() {
       throw new Error('An admin account already exists. Bootstrap is one-time and will not modify it.');
     }
 
-    const passwordHash = await hashPassword(password);
+    const passwordHash = await hashPassword(adminPassword);
     await client.query(
       `INSERT INTO user_accounts (email, email_normalized, full_name, role, status, password_hash)
        VALUES ($1, $1, $2, 'admin', 'active', $3)`,
-      [email, name, passwordHash],
+      [adminEmail, name, passwordHash],
     );
     await client.query('COMMIT');
     console.log('Initial development admin account created.');
