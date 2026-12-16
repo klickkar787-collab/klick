@@ -378,6 +378,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(payments));
   }, [payments]);
   useEffect(() => {
+    // Remove legacy browser-stored identity and plaintext demo-account data.
+    localStorage.removeItem(STORAGE_KEYS.AUTH_USER);
+    localStorage.removeItem(STORAGE_KEYS.USERS);
+    localStorage.removeItem(STORAGE_KEYS.ROLE);
     let active = true;
     fetch('/api/auth/me', { credentials: 'same-origin' })
       .then(async (response) => response.ok ? response.json() : null)
