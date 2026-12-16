@@ -86,15 +86,35 @@ export function createAdminRouter(pool: Pool | null): Router {
 
     try {
       const passwordHash = await hashPassword(password);
-      const result = await pool.query<DbUser>(
-        `INSERT INTO user_accounts (email, email_normalized, full_name, phone, company_name, role, status, password_hash)
-         VALUES ($1, $1, $2, $3, $4, $5, 'active', $6)
-         ON CONFLICT (email_normalized) DO NOTHING
-         RETURNING id, email, full_name, phone, company_name, role, status, created_at, last_login_at`,
-        [email, name, phone || null, companyName, role, passwordHash],
-      );
-      if (!result.rows[0]) return res.status(409).json({ error: 'An account with this email already exists.' });
-      return res.status(201).json({ user: toPublicUser(result.rows[0]) });
+      const client = await pool.connect();
+      let createdUser: DbUser | undefined;
+      try {
+        await client.query('BEGIN');
+        const result = await client.query<DbUser>(
+          `INSERT INTO user_accounts (email, email_normalized, full_name, phone, company_name, role, status, password_hash)
+           VALUES ($1, $1, $2, $3, $4, $5, 'active', $6)
+           ON CONFLICT (email_normalized) DO NOTHING
+           RETURNING id, email, full_name, phone, company_name, role, status, created_at, last_login_at`,
+          [email, name, phone || null, companyName, role, passwordHash],
+        );
+        createdUser = result.rows[0];
+        if (!createdUser) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: 'An account with this email already exists.' });
+        }
+        await client.query(
+          `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+           VALUES ($1, 'user.created', 'user', $2, $3)`,
+          [res.locals.authUser.id, createdUser.id, JSON.stringify({ role })],
+        );
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+      return res.status(201).json({ user: toPublicUser(createdUser) });
     } catch (error) {
       console.error('Admin user creation failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to create user account.' });
@@ -128,6 +148,11 @@ export function createAdminRouter(pool: Pool | null): Router {
         if (status !== 'active') {
           await client.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
         }
+        await client.query(
+          `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+           VALUES ($1, 'user.status_changed', 'user', $2, $3)`,
+          [res.locals.authUser.id, id, JSON.stringify({ status })],
+        );
         await client.query('COMMIT');
         return res.json({ user: toPublicUser(result.rows[0]) });
       } catch (error) {
@@ -161,6 +186,11 @@ export function createAdminRouter(pool: Pool | null): Router {
           return res.status(404).json({ error: 'User account not found.' });
         }
         await client.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+        await client.query(
+          `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+           VALUES ($1, 'user.password_reset', 'user', $2, $3)`,
+          [res.locals.authUser.id, id, JSON.stringify({ sessions_revoked: true })],
+        );
         await client.query('COMMIT');
         return res.status(204).end();
       } catch (error) {
@@ -195,6 +225,11 @@ export function createAdminRouter(pool: Pool | null): Router {
           return res.status(404).json({ error: 'User account not found.' });
         }
         await client.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+        await client.query(
+          `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+           VALUES ($1, 'user.disabled', 'user', $2, $3)`,
+          [res.locals.authUser.id, id, JSON.stringify({ sessions_revoked: true })],
+        );
         await client.query('COMMIT');
         return res.status(204).end();
       } catch (error) {
