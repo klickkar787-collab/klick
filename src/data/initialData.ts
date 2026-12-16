@@ -236,6 +236,7 @@ export const INITIAL_SERVICES: ServiceItem[] = [
     hsnSac: '9972',
     description: 'Turnkey industrial land leasing, warehouse sheds setup, commercial property verification, and customized PEB industrial sheds in Noida & Greater Noida.',
     basePrice: 50000,
+    priceOnRequest: true,
     unit: 'consultancy',
     imageUrl: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=80&w=800&auto=format&fit=crop',
     features: ['Verified industrial authority clearances', 'Direct owner negotiations', 'Complete legal documentation', 'Custom structure design support'],
