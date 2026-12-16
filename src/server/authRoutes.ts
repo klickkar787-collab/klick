@@ -231,9 +231,11 @@ export function createAuthRouter(pool: Pool | null): Router {
       return res.status(400).json({ error: 'Password must be between 12 and 256 characters.' });
     }
 
+    const client = await pool.connect();
     try {
+      await client.query('BEGIN');
       const passwordHash = await hashPassword(password);
-      const result = await pool.query<UserRow>(
+      const result = await client.query<UserRow>(
         `INSERT INTO user_accounts (email, email_normalized, full_name, phone, company_name, role, status, password_hash)
          VALUES ($1, $2, $3, $4, $5, 'customer', 'active', $6)
          ON CONFLICT (email_normalized) DO NOTHING
@@ -241,19 +243,26 @@ export function createAuthRouter(pool: Pool | null): Router {
         [email, email, name, phone, companyName, passwordHash],
       );
       const user = result.rows[0];
-      if (!user) return res.status(409).json({ error: 'An account with this email already exists. Please log in.' });
+      if (!user) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'An account with this email already exists. Please log in.' });
+      }
 
       const token = createSessionToken();
-      await pool.query(
+      await client.query(
         'INSERT INTO user_sessions (user_id, token_hash, expires_at, ip_address, user_agent) VALUES ($1, $2, $3, $4, $5)',
         [user.id, hashSessionToken(token), new Date(Date.now() + SESSION_TTL_MS), req.ip || req.socket.remoteAddress || null, (req.get('user-agent') || '').slice(0, 500) || null],
       );
+      await client.query('COMMIT');
       clearRateLimit(req);
       setSessionCookie(res, token);
       return res.status(201).json({ user: toPublicUser(user) });
     } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
       console.error('Authentication registration failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Account registration is temporarily unavailable.' });
+    } finally {
+      client.release();
     }
   });
 
