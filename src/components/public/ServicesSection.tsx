@@ -131,7 +131,7 @@ export const ServicesSection: React.FC = () => {
                 <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
                   <div>
                     <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">
-                      Starting At
+                      {service.priceOnRequest ? 'Pricing' : 'Starting At'}
                     </span>
                     <div className="font-extrabold text-base text-slate-900 font-mono">
                       {service.priceOnRequest ? 'Price on Request' : <>{formatINR(service.basePrice)}{' '}
