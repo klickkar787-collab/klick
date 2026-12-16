@@ -165,6 +165,7 @@ export const AdminDashboard: React.FC = () => {
   const [serviceDesc, setServiceDesc] = useState('');
   const [serviceFeatures, setServiceFeatures] = useState('');
   const [servicePopular, setServicePopular] = useState(false);
+  const [servicePriceOnRequest, setServicePriceOnRequest] = useState(false);
 
   // Offers Management States
   const [showOfferModal, setShowOfferModal] = useState(false);
@@ -241,6 +242,7 @@ export const AdminDashboard: React.FC = () => {
     setServiceDesc('');
     setServiceFeatures('Heavy-duty grade materials\nPrecision engineering\n1-Year comprehensive warranty');
     setServicePopular(false);
+    setServicePriceOnRequest(false);
     setShowServiceModal(true);
   };
 
@@ -255,6 +257,7 @@ export const AdminDashboard: React.FC = () => {
     setServiceDesc(s.description);
     setServiceFeatures(s.features.join('\n'));
     setServicePopular(!!s.popular);
+    setServicePriceOnRequest(!!s.priceOnRequest);
     setShowServiceModal(true);
   };
 
@@ -277,6 +280,7 @@ export const AdminDashboard: React.FC = () => {
         description: serviceDesc,
         features: featArray,
         popular: servicePopular,
+        priceOnRequest: servicePriceOnRequest,
       });
     } else {
       addService({
@@ -743,7 +747,7 @@ export const AdminDashboard: React.FC = () => {
                     </div>
 
                     <div className="text-xs font-black text-blue-700">
-                      {formatINR(s.basePrice)} <span className="text-slate-500 font-normal">{s.unit}</span>
+                      {s.priceOnRequest ? 'Price on Request' : <>{formatINR(s.basePrice)} <span className="text-slate-500 font-normal">{s.unit}</span></>}
                     </div>
 
                     <p className="text-xs text-slate-600 line-clamp-2">{s.description}</p>
@@ -1612,8 +1616,9 @@ export const AdminDashboard: React.FC = () => {
                     type="number"
                     value={servicePrice}
                     onChange={(e) => setServicePrice(Number(e.target.value))}
-                    required
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
+                    required={!servicePriceOnRequest}
+                    disabled={servicePriceOnRequest}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono disabled:opacity-50"
                   />
                 </div>
 
@@ -1628,6 +1633,11 @@ export const AdminDashboard: React.FC = () => {
                   />
                 </div>
               </div>
+
+              <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700">
+                <input type="checkbox" checked={servicePriceOnRequest} onChange={(e) => setServicePriceOnRequest(e.target.checked)} />
+                Show price as “Price on Request” (no public fixed estimate)
+              </label>
 
               <div>
                 <label className="block font-bold text-slate-700 uppercase mb-1">Image URL</label>
