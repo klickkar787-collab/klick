@@ -3,16 +3,16 @@ import test from 'node:test';
 import express from 'express';
 import { createAuthRouter } from '../src/server/authRoutes.ts';
 
-async function withAuthServer(run: (baseUrl: string) => Promise<void>) {
+async function withAuthServer(run: (baseUrl: string) => Promise<void>, clientHost = '127.0.0.1') {
   const app = express();
   app.use(express.json());
   app.use('/api/auth', createAuthRouter(null));
-  const server = app.listen(0, '127.0.0.1');
+  const server = app.listen(0, '0.0.0.0');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Could not start auth test server');
   try {
-    await run(`http://127.0.0.1:${address.port}`);
+    await run(`http://${clientHost}:${address.port}`);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
@@ -80,5 +80,5 @@ test('auth login rate limit blocks repeated attempts from one client', async () 
       body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
     });
     assert.equal(blocked.status, 429);
-  });
+  }, '127.0.0.2');
 });
