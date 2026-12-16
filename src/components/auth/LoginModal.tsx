@@ -246,10 +246,10 @@ export const LoginModal: React.FC = () => {
                     required
                     placeholder={
                       activeTab === 'admin'
-                        ? 'admin@klickkar.com'
+                        ? 'admin@example.com'
                         : activeTab === 'provider'
-                        ? 'rajesh.fab@klickkar.com'
-                        : 'anil.gupta@sharmaenterprises.in'
+                        ? 'vendor@example.com'
+                        : 'customer@example.com'
                     }
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
                   />
@@ -261,9 +261,6 @@ export const LoginModal: React.FC = () => {
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
                     Password
                   </label>
-                  <span className="text-[11px] text-slate-400 font-mono">
-                    {activeTab === 'admin' ? 'Admin@KlickKar2026' : activeTab === 'provider' ? 'Vendor@123' : 'Customer@123'}
-                  </span>
                 </div>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
