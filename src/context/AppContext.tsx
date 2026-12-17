@@ -1314,6 +1314,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             location: lead.location || 'Noida NCR',
             budget: lead.budget || 'In Discussion',
             message: initialMessage,
+            chatHistory: session.messages.slice(-20).map((entry) => ({
+              sender: entry.role === 'user' ? 'user' : 'bot',
+              message: entry.text,
+            })),
           },
         }),
       }).then(async (response) => {
