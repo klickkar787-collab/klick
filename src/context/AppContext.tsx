@@ -326,11 +326,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     return () => { active = false; };
   }, [currentUser?.id, currentUser?.role, propertyLoadAttempt]);
-  const fetchPropertyLeadPage = async (offset: number, replace: boolean, isActive: () => boolean = () => true): Promise<void> => {
-    if (currentUser?.role !== 'admin') return;
+  const fetchPropertyLeadPage = async (cursor: { createdAt: string; id: string } | null, replace: boolean, isActive: () => boolean = () => true): Promise<void> => {
+    if (currentUser?.role !== 'admin' || propertyLeadsRequestRef.current) return;
+    propertyLeadsRequestRef.current = true;
     setPropertyLeadsLoading(true);
     try {
-      const response = await fetch(`/api/properties/enquiries/admin?limit=200&offset=${offset}`, {
+      const params = new URLSearchParams({ limit: '200' });
+      if (cursor) {
+        params.set('beforeCreatedAt', cursor.createdAt);
+        params.set('beforeId', cursor.id);
+      }
+      const response = await fetch(`/api/properties/enquiries/admin?${params.toString()}`, {
         credentials: 'same-origin',
         cache: 'no-store',
       });
@@ -362,29 +368,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? [...databaseLeads, ...previous.filter((lead) => !databaseLeads.some((item) => item.id === lead.id))]
           : [...previous, ...uniquePage];
       });
-      propertyLeadsOffsetRef.current = Number.isInteger(payload.nextOffset) ? payload.nextOffset : offset + databaseLeads.length;
-      setPropertyLeadsHasMore(payload.hasMore === true);
+      propertyLeadsCursorRef.current = payload.nextCursor
+        && typeof payload.nextCursor.createdAt === 'string'
+        && typeof payload.nextCursor.id === 'string'
+        ? payload.nextCursor
+        : null;
+      setPropertyLeadsHasMore(payload.hasMore === true && Boolean(propertyLeadsCursorRef.current));
     } catch (error) {
       console.error('Admin property enquiries load failed:', error instanceof Error ? error.message : 'Unknown error');
     } finally {
+      propertyLeadsRequestRef.current = false;
       if (isActive()) setPropertyLeadsLoading(false);
     }
   };
 
   const loadMorePropertyLeads = async (): Promise<void> => {
-    if (propertyLeadsLoading || !propertyLeadsHasMore) return;
-    await fetchPropertyLeadPage(propertyLeadsOffsetRef.current, false);
+    if (propertyLeadsLoading || propertyLeadsRequestRef.current || !propertyLeadsHasMore || !propertyLeadsCursorRef.current) return;
+    await fetchPropertyLeadPage(propertyLeadsCursorRef.current, false);
   };
 
   useEffect(() => {
     if (currentUser?.role !== 'admin') {
       setPropertyLeadsHasMore(false);
-      propertyLeadsOffsetRef.current = 0;
+      propertyLeadsCursorRef.current = null;
       return;
     }
     let active = true;
-    propertyLeadsOffsetRef.current = 0;
-    void fetchPropertyLeadPage(0, true, () => active);
+    propertyLeadsCursorRef.current = null;
+    void fetchPropertyLeadPage(null, true, () => active);
     return () => { active = false; };
   }, [currentUser?.id, currentUser?.role]);
 
@@ -461,7 +472,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const [propertyLeadsHasMore, setPropertyLeadsHasMore] = useState(false);
   const [propertyLeadsLoading, setPropertyLeadsLoading] = useState(false);
-  const propertyLeadsOffsetRef = useRef(0);
+  const propertyLeadsCursorRef = useRef<{ createdAt: string; id: string } | null>(null);
+  const propertyLeadsRequestRef = useRef(false);
 
   const [aiSessions, setAiSessions] = useState<AIChatSession[]>(() => {
     try {
