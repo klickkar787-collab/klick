@@ -1297,10 +1297,10 @@ export const AdminDashboard: React.FC = () => {
             <div>
               <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <Send className="w-5 h-5 text-sky-500" />
-                <span>Captured Telegram & AI Chat Leads</span>
+                <span>Captured Website, Telegram & AI Chat Leads</span>
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Direct two-way messaging, lead qualification, and one-click booking conversion.
+                Lead review, internal notes, qualification, and one-click booking conversion.
               </p>
             </div>
           </div>
@@ -1336,7 +1336,7 @@ export const AdminDashboard: React.FC = () => {
                     <div>
                       <div className="font-bold text-sm text-slate-900">{activeLeadForReply.name}</div>
                       <div className="text-xs text-slate-500">
-                        Phone: {activeLeadForReply.phone} • TG ID: {activeLeadForReply.telegramChatId}
+                        Phone: {activeLeadForReply.phone} • {activeLeadForReply.telegramChatId ? 'Telegram lead' : 'Website enquiry'}
                       </div>
                     </div>
 
@@ -1382,7 +1382,7 @@ export const AdminDashboard: React.FC = () => {
                   <form onSubmit={handleSendLeadReply} className="flex gap-2">
                     <input
                       type="text"
-                      placeholder="Type official reply to client's Telegram..."
+                      placeholder={activeLeadForReply.telegramChatId ? 'Type reply to Telegram lead...' : 'Add internal lead note...'}
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
                       className="flex-1 bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
