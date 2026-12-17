@@ -1,11 +1,12 @@
 import 'dotenv/config';
-import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const migrationFile = path.resolve(here, '../db/migrations/0001_initial_schema.sql');
+const migrationsDir = path.resolve(here, '../db/migrations');
 const connectionString = process.env.DATABASE_URL_DIRECT || process.env.DATABASE_URL;
 
 if (!connectionString) {
@@ -21,9 +22,13 @@ const pool = new Pool({
 });
 
 async function main() {
-  const sql = await readFile(migrationFile, 'utf8');
-  const client = await pool.connect();
+  const files = (await readdir(migrationsDir))
+    .filter((file) => /^\d{4}_[a-z0-9_]+\.sql$/i.test(file))
+    .sort();
 
+  if (files.length === 0) throw new Error('No numbered SQL migrations were found.');
+
+  const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query("SELECT pg_advisory_xact_lock(hashtext('klickkar_schema_migrations'))");
@@ -35,32 +40,37 @@ async function main() {
       )
     `);
 
-    const existing = await client.query(
-      'SELECT checksum FROM schema_migrations WHERE version = $1',
-      ['0001_initial_schema'],
-    );
+    let appliedCount = 0;
+    for (const file of files) {
+      const version = file.replace(/\.sql$/i, '');
+      const sql = await readFile(path.join(migrationsDir, file), 'utf8');
+      const checksum = createHash('sha256').update(sql).digest('hex');
+      const existing = await client.query(
+        'SELECT checksum FROM schema_migrations WHERE version = $1',
+        [version],
+      );
 
-    const { createHash } = await import('node:crypto');
-    const checksum = createHash('sha256').update(sql).digest('hex');
-
-    if (existing.rowCount) {
-      if (existing.rows[0].checksum !== checksum) {
-        throw new Error('Migration checksum mismatch. Do not edit an applied migration; create a new migration instead.');
+      if (existing.rowCount) {
+        if (existing.rows[0].checksum !== checksum) {
+          throw new Error(`Migration checksum mismatch for ${version}. Do not edit an applied migration; create a new migration instead.`);
+        }
+        console.log(`Migration ${version} already applied.`);
+        continue;
       }
-      await client.query('COMMIT');
-      console.log('Migration 0001_initial_schema is already applied.');
-      return;
+
+      await client.query(sql);
+      await client.query(
+        'INSERT INTO schema_migrations (version, checksum) VALUES ($1, $2)',
+        [version, checksum],
+      );
+      appliedCount += 1;
+      console.log(`Migration ${version} applied.`);
     }
 
-    await client.query(sql);
-    await client.query(
-      'INSERT INTO schema_migrations (version, checksum) VALUES ($1, $2)',
-      ['0001_initial_schema', checksum],
-    );
     await client.query('COMMIT');
-    console.log('Migration 0001_initial_schema applied successfully.');
+    console.log(appliedCount ? `Applied ${appliedCount} migration(s) successfully.` : 'Database schema is already up to date.');
   } catch (error) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => undefined);
     throw error;
   } finally {
     client.release();
