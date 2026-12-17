@@ -367,6 +367,11 @@ export function createPropertyRouter(pool: Pool | null): Router {
          RETURNING created_at`,
         [req.params.id, res.locals.authUser.id, message],
       );
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'property_lead.note_added', 'lead', $2, $3::jsonb)`,
+        [res.locals.authUser.id, req.params.id, JSON.stringify({ status: lead.rows[0].status })],
+      );
       await client.query('COMMIT');
       return res.status(201).json({
         success: true,
