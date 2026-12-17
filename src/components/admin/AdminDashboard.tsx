@@ -98,7 +98,7 @@ export const AdminDashboard: React.FC = () => {
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'services' | 'content_offers' | 'bookings' | 'invoices' | 'quotations' | 'leads' | 'users_rbac' | 'settings'
+    'overview' | 'services' | 'property' | 'content_offers' | 'bookings' | 'invoices' | 'quotations' | 'leads' | 'users_rbac' | 'settings'
   >('overview');
 
   const [bookingFilter, setBookingFilter] = useState<string>('All');
@@ -529,6 +529,18 @@ export const AdminDashboard: React.FC = () => {
         </button>
 
         <button
+          onClick={() => setActiveTab('property')}
+          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+            activeTab === 'property'
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Building2 className="w-4 h-4" />
+          <span>Property Inventory</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('content_offers')}
           className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'content_offers'
@@ -614,6 +626,8 @@ export const AdminDashboard: React.FC = () => {
       </div>
 
       {/* TAB 1: OVERVIEW & ANALYTICS */}
+            {activeTab === 'property' && <PropertyAdminPanel />}
+
       {activeTab === 'overview' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
