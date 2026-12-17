@@ -2011,11 +2011,14 @@ export const AdminDashboard: React.FC = () => {
               <div>
                 <label className="block font-bold text-slate-700 uppercase mb-1">Password *</label>
                 <input
-                  type="text"
+                  type="password"
                   value={newUserPass}
                   onChange={(e) => setNewUserPass(e.target.value)}
                   required
-                  placeholder="Set initial password"
+                  minLength={12}
+                  maxLength={256}
+                  autoComplete="new-password"
+                  placeholder="Set initial password (12+ characters)"
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
                 />
               </div>
@@ -2087,11 +2090,14 @@ export const AdminDashboard: React.FC = () => {
                   New Password
                 </label>
                 <input
-                  type="text"
+                  type="password"
                   required
+                  minLength={12}
+                  maxLength={256}
+                  autoComplete="new-password"
                   value={newPassVal}
                   onChange={(e) => setNewPassVal(e.target.value)}
-                  placeholder="Enter new password"
+                  placeholder="Enter new password (12+ characters)"
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
                 />
               </div>
