@@ -27,6 +27,7 @@ export const PropertyPage: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const visible = useMemo(() => properties.filter((property) => {
     const matchesCategory = category === 'all' || property.category === category;
@@ -44,23 +45,35 @@ export const PropertyPage: React.FC = () => {
     setError('');
   };
 
-  const submitEnquiry = (event: React.FormEvent) => {
+  const submitEnquiry = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!enquiry || !name.trim() || !phone.trim()) return;
-    const normalizedPhone = phone.replace(/[\s()-]/g, '');
-    if (!/^(?:\+91)?[6-9]\d{9}$/.test(normalizedPhone)) {
+    if (!enquiry || !name.trim() || !phone.trim() || submitting) return;
+    const normalizedPhone = phone.replace(/[\\s()-]/g, '');
+    if (!/^(?:\\+91)?[6-9]\\d{9}$/.test(normalizedPhone)) {
       setError('Valid Indian mobile number enter karein.');
       return;
     }
-    addTelegramLead({
-      name: name.trim(),
-      phone: normalizedPhone,
-      serviceRequired: `Property for Sale: ${enquiry.title} (${enquiry.category})`,
-      location: enquiry.location,
-      budget: formatPropertyPrice(enquiry.askingPrice),
-      initialMessage: `Buyer enquiry for ${enquiry.title}. Asking: ${formatPropertyPrice(enquiry.askingPrice)}. Notes: ${notes.trim() || 'Site visit requested.'}`,
-    });
-    setSuccess(true);
+    setSubmitting(true);
+    setError('');
+    const serviceRequired = `Property for Sale: ${enquiry.title} (${enquiry.category})`;
+    const budget = formatPropertyPrice(enquiry.askingPrice);
+    const initialMessage = `Buyer enquiry for ${enquiry.title}. Asking: ${budget}. Notes: ${notes.trim() || 'Site visit requested.'}`;
+    try {
+      const response = await fetch('/api/properties/enquiries', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enquiry: { name: name.trim(), phone: normalizedPhone, serviceRequired, location: enquiry.location, budget, message: initialMessage } }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error || 'Enquiry submit nahi ho payi.');
+      addTelegramLead({ name: name.trim(), phone: normalizedPhone, serviceRequired, location: enquiry.location, budget, initialMessage });
+      setSuccess(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Enquiry submit nahi ho payi.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -150,7 +163,7 @@ export const PropertyPage: React.FC = () => {
                   <textarea rows={3} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" placeholder="Site visit / property details..." />
                 </label>
                 {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
-                <button type="submit" className="w-full rounded-xl bg-rose-600 text-white p-3 text-xs font-bold">Submit Enquiry</button>
+                <button type="submit" disabled={submitting} className="w-full rounded-xl bg-rose-600 text-white p-3 text-xs font-bold disabled:opacity-50">{submitting ? 'Submitting…' : 'Submit Enquiry'}</button>
               </form>
             )}
           </div>
