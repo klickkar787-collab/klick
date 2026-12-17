@@ -1,0 +1,221 @@
+import { Router, Request, Response } from 'express';
+import type { Pool } from 'pg';
+import { requireAuthenticated } from './authRoutes.ts';
+
+const CATEGORIES = new Set([
+  'Residential Property',
+  'Commercial Property',
+  'Industrial Property',
+  'Farm House',
+  'Agricultural Property',
+]);
+const AVAILABILITY = 'Available for Sale';
+const MAX_IMAGES = 10;
+const MAX_TEXT = 12000;
+
+type PropertyInput = {
+  title: string;
+  category: string;
+  location: string;
+  plotArea: string;
+  builtUpArea: string;
+  askingPrice: number | null;
+  availability: string;
+  imageUrl: string;
+  additionalImages: string[];
+  description: string;
+  features: string[];
+  isSample: boolean;
+  isPublished: boolean;
+};
+
+function sameOrigin(req: Request): boolean {
+  const origin = req.get('origin');
+  const host = req.get('host');
+  if (!origin || !host) return false;
+  try { return new URL(origin).host.toLowerCase() === host.toLowerCase(); }
+  catch { return false; }
+}
+
+function safeText(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+function safeImageUrl(value: unknown): string {
+  const raw = safeText(value, 2048);
+  if (!raw) return '';
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' ? url.toString() : '';
+  } catch { return ''; }
+}
+
+function parseProperty(value: unknown): PropertyInput | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const title = safeText(raw.title, 180);
+  const category = safeText(raw.category, 60);
+  const location = safeText(raw.location, 240);
+  const availability = safeText(raw.availability, 40) || AVAILABILITY;
+  const priceValue = raw.askingPrice;
+  const askingPrice = priceValue === null || priceValue === undefined || priceValue === ''
+    ? null : Number(priceValue);
+  const additionalImages = Array.isArray(raw.additionalImages)
+    ? raw.additionalImages.slice(0, MAX_IMAGES).map(safeImageUrl).filter(Boolean)
+    : [];
+  const features = Array.isArray(raw.features)
+    ? raw.features.slice(0, 30).map((item) => safeText(item, 240)).filter(Boolean)
+    : [];
+  if (!title || !category || !CATEGORIES.has(category) || !location) return null;
+  if (availability !== AVAILABILITY) return null;
+  if (askingPrice !== null && (!Number.isFinite(askingPrice) || askingPrice < 0 || askingPrice > 999999999999)) return null;
+  const description = safeText(raw.description, MAX_TEXT);
+  return {
+    title, category, location,
+    plotArea: safeText(raw.plotArea, 120),
+    builtUpArea: safeText(raw.builtUpArea, 120),
+    askingPrice,
+    availability,
+    imageUrl: safeImageUrl(raw.imageUrl),
+    additionalImages,
+    description,
+    features,
+    isSample: raw.isSample === true,
+    isPublished: raw.isPublished === true,
+  };
+}
+
+function toClient(row: Record<string, any>) {
+  return {
+    id: row.id,
+    title: row.title,
+    category: row.category,
+    location: row.location,
+    plotArea: row.plot_area || '',
+    builtUpArea: row.built_up_area || '',
+    askingPrice: row.asking_price === null ? null : Number(row.asking_price),
+    availability: row.availability,
+    imageUrl: row.image_url || '',
+    additionalImages: row.additional_images || [],
+    description: row.description || '',
+    features: row.features || [],
+    isSample: row.is_sample === true,
+    isPublished: row.is_published === true,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+const SELECT_FIELDS = `id, title, category, location, plot_area, built_up_area,
+  asking_price, availability, image_url, additional_images, description,
+  features, is_sample, is_published, created_at, updated_at`;
+
+export function createPropertyRouter(pool: Pool | null): Router {
+  const router = Router();
+  if (!pool) {
+    router.get('/', (_req, res) => res.status(503).json({ error: 'Property service unavailable.' }));
+    router.all('/', (_req, res) => res.status(503).json({ error: 'Property service unavailable.' }));
+    return router;
+  }
+
+  router.get('/', async (_req: Request, res: Response) => {
+    try {
+      const result = await pool.query(
+        `SELECT ${SELECT_FIELDS} FROM property_listings
+         WHERE is_published = true AND availability = $1
+         ORDER BY updated_at DESC`,
+        [AVAILABILITY],
+      );
+      return res.json({ properties: result.rows.map(toClient) });
+    } catch (error) {
+      console.error('Public property read failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to load properties.' });
+    }
+  });
+
+  router.get('/admin', requireAuthenticated(pool, 'admin'), async (_req: Request, res: Response) => {
+    try {
+      const result = await pool.query(`SELECT ${SELECT_FIELDS} FROM property_listings ORDER BY updated_at DESC`);
+      return res.json({ properties: result.rows.map(toClient) });
+    } catch (error) {
+      console.error('Admin property read failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to load property inventory.' });
+    }
+  });
+
+  router.post('/', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const property = parseProperty(req.body?.property);
+    if (!property) return res.status(400).json({ error: 'Invalid property details. Check category, title, location, price and image URLs.' });
+    try {
+      const result = await pool.query(
+        `INSERT INTO property_listings
+         (title, category, location, plot_area, built_up_area, asking_price, availability,
+          image_url, additional_images, description, features, is_sample, is_published, created_by, updated_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::jsonb,$12,$13,$14,$14)
+         RETURNING ${SELECT_FIELDS}`,
+        [property.title, property.category, property.location, property.plotArea, property.builtUpArea,
+         property.askingPrice, property.availability, property.imageUrl, JSON.stringify(property.additionalImages),
+         property.description, JSON.stringify(property.features), property.isSample, property.isPublished,
+         res.locals.authUser.id],
+      );
+      await pool.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'property.created', 'property_listing', $2, $3::jsonb)`,
+        [res.locals.authUser.id, result.rows[0].id, JSON.stringify({ category: property.category, is_published: property.isPublished })],
+      );
+      return res.status(201).json({ property: toClient(result.rows[0]) });
+    } catch (error) {
+      console.error('Property create failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to create property.' });
+    }
+  });
+
+  router.put('/:id', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const property = parseProperty(req.body?.property);
+    if (!property) return res.status(400).json({ error: 'Invalid property details.' });
+    try {
+      const result = await pool.query(
+        `UPDATE property_listings SET title=$2, category=$3, location=$4, plot_area=$5,
+          built_up_area=$6, asking_price=$7, availability=$8, image_url=$9,
+          additional_images=$10::jsonb, description=$11, features=$12::jsonb,
+          is_sample=$13, is_published=$14, updated_by=$15, updated_at=now()
+         WHERE id=$1 RETURNING ${SELECT_FIELDS}`,
+        [req.params.id, property.title, property.category, property.location, property.plotArea,
+         property.builtUpArea, property.askingPrice, property.availability, property.imageUrl,
+         JSON.stringify(property.additionalImages), property.description, JSON.stringify(property.features),
+         property.isSample, property.isPublished, res.locals.authUser.id],
+      );
+      if (!result.rows[0]) return res.status(404).json({ error: 'Property not found.' });
+      await pool.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'property.updated', 'property_listing', $2, $3::jsonb)`,
+        [res.locals.authUser.id, req.params.id, JSON.stringify({ category: property.category, is_published: property.isPublished })],
+      );
+      return res.json({ property: toClient(result.rows[0]) });
+    } catch (error) {
+      console.error('Property update failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to update property.' });
+    }
+  });
+
+  router.delete('/:id', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    try {
+      const result = await pool.query('DELETE FROM property_listings WHERE id=$1 RETURNING id, title', [req.params.id]);
+      if (!result.rows[0]) return res.status(404).json({ error: 'Property not found.' });
+      await pool.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'property.deleted', 'property_listing', $2, $3::jsonb)`,
+        [res.locals.authUser.id, req.params.id, JSON.stringify({ title: result.rows[0].title })],
+      );
+      return res.json({ success: true });
+    } catch (error) {
+      console.error('Property delete failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to delete property.' });
+    }
+  });
+
+  return router;
+}
