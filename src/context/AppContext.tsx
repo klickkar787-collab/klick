@@ -1336,6 +1336,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             return previous;
           }
           const now = new Date().toISOString();
+          const localChatHistory = session.messages.slice(-20)
+            .filter((entry) => entry.text.trim())
+            .map((entry) => ({
+              sender: entry.role === 'user' ? 'user' as const : 'bot' as const,
+              message: entry.text,
+              timestamp: entry.timestamp || now,
+            }));
           const newLead: TelegramLead = {
             id: leadId,
             telegramChatId: '',
@@ -1347,16 +1354,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             budget: lead.budget || 'In Discussion',
             status: 'New',
             createdAt: now,
-            chatHistory: session.messages.slice(-20).map((entry) => ({
-              sender: entry.role === 'user' ? 'user' as const : 'bot' as const,
-              message: entry.text,
-              timestamp: entry.timestamp || now,
-            })).filter((entry) => entry.message.trim()).length > 0
-              ? session.messages.slice(-20).map((entry) => ({
-                  sender: entry.role === 'user' ? 'user' as const : 'bot' as const,
-                  message: entry.text,
-                  timestamp: entry.timestamp || now,
-                })).filter((entry) => entry.message.trim())
+            chatHistory: localChatHistory.length > 0
+              ? localChatHistory
               : [{ sender: 'user' as const, message: initialMessage, timestamp: now }],
           };
           return [newLead, ...previous];
