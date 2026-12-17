@@ -223,6 +223,42 @@ export function createPropertyRouter(pool: Pool | null): Router {
     }
   });
 
+  router.patch('/enquiries/admin/:id/status', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const allowedStatuses = new Set(['New', 'Contacted', 'Qualified', 'Converted', 'Closed']);
+    const status = safeText(req.body?.status, 20);
+    if (!allowedStatuses.has(status)) return res.status(400).json({ error: 'Invalid lead status.' });
+
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const lead = await client.query(
+        `UPDATE leads SET status = $2, updated_at = now()
+         WHERE id = $1 AND source = 'property_marketplace'
+         RETURNING id, status`,
+        [req.params.id, status],
+      );
+      if (!lead.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Website enquiry not found.' });
+      }
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'property_lead.status_changed', 'lead', $2, $3::jsonb)`,
+        [res.locals.authUser.id, req.params.id, JSON.stringify({ status })],
+      );
+      await client.query('COMMIT');
+      return res.json({ success: true, status: lead.rows[0].status });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Website enquiry status update failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to update lead status.' });
+    } finally {
+      client?.release();
+    }
+  });
+
   router.post('/enquiries/admin/:id/notes', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     const message = safeText(req.body?.message, 2000);
