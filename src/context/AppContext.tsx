@@ -1294,6 +1294,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (session.leadCaptured?.phone) {
       const lead = session.leadCaptured;
+      const leadPhone = typeof lead.phone === 'string' ? lead.phone : '';
+      if (!leadPhone.trim()) return;
       const initialMessage = session.messages.filter((message) => message.role === 'user').slice(-1)[0]?.text
         || `Lead captured through KlickKar AI Assistant (${session.messages.length} messages exchanged).`;
       void fetch('/api/properties/ai-leads', {
@@ -1303,7 +1305,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         body: JSON.stringify({
           lead: {
             name: lead.name || 'AI Chat Customer',
-            phone: lead.phone,
+            phone: leadPhone,
             serviceRequired: lead.serviceRequired || 'Engineering Service',
             location: lead.location || 'Noida NCR',
             budget: lead.budget || 'In Discussion',
@@ -1317,7 +1319,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         const leadId = String(payload.leadId);
         setLeads((previous) => {
-          if (previous.some((item) => item.id === leadId || (item.phone && item.phone.replace(/[\s()-]/g, '') === lead.phone.replace(/[\s()-]/g, '')))) {
+          if (previous.some((item) => item.id === leadId || (item.phone && item.phone.replace(/[\s()-]/g, '') === leadPhone.replace(/[\s()-]/g, '')))) {
             return previous;
           }
           const now = new Date().toISOString();
@@ -1326,7 +1328,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             telegramChatId: '',
             username: '',
             name: lead.name || 'AI Chat Customer',
-            phone: lead.phone,
+            phone: leadPhone,
             serviceRequired: lead.serviceRequired || 'Engineering Service',
             location: lead.location || 'Noida NCR',
             budget: lead.budget || 'In Discussion',
