@@ -236,8 +236,10 @@ export function createPropertyRouter(pool: Pool | null): Router {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     const property = parseProperty(req.body?.property);
     if (!property) return res.status(400).json({ error: 'Invalid property details. Check category, title, location, price and image URLs.' });
+    const client = await pool.connect();
     try {
-      const result = await pool.query(
+      await client.query('BEGIN');
+      const result = await client.query(
         `INSERT INTO property_listings
          (title, category, location, plot_area, built_up_area, asking_price, availability,
           image_url, additional_images, description, features, is_sample, is_published, created_by, updated_by)
@@ -248,15 +250,19 @@ export function createPropertyRouter(pool: Pool | null): Router {
          property.description, JSON.stringify(property.features), property.isSample, property.isPublished,
          res.locals.authUser.id],
       );
-      await pool.query(
+      await client.query(
         `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
          VALUES ($1, 'property.created', 'property_listing', $2, $3::jsonb)`,
         [res.locals.authUser.id, result.rows[0].id, JSON.stringify({ category: property.category, is_published: property.isPublished })],
       );
+      await client.query('COMMIT');
       return res.status(201).json({ property: toClient(result.rows[0]) });
     } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
       console.error('Property create failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to create property.' });
+    } finally {
+      client.release();
     }
   });
 
@@ -264,8 +270,10 @@ export function createPropertyRouter(pool: Pool | null): Router {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     const property = parseProperty(req.body?.property);
     if (!property) return res.status(400).json({ error: 'Invalid property details.' });
+    const client = await pool.connect();
     try {
-      const result = await pool.query(
+      await client.query('BEGIN');
+      const result = await client.query(
         `UPDATE property_listings SET title=$2, category=$3, location=$4, plot_area=$5,
           built_up_area=$6, asking_price=$7, availability=$8, image_url=$9,
           additional_images=$10::jsonb, description=$11, features=$12::jsonb,
@@ -276,33 +284,49 @@ export function createPropertyRouter(pool: Pool | null): Router {
          JSON.stringify(property.additionalImages), property.description, JSON.stringify(property.features),
          property.isSample, property.isPublished, res.locals.authUser.id],
       );
-      if (!result.rows[0]) return res.status(404).json({ error: 'Property not found.' });
-      await pool.query(
+      if (!result.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Property not found.' });
+      }
+      await client.query(
         `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
          VALUES ($1, 'property.updated', 'property_listing', $2, $3::jsonb)`,
         [res.locals.authUser.id, req.params.id, JSON.stringify({ category: property.category, is_published: property.isPublished })],
       );
+      await client.query('COMMIT');
       return res.json({ property: toClient(result.rows[0]) });
     } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
       console.error('Property update failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to update property.' });
+    } finally {
+      client.release();
     }
   });
 
   router.delete('/:id', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const client = await pool.connect();
     try {
-      const result = await pool.query('DELETE FROM property_listings WHERE id=$1 RETURNING id, title', [req.params.id]);
-      if (!result.rows[0]) return res.status(404).json({ error: 'Property not found.' });
-      await pool.query(
+      await client.query('BEGIN');
+      const result = await client.query('DELETE FROM property_listings WHERE id=$1 RETURNING id, title', [req.params.id]);
+      if (!result.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Property not found.' });
+      }
+      await client.query(
         `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
          VALUES ($1, 'property.deleted', 'property_listing', $2, $3::jsonb)`,
         [res.locals.authUser.id, req.params.id, JSON.stringify({ title: result.rows[0].title })],
       );
+      await client.query('COMMIT');
       return res.json({ success: true });
     } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
       console.error('Property delete failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to delete property.' });
+    } finally {
+      client.release();
     }
   });
 
