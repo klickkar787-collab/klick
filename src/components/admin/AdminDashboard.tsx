@@ -61,6 +61,7 @@ export const AdminDashboard: React.FC = () => {
   const {
     currentUser,
     cmsSaveStatus,
+    retryCmsSave,
     openAuthModal,
     bookings,
     quotations,
@@ -893,8 +894,17 @@ export const AdminDashboard: React.FC = () => {
                         : 'text-blue-700 bg-blue-50 border-blue-200'
                   }`}
                 >
-                  {cmsSaveStatus === 'saving' ? 'Saving changes…' : cmsSaveStatus === 'saved' ? '✓ Changes synced' : 'Save failed — please edit to retry'}
+                  {cmsSaveStatus === 'saving' ? 'Saving changes…' : cmsSaveStatus === 'saved' ? '✓ Changes synced' : 'Save failed'}
                 </span>
+              )}
+              {cmsSaveStatus === 'error' && (
+                <button
+                  type="button"
+                  onClick={retryCmsSave}
+                  className="text-xs font-bold px-3 py-1 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50"
+                >
+                  Retry save
+                </button>
               )}
             </div>
 
