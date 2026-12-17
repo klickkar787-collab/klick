@@ -140,12 +140,12 @@ export function createPropertyRouter(pool: Pool | null): Router {
     const body = req.body?.enquiry;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Enquiry details are required.' });
     const name = safeText(body.name, 120);
-    const phone = safeText(body.phone, 20).replace(/[\\s()-]/g, '');
+    const phone = safeText(body.phone, 20).replace(/[\s()-]/g, '');
     const serviceRequired = safeText(body.serviceRequired, 220);
     const location = safeText(body.location, 240);
     const budget = safeText(body.budget, 80);
     const message = safeText(body.message, 2000);
-    if (!name || !/^(?:\\+91)?[6-9]\\d{9}$/.test(phone) || !serviceRequired || !location) {
+    if (!name || !/^(?:\+91)?[6-9]\d{9}$/.test(phone) || !serviceRequired || !location) {
       return res.status(400).json({ error: 'Enter a valid name, Indian mobile number, property and location.' });
     }
     enquiryAttempts.set(ip, [...recent, now]);
@@ -192,6 +192,33 @@ export function createPropertyRouter(pool: Pool | null): Router {
     } catch (error) {
       console.error('Public property read failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to load properties.' });
+    }
+  });
+
+  router.get('/enquiries/admin', requireAuthenticated(pool, 'admin'), async (_req: Request, res: Response) => {
+    try {
+      const result = await pool.query(
+        `SELECT l.id, l.name, l.phone, l.service_required, l.location, l.budget,
+                l.status, l.created_at,
+                COALESCE(
+                  json_agg(json_build_object(
+                    'sender', CASE WHEN lm.sender_type IN ('user', 'admin', 'bot') THEN lm.sender_type ELSE 'user' END,
+                    'message', lm.message,
+                    'timestamp', lm.created_at
+                  ) ORDER BY lm.created_at) FILTER (WHERE lm.id IS NOT NULL),
+                  '[]'::json
+                ) AS chat_history
+         FROM leads l
+         LEFT JOIN lead_messages lm ON lm.lead_id = l.id
+         WHERE l.source = 'property_marketplace'
+         GROUP BY l.id
+         ORDER BY l.created_at DESC
+         LIMIT 200`,
+      );
+      return res.json({ enquiries: result.rows });
+    } catch (error) {
+      console.error('Admin property enquiry read failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to load property enquiries.' });
     }
   });
 
