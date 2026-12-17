@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
 
 const CATEGORIES = new Set([
@@ -236,7 +236,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     const property = parseProperty(req.body?.property);
     if (!property) return res.status(400).json({ error: 'Invalid property details. Check category, title, location, price and image URLs.' });
-    let client: Awaited<ReturnType<Pool['connect']>> | undefined;
+    let client: PoolClient | undefined;
     try {
       client = await pool.connect();
       await client.query('BEGIN');
@@ -271,7 +271,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     const property = parseProperty(req.body?.property);
     if (!property) return res.status(400).json({ error: 'Invalid property details.' });
-    let client: Awaited<ReturnType<Pool['connect']>> | undefined;
+    let client: PoolClient | undefined;
     try {
       client = await pool.connect();
       await client.query('BEGIN');
@@ -308,7 +308,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
 
   router.delete('/:id', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
-    let client: Awaited<ReturnType<Pool['connect']>> | undefined;
+    let client: PoolClient | undefined;
     try {
       client = await pool.connect();
       await client.query('BEGIN');
