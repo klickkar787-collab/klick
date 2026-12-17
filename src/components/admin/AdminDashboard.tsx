@@ -92,6 +92,7 @@ export const AdminDashboard: React.FC = () => {
     setSelectedInvoice,
     setSelectedQuotation,
     replyToTelegramLead,
+    addPropertyLeadNote,
     updateLeadStatus,
     convertLeadToBooking,
     updateSettings,
@@ -167,6 +168,8 @@ export const AdminDashboard: React.FC = () => {
   // Lead chat reply state
   const [activeLeadForReply, setActiveLeadForReply] = useState<TelegramLead | null>(null);
   const [replyText, setReplyText] = useState('');
+  const [savingPropertyNote, setSavingPropertyNote] = useState(false);
+  const [propertyNoteError, setPropertyNoteError] = useState('');
 
   // Strict Password Protection & RBAC check for Admin
   if (!currentUser || currentUser.role !== 'admin') {
@@ -407,6 +410,31 @@ export const AdminDashboard: React.FC = () => {
     setReplyText('');
     const updated = leads.find((l) => l.id === activeLeadForReply.id);
     if (updated) setActiveLeadForReply(updated);
+  };
+
+  const handleSavePropertyLeadNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeLeadForReply || activeLeadForReply.telegramChatId || !replyText.trim() || savingPropertyNote) return;
+    setSavingPropertyNote(true);
+    setPropertyNoteError('');
+    const noteText = replyText.trim();
+    try {
+      const saved = await addPropertyLeadNote(activeLeadForReply.id, noteText);
+      setActiveLeadForReply((previous) => previous ? {
+        ...previous,
+        status: saved.status,
+        chatHistory: [...previous.chatHistory, {
+          sender: 'admin',
+          message: noteText,
+          timestamp: saved.timestamp,
+        }],
+      } : previous);
+      setReplyText('');
+    } catch (cause) {
+      setPropertyNoteError(cause instanceof Error ? cause.message : 'Internal note save nahi ho paya.');
+    } finally {
+      setSavingPropertyNote(false);
+    }
   };
 
   return (
@@ -1401,7 +1429,27 @@ export const AdminDashboard: React.FC = () => {
                       </button>
                     </form>
                   ) : (
-                    <p className="text-[11px] text-slate-500 border-t border-slate-200 pt-3">Website enquiry: contact the customer using the phone number above. In-panel replies are not connected to SMS, WhatsApp or email yet.</p>
+                    <form onSubmit={handleSavePropertyLeadNote} className="space-y-2 border-t border-slate-200 pt-3">
+                      <p className="text-[10px] text-slate-500">Internal admin note only — this is saved to the database and is not sent to the customer.</p>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          maxLength={2000}
+                          placeholder="Add internal follow-up note..."
+                          value={replyText}
+                          onChange={(e) => setReplyText(e.target.value)}
+                          className="flex-1 bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
+                        />
+                        <button
+                          type="submit"
+                          disabled={savingPropertyNote || !replyText.trim()}
+                          className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl disabled:opacity-50"
+                        >
+                          {savingPropertyNote ? 'Saving…' : 'Save Note'}
+                        </button>
+                      </div>
+                      {propertyNoteError && <p role="alert" className="text-[11px] text-rose-700">{propertyNoteError}</p>}
+                    </form>
                   )}
                 </>
               ) : (
