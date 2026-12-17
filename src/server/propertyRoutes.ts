@@ -64,15 +64,17 @@ function parseProperty(value: unknown): PropertyInput | null {
   const priceValue = raw.askingPrice;
   const askingPrice = priceValue === null || priceValue === undefined || priceValue === ''
     ? null : Number(priceValue);
-  const additionalImages = Array.isArray(raw.additionalImages)
-    ? raw.additionalImages.slice(0, MAX_IMAGES).map(safeImageUrl).filter(Boolean)
-    : [];
+  const rawImageUrl = safeText(raw.imageUrl, 2048);
+  const imageUrl = safeImageUrl(rawImageUrl);
+  const rawAdditionalImages = Array.isArray(raw.additionalImages) ? raw.additionalImages.slice(0, MAX_IMAGES) : [];
+  const additionalImages = rawAdditionalImages.map((value) => safeImageUrl(value));
   const features = Array.isArray(raw.features)
     ? raw.features.slice(0, 30).map((item) => safeText(item, 240)).filter(Boolean)
     : [];
   if (!title || !category || !CATEGORIES.has(category) || !location) return null;
   if (availability !== AVAILABILITY) return null;
   if (askingPrice !== null && (!Number.isFinite(askingPrice) || askingPrice < 0 || askingPrice > 999999999999)) return null;
+  if ((rawImageUrl && !imageUrl) || rawAdditionalImages.some((value, index) => safeText(value, 2048) && !additionalImages[index])) return null;
   const description = safeText(raw.description, MAX_TEXT);
   return {
     title, category, location,
@@ -80,8 +82,8 @@ function parseProperty(value: unknown): PropertyInput | null {
     builtUpArea: safeText(raw.builtUpArea, 120),
     askingPrice,
     availability,
-    imageUrl: safeImageUrl(raw.imageUrl),
-    additionalImages,
+    imageUrl,
+    additionalImages: additionalImages.filter(Boolean),
     description,
     features,
     isSample: raw.isSample === true,
