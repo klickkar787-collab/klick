@@ -168,10 +168,10 @@ export function createPropertyRouter(pool: Pool | null): Router {
         );
         await client.query('COMMIT');
       } catch (error) {
-        await client.query('ROLLBACK').catch(() => undefined);
+        if (client) await client.query('ROLLBACK').catch(() => undefined);
         throw error;
       } finally {
-        client.release();
+        client?.release();
       }
       return res.status(201).json({ success: true, leadId });
     } catch (error) {
@@ -236,8 +236,9 @@ export function createPropertyRouter(pool: Pool | null): Router {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     const property = parseProperty(req.body?.property);
     if (!property) return res.status(400).json({ error: 'Invalid property details. Check category, title, location, price and image URLs.' });
-    const client = await pool.connect();
+    let client: Awaited<ReturnType<Pool['connect']>> | undefined;
     try {
+      client = await pool.connect();
       await client.query('BEGIN');
       const result = await client.query(
         `INSERT INTO property_listings
@@ -258,11 +259,11 @@ export function createPropertyRouter(pool: Pool | null): Router {
       await client.query('COMMIT');
       return res.status(201).json({ property: toClient(result.rows[0]) });
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined);
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
       console.error('Property create failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to create property.' });
     } finally {
-      client.release();
+      client?.release();
     }
   });
 
@@ -270,8 +271,9 @@ export function createPropertyRouter(pool: Pool | null): Router {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     const property = parseProperty(req.body?.property);
     if (!property) return res.status(400).json({ error: 'Invalid property details.' });
-    const client = await pool.connect();
+    let client: Awaited<ReturnType<Pool['connect']>> | undefined;
     try {
+      client = await pool.connect();
       await client.query('BEGIN');
       const result = await client.query(
         `UPDATE property_listings SET title=$2, category=$3, location=$4, plot_area=$5,
@@ -296,18 +298,19 @@ export function createPropertyRouter(pool: Pool | null): Router {
       await client.query('COMMIT');
       return res.json({ property: toClient(result.rows[0]) });
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined);
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
       console.error('Property update failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to update property.' });
     } finally {
-      client.release();
+      client?.release();
     }
   });
 
   router.delete('/:id', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
-    const client = await pool.connect();
+    let client: Awaited<ReturnType<Pool['connect']>> | undefined;
     try {
+      client = await pool.connect();
       await client.query('BEGIN');
       const result = await client.query('DELETE FROM property_listings WHERE id=$1 RETURNING id, title', [req.params.id]);
       if (!result.rows[0]) {
@@ -322,11 +325,11 @@ export function createPropertyRouter(pool: Pool | null): Router {
       await client.query('COMMIT');
       return res.json({ success: true });
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined);
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
       console.error('Property delete failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to delete property.' });
     } finally {
-      client.release();
+      client?.release();
     }
   });
 
