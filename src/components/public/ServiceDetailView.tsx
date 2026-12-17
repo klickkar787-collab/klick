@@ -583,7 +583,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey })
 
                   <div className="pt-3 border-t border-slate-100 space-y-2">
                     <div className="flex justify-between items-center text-xs">
-                      <span className="font-mono font-bold text-blue-700">{sub.approxPrice}</span>
+                      <span className="font-mono font-bold text-blue-700">{meta.priceOnRequest ? 'Price on Request' : sub.approxPrice}</span>
                       <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-medium">
                         {sub.leadTime}
                       </span>
