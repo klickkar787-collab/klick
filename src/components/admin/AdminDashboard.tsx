@@ -293,6 +293,7 @@ export const AdminDashboard: React.FC = () => {
         description: serviceDesc,
         features: featArray,
         popular: servicePopular,
+        priceOnRequest: servicePriceOnRequest,
       });
     }
     setShowServiceModal(false);
