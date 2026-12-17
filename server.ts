@@ -73,11 +73,11 @@ function normalizeCapturedLead(value: unknown): CapturedLead | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const candidate = value as Record<string, unknown>;
   const name = typeof candidate.name === 'string' ? candidate.name.trim().slice(0, 120) : '';
-  const phone = typeof candidate.phone === 'string' ? candidate.phone.trim().replace(/[\\s()-]/g, '').slice(0, 16) : '';
+  const phone = typeof candidate.phone === 'string' ? candidate.phone.trim().replace(/[\s()-]/g, '').slice(0, 16) : '';
   const serviceRequired = typeof candidate.serviceRequired === 'string' ? candidate.serviceRequired.trim().slice(0, 220) : '';
   const location = typeof candidate.location === 'string' ? candidate.location.trim().slice(0, 240) : '';
   const budget = typeof candidate.budget === 'string' ? candidate.budget.trim().slice(0, 80) : '';
-  if (!name || !/^(?:\\+91)?[6-9]\\d{9}$/.test(phone) || !serviceRequired || !location) return null;
+  if (!name || !/^(?:\+91)?[6-9]\d{9}$/.test(phone) || !serviceRequired || !location) return null;
   return { name, phone, serviceRequired, location, budget };
 }
 
@@ -163,11 +163,11 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       const rawText = response.text || '';
       let extractedLead: CapturedLead | null = null;
       let cleanedText = rawText.slice(0, 8000);
-      const leadMatch = rawText.match(/<<<LEAD_CAPTURED:([\\s\\S]*?)>>>/);
+      const leadMatch = rawText.match(/<<<LEAD_CAPTURED:([\s\S]*?)>>>/);
       if (leadMatch?.[1]) {
         try {
           extractedLead = normalizeCapturedLead(JSON.parse(leadMatch[1]));
-          cleanedText = rawText.replace(/<<<LEAD_CAPTURED:[\\s\\S]*?>>>/, '').trim().slice(0, 8000);
+          cleanedText = rawText.replace(/<<<LEAD_CAPTURED:[\s\S]*?>>>/, '').trim().slice(0, 8000);
         } catch {
           // Ignore invalid model-generated lead metadata while preserving the chat reply.
         }
