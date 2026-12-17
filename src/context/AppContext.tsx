@@ -259,6 +259,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [cmsSaveStatus, setCmsSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const cmsSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const cmsSaveVersion = useRef(0);
+  const aiLeadSubmissionRef = useRef<Set<string>>(new Set());
 
   // Dynamic Services CMS
   const [services, setServices] = useState<ServiceItem[]>(() => {
@@ -1296,6 +1297,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const lead = session.leadCaptured;
       const leadPhone = typeof lead.phone === 'string' ? lead.phone : '';
       if (!leadPhone.trim()) return;
+      const normalizedLeadPhone = leadPhone.replace(/[\\s()-]/g, '');
+      if (aiLeadSubmissionRef.current.has(normalizedLeadPhone)) return;
+      aiLeadSubmissionRef.current.add(normalizedLeadPhone);
       const initialMessage = session.messages.filter((message) => message.role === 'user').slice(-1)[0]?.text
         || `Lead captured through KlickKar AI Assistant (${session.messages.length} messages exchanged).`;
       void fetch('/api/properties/ai-leads', {
@@ -1339,6 +1343,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return [newLead, ...previous];
         });
       }).catch((error) => {
+        aiLeadSubmissionRef.current.delete(normalizedLeadPhone);
         console.error('AI chat lead persistence failed:', error instanceof Error ? error.message : 'Unknown error');
       });
     }
