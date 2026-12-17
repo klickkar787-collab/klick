@@ -210,7 +210,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
     const budget = safeText(body.budget, 80);
     const message = safeText(body.message, 2000) || 'Lead captured through the KlickKar AI assistant.';
     const chatHistory = Array.isArray(body.chatHistory)
-      ? body.chatHistory.slice(-20).map((entry: unknown) => {
+      ? (body.chatHistory as unknown[]).slice(-20).map((entry: unknown) => {
           if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
           const item = entry as Record<string, unknown>;
           const sender = item.sender === 'user' ? 'user' : item.sender === 'bot' ? 'bot' : null;
