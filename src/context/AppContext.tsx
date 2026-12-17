@@ -304,6 +304,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .catch(() => undefined);
     return () => { active = false; };
   }, [currentUser?.id, currentUser?.role]);
+  useEffect(() => {
+    if (currentUser?.role !== 'admin') return;
+    let active = true;
+    fetch('/api/properties/enquiries/admin', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return response.json();
+      })
+      .then((payload) => {
+        if (!active || !Array.isArray(payload?.enquiries)) return;
+        const databaseLeads: TelegramLead[] = payload.enquiries.map((row: any) => ({
+          id: row.id,
+          telegramChatId: '',
+          name: row.name || 'Website enquiry',
+          phone: row.phone || '',
+          serviceRequired: row.service_required || 'Property enquiry',
+          location: row.location || '',
+          budget: row.budget || 'Price on Request',
+          status: row.status === 'Contacted' || row.status === 'Qualified' || row.status === 'Converted' || row.status === 'Closed' ? row.status : 'New',
+          createdAt: row.created_at,
+          chatHistory: Array.isArray(row.chat_history) ? row.chat_history.map((message: any) => ({
+            sender: message.sender === 'admin' || message.sender === 'bot' ? message.sender : 'user',
+            message: String(message.message || ''),
+            timestamp: message.timestamp,
+          })) : [],
+        }));
+        setLeads((previous) => {
+          const databaseIds = new Set(databaseLeads.map((lead) => lead.id));
+          return [...databaseLeads, ...previous.filter((lead) => !databaseIds.has(lead.id))];
+        });
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [currentUser?.id, currentUser?.role]);
+
 
   const addProperty = async (property: Omit<PropertyListing, 'id' | 'createdAt' | 'updatedAt'>): Promise<PropertyListing> => {
     const response = await fetch('/api/properties', {
