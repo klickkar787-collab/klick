@@ -97,7 +97,14 @@ function isSameOrigin(req: Request): boolean {
   const host = req.get('host');
   if (!origin || !host) return false;
   try {
-    return new URL(origin).host.toLowerCase() === host.toLowerCase();
+    const parsedOrigin = new URL(origin);
+    const expectedOrigin = new URL(`${req.protocol}://${host}`);
+    return parsedOrigin.origin === expectedOrigin.origin
+      && parsedOrigin.username === ''
+      && parsedOrigin.password === ''
+      && parsedOrigin.pathname === '/'
+      && parsedOrigin.search === ''
+      && parsedOrigin.hash === '';
   } catch {
     return false;
   }
