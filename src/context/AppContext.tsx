@@ -203,7 +203,7 @@ interface AppContextType {
   addTelegramLead: (data: { name: string; phone: string; serviceRequired: string; location: string; budget: string; initialMessage?: string }) => TelegramLead;
   replyToTelegramLead: (leadId: string, message: string, sender?: 'admin' | 'bot') => void;
   addPropertyLeadNote: (leadId: string, message: string) => Promise<{ timestamp: string; status: TelegramLead['status'] }>;
-  updateLeadStatus: (leadId: string, status: TelegramLead['status']) => void;
+  updateLeadStatus: (leadId: string, status: TelegramLead['status']) => Promise<void>;
   convertLeadToBooking: (leadId: string) => Booking;
 
   aiSessions: AIChatSession[];
@@ -1186,10 +1186,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
-  const updateLeadStatus = (leadId: string, status: TelegramLead['status']) => {
-    setLeads((prev) =>
-      prev.map((l) => (l.id === leadId ? { ...l, status } : l))
-    );
+  const updateLeadStatus = async (leadId: string, status: TelegramLead['status']): Promise<void> => {
+    const lead = leads.find((item) => item.id === leadId);
+    if (lead && !lead.telegramChatId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(leadId)) {
+      const response = await fetch(`/api/properties/enquiries/admin/${encodeURIComponent(leadId)}/status`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error || 'Unable to update website enquiry status.');
+    }
+    setLeads((previous) => previous.map((item) => item.id === leadId ? { ...item, status } : item));
   };
 
   const convertLeadToBooking = (leadId: string): Booking => {
