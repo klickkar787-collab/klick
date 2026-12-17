@@ -61,6 +61,26 @@ if (apiKey) {
   }
 }
 
+type CapturedLead = {
+  name: string;
+  phone: string;
+  serviceRequired: string;
+  location: string;
+  budget: string;
+};
+
+function normalizeCapturedLead(value: unknown): CapturedLead | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const candidate = value as Record<string, unknown>;
+  const name = typeof candidate.name === 'string' ? candidate.name.trim().slice(0, 120) : '';
+  const phone = typeof candidate.phone === 'string' ? candidate.phone.trim().replace(/[\\s()-]/g, '').slice(0, 16) : '';
+  const serviceRequired = typeof candidate.serviceRequired === 'string' ? candidate.serviceRequired.trim().slice(0, 220) : '';
+  const location = typeof candidate.location === 'string' ? candidate.location.trim().slice(0, 240) : '';
+  const budget = typeof candidate.budget === 'string' ? candidate.budget.trim().slice(0, 80) : '';
+  if (!name || !/^(?:\\+91)?[6-9]\\d{9}$/.test(phone) || !serviceRequired || !location) return null;
+  return { name, phone, serviceRequired, location, budget };
+}
+
 const SYSTEM_INSTRUCTION = `
 You are the official AI Assistant for KlickKar.com (operated by Mitaksh Infra (OPC) Private Limited), an engineering, prefabrication, fabrication, and automation platform based in Noida, Uttar Pradesh, India.
 
@@ -141,24 +161,19 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       });
 
       const rawText = response.text || '';
-      
-      // Check for lead extraction
-      let extractedLead: any = null;
-      let cleanedText = rawText;
-      const leadMatch = rawText.match(/<<<LEAD_CAPTURED:(.*?)>>>/);
-      if (leadMatch && leadMatch[1]) {
+      let extractedLead: CapturedLead | null = null;
+      let cleanedText = rawText.slice(0, 8000);
+      const leadMatch = rawText.match(/<<<LEAD_CAPTURED:([\\s\\S]*?)>>>/);
+      if (leadMatch?.[1]) {
         try {
-          extractedLead = JSON.parse(leadMatch[1]);
-          cleanedText = rawText.replace(/<<<LEAD_CAPTURED:(.*?)>>>/, '').trim();
+          extractedLead = normalizeCapturedLead(JSON.parse(leadMatch[1]));
+          cleanedText = rawText.replace(/<<<LEAD_CAPTURED:[\\s\\S]*?>>>/, '').trim().slice(0, 8000);
         } catch {
-          // Ignore JSON parse error
+          // Ignore invalid model-generated lead metadata while preserving the chat reply.
         }
       }
 
-      return res.json({
-        reply: cleanedText,
-        extractedLead,
-      });
+      return res.json({ reply: cleanedText, extractedLead });
     } else {
       // Intelligent Rule-Based Fallback when GEMINI_API_KEY is not yet populated
       const lower = message.toLowerCase();
@@ -182,16 +197,15 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       }
 
       // Check for phone number in user message to capture lead
-      const phoneMatch = message.match(/(\+?91[\s-]?)?[6-9]\d{9}/);
+      const phoneMatch = message.match(/(\\+?91[\\s-]?)?[6-9]\\d{9}/);
       if (phoneMatch) {
-        extractedLead = {
+        extractedLead = normalizeCapturedLead({
           name: 'Direct Web Chat Lead',
           phone: phoneMatch[0],
           serviceRequired: lower.includes('cabin') ? 'Prefabrication' : lower.includes('gate') ? 'Automation' : 'Engineering Services',
           location: lower.includes('noida') ? 'Noida' : 'Delhi NCR',
           budget: 'Flexible',
-        };
-      }
+        });
 
       return res.json({
         reply,
