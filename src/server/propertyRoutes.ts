@@ -12,6 +12,9 @@ const CATEGORIES = new Set([
 const AVAILABILITY = 'Available for Sale';
 const MAX_IMAGES = 10;
 const MAX_TEXT = 12000;
+const enquiryAttempts = new Map<string, number[]>();
+const ENQUIRY_WINDOW_MS = 10 * 60 * 1000;
+const ENQUIRY_MAX_ATTEMPTS = 5;
 
 type PropertyInput = {
   title: string;
@@ -117,6 +120,55 @@ export function createPropertyRouter(pool: Pool | null): Router {
     router.all('/', (_req, res) => res.status(503).json({ error: 'Property service unavailable.' }));
     return router;
   }
+
+  router.post('/enquiries', async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const recent = (enquiryAttempts.get(ip) || []).filter((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS);
+    if (recent.length >= ENQUIRY_MAX_ATTEMPTS) return res.status(429).json({ error: 'Too many enquiries. Please try again later.' });
+    const body = req.body?.enquiry;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Enquiry details are required.' });
+    const name = safeText(body.name, 120);
+    const phone = safeText(body.phone, 20).replace(/[\\s()-]/g, '');
+    const serviceRequired = safeText(body.serviceRequired, 220);
+    const location = safeText(body.location, 240);
+    const budget = safeText(body.budget, 80);
+    const message = safeText(body.message, 2000);
+    if (!name || !/^(?:\\+91)?[6-9]\\d{9}$/.test(phone) || !serviceRequired || !location) {
+      return res.status(400).json({ error: 'Enter a valid name, Indian mobile number, property and location.' });
+    }
+    enquiryAttempts.set(ip, [...recent, now]);
+    try {
+      const client = await pool.connect();
+      let leadId: string;
+      try {
+        await client.query('BEGIN');
+        const lead = await client.query(
+          `INSERT INTO leads (name, phone, service_required, location, budget, status, source)
+           VALUES ($1, $2, $3, $4, $5, 'New', 'property_marketplace')
+           RETURNING id`,
+          [name, phone, serviceRequired, location, budget],
+        );
+        leadId = lead.rows[0].id;
+        await client.query(
+          `INSERT INTO lead_messages (lead_id, sender_type, message)
+           VALUES ($1, 'user', $2)`,
+          [leadId, message || 'Property enquiry submitted from the public marketplace.'],
+        );
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+      return res.status(201).json({ success: true, leadId });
+    } catch (error) {
+      console.error('Property enquiry capture failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to submit enquiry right now. Please try again.' });
+    }
+  });
 
   router.get('/', async (_req: Request, res: Response) => {
     try {
