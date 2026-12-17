@@ -46,6 +46,11 @@ function safeText(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
+function validUuid(value: unknown): value is string {
+  return typeof value === 'string'
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
 function safeImageUrl(value: unknown): string {
   const raw = safeText(value, 2048);
   if (!raw) return '';
@@ -285,7 +290,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       || ((beforeCreatedAt === undefined) !== (beforeId === undefined))
       || (beforeCreatedAt !== undefined && (typeof beforeCreatedAt !== 'string'
         || Number.isNaN(Date.parse(beforeCreatedAt)) || typeof beforeId !== 'string'
-        || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(beforeId)))) {
+        || !validUuid(beforeId)))) {
       return res.status(400).json({ error: 'Invalid enquiry page.' });
     }
     try {
@@ -331,6 +336,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
 
   router.patch('/enquiries/admin/:id/status', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (!validUuid(req.params.id)) return res.status(400).json({ error: 'Invalid lead ID.' });
     const allowedStatuses = new Set(['New', 'Contacted', 'Qualified', 'Converted', 'Closed']);
     const status = safeText(req.body?.status, 20);
     if (!allowedStatuses.has(status)) return res.status(400).json({ error: 'Invalid lead status.' });
@@ -367,6 +373,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
 
   router.post('/enquiries/admin/:id/notes', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (!validUuid(req.params.id)) return res.status(400).json({ error: 'Invalid lead ID.' });
     const message = safeText(req.body?.message, 2000);
     if (!message) return res.status(400).json({ error: 'Internal note cannot be empty.' });
 
@@ -424,6 +431,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
 
   router.post('/', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (!validUuid(req.params.id)) return res.status(400).json({ error: 'Invalid property ID.' });
     const property = parseProperty(req.body?.property);
     if (!property) return res.status(400).json({ error: 'Invalid property details. Check category, title, location, price and image URLs.' });
     let client: PoolClient | undefined;
@@ -498,6 +506,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
 
   router.delete('/:id', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (!validUuid(req.params.id)) return res.status(400).json({ error: 'Invalid property ID.' });
     let client: PoolClient | undefined;
     try {
       client = await pool.connect();
