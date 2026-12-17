@@ -137,6 +137,8 @@ export function createPropertyRouter(pool: Pool | null): Router {
         if (oldestIp) enquiryAttempts.delete(oldestIp);
       }
     }
+    // Count every same-origin submission attempt, including malformed payloads.
+    enquiryAttempts.set(ip, [...recent, now]);
     const body = req.body?.enquiry;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Enquiry details are required.' });
     const name = safeText(body.name, 120);
@@ -148,7 +150,6 @@ export function createPropertyRouter(pool: Pool | null): Router {
     if (!name || !/^(?:\+91)?[6-9]\d{9}$/.test(phone) || !serviceRequired || !location) {
       return res.status(400).json({ error: 'Enter a valid name, Indian mobile number, property and location.' });
     }
-    enquiryAttempts.set(ip, [...recent, now]);
     try {
       const client = await pool.connect();
       let leadId: string;
