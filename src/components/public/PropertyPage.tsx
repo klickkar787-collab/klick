@@ -17,7 +17,7 @@ function formatPropertyPrice(value: number | null | undefined): string {
 }
 
 export const PropertyPage: React.FC = () => {
-  const { properties, addTelegramLead } = useApp();
+  const { properties } = useApp();
   const [category, setCategory] = useState<'all' | PropertyCategory>('all');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<PropertyListing | null>(null);
@@ -48,8 +48,8 @@ export const PropertyPage: React.FC = () => {
   const submitEnquiry = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!enquiry || !name.trim() || !phone.trim() || submitting) return;
-    const normalizedPhone = phone.replace(/[\\s()-]/g, '');
-    if (!/^(?:\\+91)?[6-9]\\d{9}$/.test(normalizedPhone)) {
+    const normalizedPhone = phone.replace(/[\s()-]/g, '');
+    if (!/^(?:\+91)?[6-9]\d{9}$/.test(normalizedPhone)) {
       setError('Valid Indian mobile number enter karein.');
       return;
     }
@@ -67,7 +67,6 @@ export const PropertyPage: React.FC = () => {
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.error || 'Enquiry submit nahi ho payi.');
-      addTelegramLead({ name: name.trim(), phone: normalizedPhone, serviceRequired, location: enquiry.location, budget, initialMessage });
       setSuccess(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Enquiry submit nahi ho payi.');
