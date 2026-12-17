@@ -279,12 +279,20 @@ export function createPropertyRouter(pool: Pool | null): Router {
 
   router.get('/enquiries/admin', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     const requestedLimit = Number(req.query.limit ?? 200);
-    const requestedOffset = Number(req.query.offset ?? 0);
+    const beforeCreatedAt = req.query.beforeCreatedAt;
+    const beforeId = req.query.beforeId;
     if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 200
-      || !Number.isInteger(requestedOffset) || requestedOffset < 0 || requestedOffset > 1_000_000) {
+      || ((beforeCreatedAt === undefined) !== (beforeId === undefined))
+      || (beforeCreatedAt !== undefined && (typeof beforeCreatedAt !== 'string'
+        || Number.isNaN(Date.parse(beforeCreatedAt)) || typeof beforeId !== 'string'
+        || beforeId.length < 1 || beforeId.length > 128))) {
       return res.status(400).json({ error: 'Invalid enquiry page.' });
     }
     try {
+      const values: unknown[] = [requestedLimit + 1];
+      const cursorClause = beforeCreatedAt !== undefined
+        ? (values.push(beforeCreatedAt, beforeId), 'AND (l.created_at, l.id) < ($2::timestamptz, $3)')
+        : '';
       const result = await pool.query(
         `SELECT l.id, l.name, l.phone, l.service_required, l.location, l.budget,
                 l.status, l.created_at,
@@ -299,17 +307,21 @@ export function createPropertyRouter(pool: Pool | null): Router {
          FROM leads l
          LEFT JOIN lead_messages lm ON lm.lead_id = l.id
          WHERE l.source IN ('property_marketplace', 'ai_chat')
+           ${cursorClause}
          GROUP BY l.id
          ORDER BY l.created_at DESC, l.id DESC
-         LIMIT $1 OFFSET $2`,
-        [requestedLimit + 1, requestedOffset],
+         LIMIT $1`,
+        values,
       );
       const hasMore = result.rows.length > requestedLimit;
       const enquiries = result.rows.slice(0, requestedLimit);
+      const lastEnquiry = enquiries[enquiries.length - 1];
       return res.json({
         enquiries,
         hasMore,
-        nextOffset: requestedOffset + enquiries.length,
+        nextCursor: hasMore && lastEnquiry
+          ? { createdAt: lastEnquiry.created_at, id: lastEnquiry.id }
+          : null,
       });
     } catch (error) {
       console.error('Admin property enquiry read failed:', error instanceof Error ? error.message : 'Unknown error');
