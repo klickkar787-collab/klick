@@ -42,6 +42,16 @@ test('auth login rejects missing or mismatched Origin before database access', a
       body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
     });
     assert.equal(mismatchedOrigin.status, 403);
+
+    const sameHostWrongScheme = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl.replace('http://', 'https://'),
+      },
+      body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
+    });
+    assert.equal(sameHostWrongScheme.status, 403);
   });
 });
 
