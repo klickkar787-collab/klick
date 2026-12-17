@@ -7,6 +7,7 @@ import { pool } from './src/server/db.ts';
 import { createAuthRouter } from './src/server/authRoutes.ts';
 import { createAdminRouter } from './src/server/adminRoutes.ts';
 import { createCmsRouter } from './src/server/cmsRoutes.ts';
+import { createPropertyRouter } from './src/server/propertyRoutes.ts';
 
 dotenv.config();
 
@@ -22,6 +23,7 @@ app.use(express.json({ limit: '32kb' }));
 app.use('/api/auth', createAuthRouter(pool));
 app.use('/api/admin', createAdminRouter(pool));
 app.use('/api/cms', createCmsRouter(pool));
+app.use('/api/properties', createPropertyRouter(pool));
 
 const apiKey = process.env.GEMINI_API_KEY;
 let aiClient: GoogleGenAI | null = null;
