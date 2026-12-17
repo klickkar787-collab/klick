@@ -505,18 +505,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     let active = true;
     fetch('/api/cms', { credentials: 'same-origin', cache: 'no-store' })
-      .then(async (response) => response.ok ? response.json() : null)
-      .then((payload) => {
-        if (!active || !payload?.bundle) return;
-        const bundle = payload.bundle as { services?: ServiceItem[]; offers?: OfferItem[]; siteContent?: Partial<SiteContent> };
-        if (Array.isArray(bundle.services)) setServices(bundle.services);
-        if (Array.isArray(bundle.offers)) setOffers(bundle.offers);
-        if (bundle.siteContent && typeof bundle.siteContent === 'object') {
-          setSiteContent((previous) => ({ ...previous, ...bundle.siteContent }));
-        }
+      .then(async (response) => {
+        if (!response.ok) throw new Error('CMS content could not be loaded.');
+        return response.json();
       })
-      .catch(() => undefined)
-      .finally(() => { if (active) setCmsLoaded(true); });
+      .then((payload) => {
+        if (!active) return;
+        if (payload?.bundle) {
+          const bundle = payload.bundle as { services?: ServiceItem[]; offers?: OfferItem[]; siteContent?: Partial<SiteContent> };
+          if (Array.isArray(bundle.services)) setServices(bundle.services);
+          if (Array.isArray(bundle.offers)) setOffers(bundle.offers);
+          if (bundle.siteContent && typeof bundle.siteContent === 'object') {
+            setSiteContent((previous) => ({ ...previous, ...bundle.siteContent }));
+          }
+        }
+        // A successful empty response is safe to initialize from local defaults.
+        // A failed request must never unlock autosave and overwrite shared CMS data.
+        setCmsLoaded(true);
+      })
+      .catch(() => {
+        if (active) setCmsSaveStatus('error');
+      });
     return () => { active = false; };
   }, []);
 
