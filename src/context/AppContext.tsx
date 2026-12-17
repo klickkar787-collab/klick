@@ -205,6 +205,9 @@ interface AppContextType {
 
   addTelegramLead: (data: { name: string; phone: string; serviceRequired: string; location: string; budget: string; initialMessage?: string }) => TelegramLead;
   replyToTelegramLead: (leadId: string, message: string, sender?: 'admin' | 'bot') => void;
+  propertyLeadsHasMore: boolean;
+  propertyLeadsLoading: boolean;
+  loadMorePropertyLeads: () => Promise<void>;
   addPropertyLeadNote: (leadId: string, message: string) => Promise<{ timestamp: string; status: TelegramLead['status'] }>;
   updateLeadStatus: (leadId: string, status: TelegramLead['status']) => Promise<void>;
   convertLeadToBooking: (leadId: string) => Booking;
@@ -323,38 +326,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     return () => { active = false; };
   }, [currentUser?.id, currentUser?.role, propertyLoadAttempt]);
-  useEffect(() => {
+  const fetchPropertyLeadPage = async (offset: number, replace: boolean, isActive: () => boolean = () => true): Promise<void> => {
     if (currentUser?.role !== 'admin') return;
+    setPropertyLeadsLoading(true);
+    try {
+      const response = await fetch(`/api/properties/enquiries/admin?limit=200&offset=${offset}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !Array.isArray(payload?.enquiries)) {
+        throw new Error(payload?.error || 'Unable to load property enquiries.');
+      }
+      if (!isActive()) return;
+      const databaseLeads: TelegramLead[] = payload.enquiries.map((row: any) => ({
+        id: row.id,
+        telegramChatId: '',
+        name: row.name || 'Website enquiry',
+        phone: row.phone || '',
+        serviceRequired: row.service_required || 'Property enquiry',
+        location: row.location || '',
+        budget: row.budget || 'Price on Request',
+        status: row.status === 'Contacted' || row.status === 'Qualified' || row.status === 'Converted' || row.status === 'Closed' ? row.status : 'New',
+        createdAt: row.created_at,
+        chatHistory: Array.isArray(row.chat_history) ? row.chat_history.map((message: any) => ({
+          sender: message.sender === 'admin' || message.sender === 'bot' ? message.sender : 'user',
+          message: String(message.message || ''),
+          timestamp: message.timestamp,
+        })) : [],
+      }));
+      setLeads((previous) => {
+        const existingIds = new Set(previous.map((lead) => lead.id));
+        const uniquePage = databaseLeads.filter((lead) => !existingIds.has(lead.id));
+        return replace
+          ? [...databaseLeads, ...previous.filter((lead) => !databaseLeads.some((item) => item.id === lead.id))]
+          : [...previous, ...uniquePage];
+      });
+      propertyLeadsOffsetRef.current = Number.isInteger(payload.nextOffset) ? payload.nextOffset : offset + databaseLeads.length;
+      setPropertyLeadsHasMore(payload.hasMore === true);
+    } catch (error) {
+      console.error('Admin property enquiries load failed:', error instanceof Error ? error.message : 'Unknown error');
+    } finally {
+      if (isActive()) setPropertyLeadsLoading(false);
+    }
+  };
+
+  const loadMorePropertyLeads = async (): Promise<void> => {
+    if (propertyLeadsLoading || !propertyLeadsHasMore) return;
+    await fetchPropertyLeadPage(propertyLeadsOffsetRef.current, false);
+  };
+
+  useEffect(() => {
+    if (currentUser?.role !== 'admin') {
+      setPropertyLeadsHasMore(false);
+      propertyLeadsOffsetRef.current = 0;
+      return;
+    }
     let active = true;
-    fetch('/api/properties/enquiries/admin', { credentials: 'same-origin', cache: 'no-store' })
-      .then(async (response) => {
-        if (!response.ok) return null;
-        return response.json();
-      })
-      .then((payload) => {
-        if (!active || !Array.isArray(payload?.enquiries)) return;
-        const databaseLeads: TelegramLead[] = payload.enquiries.map((row: any) => ({
-          id: row.id,
-          telegramChatId: '',
-          name: row.name || 'Website enquiry',
-          phone: row.phone || '',
-          serviceRequired: row.service_required || 'Property enquiry',
-          location: row.location || '',
-          budget: row.budget || 'Price on Request',
-          status: row.status === 'Contacted' || row.status === 'Qualified' || row.status === 'Converted' || row.status === 'Closed' ? row.status : 'New',
-          createdAt: row.created_at,
-          chatHistory: Array.isArray(row.chat_history) ? row.chat_history.map((message: any) => ({
-            sender: message.sender === 'admin' || message.sender === 'bot' ? message.sender : 'user',
-            message: String(message.message || ''),
-            timestamp: message.timestamp,
-          })) : [],
-        }));
-        setLeads((previous) => {
-          const databaseIds = new Set(databaseLeads.map((lead) => lead.id));
-          return [...databaseLeads, ...previous.filter((lead) => !databaseIds.has(lead.id))];
-        });
-      })
-      .catch(() => undefined);
+    propertyLeadsOffsetRef.current = 0;
+    void fetchPropertyLeadPage(0, true, () => active);
     return () => { active = false; };
   }, [currentUser?.id, currentUser?.role]);
 
@@ -423,6 +453,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return INITIAL_TELEGRAM_LEADS;
     }
   });
+  const [propertyLeadsHasMore, setPropertyLeadsHasMore] = useState(false);
+  const [propertyLeadsLoading, setPropertyLeadsLoading] = useState(false);
+  const propertyLeadsOffsetRef = useRef(0);
 
   const [aiSessions, setAiSessions] = useState<AIChatSession[]>(() => {
     try {
@@ -1475,6 +1508,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateInvoicePayment,
         addTelegramLead,
         replyToTelegramLead,
+        propertyLeadsHasMore,
+        propertyLeadsLoading,
+        loadMorePropertyLeads,
         addPropertyLeadNote,
         updateLeadStatus,
         convertLeadToBooking,
