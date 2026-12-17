@@ -1292,19 +1292,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return [session, ...prev];
     });
 
-    if (session.leadCaptured && session.leadCaptured.phone) {
-      const phone = session.leadCaptured.phone;
-      const alreadyLead = leads.some((l) => l.phone.includes(phone) || phone.includes(l.phone));
-      if (!alreadyLead) {
-        addTelegramLead({
-          name: session.leadCaptured.name || 'AI Chat Customer',
-          phone: session.leadCaptured.phone,
-          serviceRequired: session.leadCaptured.serviceRequired || 'Engineering Service',
-          location: session.leadCaptured.location || 'Noida NCR',
-          budget: session.leadCaptured.budget || 'In Discussion',
-          initialMessage: `Lead automatically captured via KlickKar Gemini AI Assistant (${session.messages.length} messages exchanged).`,
+    if (session.leadCaptured?.phone) {
+      const lead = session.leadCaptured;
+      const initialMessage = session.messages.filter((message) => message.role === 'user').slice(-1)[0]?.text
+        || `Lead captured through KlickKar AI Assistant (${session.messages.length} messages exchanged).`;
+      void fetch('/api/properties/ai-leads', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lead: {
+            name: lead.name || 'AI Chat Customer',
+            phone: lead.phone,
+            serviceRequired: lead.serviceRequired || 'Engineering Service',
+            location: lead.location || 'Noida NCR',
+            budget: lead.budget || 'In Discussion',
+            message: initialMessage,
+          },
+        }),
+      }).then(async (response) => {
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || !payload?.leadId) {
+          throw new Error(payload?.error || 'Unable to persist AI chat lead.');
+        }
+        const leadId = String(payload.leadId);
+        setLeads((previous) => {
+          if (previous.some((item) => item.id === leadId || (item.phone && item.phone.replace(/[\\s()-]/g, '') === lead.phone.replace(/[\\s()-]/g, '')))) {
+            return previous;
+          }
+          const now = new Date().toISOString();
+          const newLead: TelegramLead = {
+            id: leadId,
+            telegramChatId: '',
+            username: '',
+            name: lead.name || 'AI Chat Customer',
+            phone: lead.phone,
+            serviceRequired: lead.serviceRequired || 'Engineering Service',
+            location: lead.location || 'Noida NCR',
+            budget: lead.budget || 'In Discussion',
+            status: 'New',
+            createdAt: now,
+            chatHistory: [{ sender: 'user', message: initialMessage, timestamp: now }],
+          };
+          return [newLead, ...previous];
         });
-      }
+      }).catch((error) => {
+        console.error('AI chat lead persistence failed:', error instanceof Error ? error.message : 'Unknown error');
+      });
     }
   };
 
