@@ -13,6 +13,7 @@ const AVAILABILITY = 'Available for Sale';
 const MAX_IMAGES = 10;
 const MAX_TEXT = 12000;
 const enquiryAttempts = new Map<string, number[]>();
+const aiLeadAttempts = new Map<string, number[]>();
 const ENQUIRY_WINDOW_MS = 10 * 60 * 1000;
 const ENQUIRY_MAX_ATTEMPTS = 5;
 const MAX_ENQUIRY_RATE_LIMIT_ENTRIES = 10_000;
@@ -183,6 +184,70 @@ export function createPropertyRouter(pool: Pool | null): Router {
     }
   });
 
+  router.post('/ai-leads', async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const recent = (aiLeadAttempts.get(ip) || []).filter((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS);
+    if (recent.length >= ENQUIRY_MAX_ATTEMPTS) return res.status(429).json({ error: 'Too many lead submissions. Please try again later.' });
+    if (!aiLeadAttempts.has(ip) && aiLeadAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) {
+      for (const [entryIp, timestamps] of aiLeadAttempts) {
+        if (!timestamps.some((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS)) aiLeadAttempts.delete(entryIp);
+      }
+      if (aiLeadAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) {
+        const oldestIp = aiLeadAttempts.keys().next().value;
+        if (oldestIp) aiLeadAttempts.delete(oldestIp);
+      }
+    }
+    aiLeadAttempts.set(ip, [...recent, now]);
+
+    const body = req.body?.lead;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Lead details are required.' });
+    const name = safeText(body.name, 120);
+    const phone = safeText(body.phone, 20).replace(/[\\s()-]/g, '');
+    const serviceRequired = safeText(body.serviceRequired, 220);
+    const location = safeText(body.location, 240);
+    const budget = safeText(body.budget, 80);
+    const message = safeText(body.message, 2000) || 'Lead captured through the KlickKar AI assistant.';
+    if (!name || !/^(?:\\+91)?[6-9]\\d{9}$/.test(phone) || !serviceRequired || !location) {
+      return res.status(400).json({ error: 'Enter a valid name, Indian mobile number, service and location.' });
+    }
+
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const existing = await client.query(
+        `SELECT id FROM leads
+         WHERE source = 'ai_chat' AND phone = $1 AND created_at > now() - interval '24 hours'
+         ORDER BY created_at DESC LIMIT 1`,
+        [phone],
+      );
+      if (existing.rows[0]) {
+        await client.query('COMMIT');
+        return res.status(200).json({ success: true, leadId: existing.rows[0].id, duplicate: true });
+      }
+      const lead = await client.query(
+        `INSERT INTO leads (name, phone, service_required, location, budget, status, source)
+         VALUES ($1, $2, $3, $4, $5, 'New', 'ai_chat') RETURNING id`,
+        [name, phone, serviceRequired, location, budget],
+      );
+      await client.query(
+        `INSERT INTO lead_messages (lead_id, sender_type, message)
+         VALUES ($1, 'user', $2)`,
+        [lead.rows[0].id, message],
+      );
+      await client.query('COMMIT');
+      return res.status(201).json({ success: true, leadId: lead.rows[0].id, duplicate: false });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('AI chat lead capture failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to save AI chat lead right now.' });
+    } finally {
+      client?.release();
+    }
+  });
+
   router.get('/', async (_req: Request, res: Response) => {
     try {
       const result = await pool.query(
@@ -213,7 +278,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
                 ) AS chat_history
          FROM leads l
          LEFT JOIN lead_messages lm ON lm.lead_id = l.id
-         WHERE l.source = 'property_marketplace'
+         WHERE l.source IN ('property_marketplace', 'ai_chat')
          GROUP BY l.id
          ORDER BY l.created_at DESC
          LIMIT 200`,
@@ -237,13 +302,13 @@ export function createPropertyRouter(pool: Pool | null): Router {
       await client.query('BEGIN');
       const lead = await client.query(
         `UPDATE leads SET status = $2, updated_at = now()
-         WHERE id = $1 AND source = 'property_marketplace'
+         WHERE id = $1 AND source IN ('property_marketplace', 'ai_chat')
          RETURNING id, status`,
         [req.params.id, status],
       );
       if (!lead.rows[0]) {
         await client.query('ROLLBACK');
-        return res.status(404).json({ error: 'Website enquiry not found.' });
+        return res.status(404).json({ error: 'Website or AI chat lead not found.' });
       }
       await client.query(
         `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
@@ -254,7 +319,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       return res.json({ success: true, status: lead.rows[0].status });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
-      console.error('Website enquiry status update failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Lead status update failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to update lead status.' });
     } finally {
       client?.release();
@@ -296,7 +361,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
-      console.error('Website enquiry note save failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Lead internal note save failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to save internal note.' });
     } finally {
       client?.release();
