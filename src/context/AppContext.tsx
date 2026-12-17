@@ -116,6 +116,7 @@ interface AppContextType {
 
   // Data & Dynamic CMS
   cmsSaveStatus: 'idle' | 'saving' | 'saved' | 'error';
+  retryCmsSave: () => void;
   services: ServiceItem[];
   addService: (service: Omit<ServiceItem, 'id'>) => ServiceItem;
   updateService: (service: ServiceItem) => void;
@@ -257,6 +258,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeNav, setActiveNav] = useState<string>('home');
   const [cmsLoaded, setCmsLoaded] = useState(false);
   const [cmsSaveStatus, setCmsSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [cmsSaveRetry, setCmsSaveRetry] = useState(0);
+  const retryCmsSave = () => setCmsSaveRetry((attempt) => attempt + 1);
   const cmsSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const cmsSaveVersion = useRef(0);
   const aiLeadSubmissionRef = useRef<Set<string>>(new Set());
@@ -569,7 +572,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, 500);
 
     return () => window.clearTimeout(debounce);
-  }, [cmsLoaded, currentUser?.role, services, offers, siteContent]);
+  }, [cmsLoaded, currentUser?.role, services, offers, siteContent, cmsSaveRetry]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(services));
@@ -1410,6 +1413,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         authModalTargetRole,
         openAuthModal,
         cmsSaveStatus,
+        retryCmsSave,
         properties,
         propertyLoadStatus,
         retryPropertyLoad,
