@@ -639,10 +639,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const logout = async () => {
+    let response: Response;
     try {
-      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
     } catch {
-      // Clear local UI state even if the network is unavailable; server session will expire naturally.
+      throw new Error('Unable to reach the authentication service. Your session is still active; please try again.');
+    }
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload?.error || 'Logout could not be completed. Your session is still active; please try again.');
     }
     setCurrentUser(null);
     setRole('customer');
