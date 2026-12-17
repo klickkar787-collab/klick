@@ -43,7 +43,7 @@ function priceLabel(value: number | null): string {
 }
 
 export const PropertyAdminPanel: React.FC = () => {
-  const { properties, addProperty, updateProperty, deleteProperty } = useApp();
+  const { properties, propertyLoadStatus, retryPropertyLoad, addProperty, updateProperty, deleteProperty } = useApp();
   const [editing, setEditing] = useState<PropertyListing | null>(null);
   const [form, setForm] = useState<PropertyForm>(EMPTY_FORM);
   const [showForm, setShowForm] = useState(false);
@@ -134,6 +134,13 @@ export const PropertyAdminPanel: React.FC = () => {
       </div>
 
       {error && !showForm && <div role="alert" className="p-3 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs">{error}</div>}
+      {propertyLoadStatus === 'loading' && <p role="status" className="text-xs text-slate-500">Database se property inventory load ho rahi hai…</p>}
+      {propertyLoadStatus === 'error' && (
+        <div role="alert" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 text-xs">
+          <span>Property inventory load nahi ho payi. Database migration pending ho sakti hai ya service temporarily unavailable hai. Existing listings ko empty assume na karein.</span>
+          <button type="button" onClick={retryPropertyLoad} className="shrink-0 px-3 py-2 rounded-lg bg-white border border-amber-300 font-bold">Retry</button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {properties.map((property) => (
@@ -157,7 +164,7 @@ export const PropertyAdminPanel: React.FC = () => {
         ))}
       </div>
 
-      {properties.length === 0 && <div className="p-8 rounded-2xl border border-dashed border-slate-300 text-center text-sm text-slate-500">Abhi database mein koi property listing nahi hai. Verified listing details add karne ke baad publish karein.</div>}
+      {propertyLoadStatus === 'loaded' && properties.length === 0 && <div className="p-8 rounded-2xl border border-dashed border-slate-300 text-center text-sm text-slate-500">Abhi database mein koi property listing nahi hai. Verified listing details add karne ke baad publish karein.</div>}
 
       {showForm && (
         <div className="fixed inset-0 z-[100] bg-slate-950/70 p-3 sm:p-6 overflow-y-auto flex items-start justify-center">
