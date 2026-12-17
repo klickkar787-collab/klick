@@ -145,7 +145,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
     const body = req.body?.enquiry;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Enquiry details are required.' });
     const name = safeText(body.name, 120);
-    const phone = safeText(body.phone, 20).replace(/[\s()-]/g, '');
+    const phone = safeText(body.phone, 20).replace(/[\s()-]/g, '').replace(/^\+91/, '');
     const serviceRequired = safeText(body.serviceRequired, 220);
     const location = safeText(body.location, 240);
     const budget = safeText(body.budget, 80);
@@ -204,7 +204,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
     const body = req.body?.lead;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Lead details are required.' });
     const name = safeText(body.name, 120);
-    const phone = safeText(body.phone, 20).replace(/[\s()-]/g, '');
+    const phone = safeText(body.phone, 20).replace(/[\s()-]/g, '').replace(/^\+91/, '');
     const serviceRequired = safeText(body.serviceRequired, 220);
     const location = safeText(body.location, 240);
     const budget = safeText(body.budget, 80);
