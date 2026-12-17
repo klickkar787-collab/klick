@@ -223,6 +223,48 @@ export function createPropertyRouter(pool: Pool | null): Router {
     }
   });
 
+  router.post('/enquiries/admin/:id/notes', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const message = safeText(req.body?.message, 2000);
+    if (!message) return res.status(400).json({ error: 'Internal note cannot be empty.' });
+
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const lead = await client.query(
+        `UPDATE leads
+         SET status = CASE WHEN status = 'New' THEN 'Contacted' ELSE status END,
+             updated_at = now()
+         WHERE id = $1 AND source = 'property_marketplace'
+         RETURNING id, status`,
+        [req.params.id],
+      );
+      if (!lead.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Website enquiry not found.' });
+      }
+      const note = await client.query(
+        `INSERT INTO lead_messages (lead_id, sender_user_id, sender_type, message)
+         VALUES ($1, $2, 'admin', $3)
+         RETURNING created_at`,
+        [req.params.id, res.locals.authUser.id, message],
+      );
+      await client.query('COMMIT');
+      return res.status(201).json({
+        success: true,
+        status: lead.rows[0].status,
+        timestamp: note.rows[0].created_at,
+      });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Website enquiry note save failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to save internal note.' });
+    } finally {
+      client?.release();
+    }
+  });
+
   router.get('/admin', requireAuthenticated(pool, 'admin'), async (_req: Request, res: Response) => {
     try {
       const result = await pool.query(`SELECT ${SELECT_FIELDS} FROM property_listings ORDER BY updated_at DESC`);
