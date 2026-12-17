@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Router, Request, Response, NextFunction } from 'express';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { createSessionToken, hashPassword, hashSessionToken, verifyPassword } from './authCrypto.ts';
 
 const SESSION_COOKIE = process.env.NODE_ENV === 'production'
@@ -276,8 +276,9 @@ export function createAuthRouter(pool: Pool | null): Router {
       return res.status(400).json({ error: 'Password must be between 12 and 256 characters.' });
     }
 
-    const client = await pool.connect();
+    let client: PoolClient | null = null;
     try {
+      client = await pool.connect();
       await client.query('BEGIN');
       const passwordHash = await hashPassword(password);
       const result = await client.query<UserRow>(
@@ -302,11 +303,11 @@ export function createAuthRouter(pool: Pool | null): Router {
       setSessionCookie(res, token);
       return res.status(201).json({ user: toPublicUser(user) });
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined);
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
       console.error('Authentication registration failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Account registration is temporarily unavailable.' });
     } finally {
-      client.release();
+      client?.release();
     }
   });
 
