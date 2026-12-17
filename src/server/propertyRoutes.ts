@@ -277,7 +277,13 @@ export function createPropertyRouter(pool: Pool | null): Router {
     }
   });
 
-  router.get('/enquiries/admin', requireAuthenticated(pool, 'admin'), async (_req: Request, res: Response) => {
+  router.get('/enquiries/admin', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+    const requestedLimit = Number(req.query.limit ?? 200);
+    const requestedOffset = Number(req.query.offset ?? 0);
+    if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 200
+      || !Number.isInteger(requestedOffset) || requestedOffset < 0 || requestedOffset > 1_000_000) {
+      return res.status(400).json({ error: 'Invalid enquiry page.' });
+    }
     try {
       const result = await pool.query(
         `SELECT l.id, l.name, l.phone, l.service_required, l.location, l.budget,
@@ -294,10 +300,17 @@ export function createPropertyRouter(pool: Pool | null): Router {
          LEFT JOIN lead_messages lm ON lm.lead_id = l.id
          WHERE l.source IN ('property_marketplace', 'ai_chat')
          GROUP BY l.id
-         ORDER BY l.created_at DESC
-         LIMIT 200`,
+         ORDER BY l.created_at DESC, l.id DESC
+         LIMIT $1 OFFSET $2`,
+        [requestedLimit + 1, requestedOffset],
       );
-      return res.json({ enquiries: result.rows });
+      const hasMore = result.rows.length > requestedLimit;
+      const enquiries = result.rows.slice(0, requestedLimit);
+      return res.json({
+        enquiries,
+        hasMore,
+        nextOffset: requestedOffset + enquiries.length,
+      });
     } catch (error) {
       console.error('Admin property enquiry read failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to load property enquiries.' });
