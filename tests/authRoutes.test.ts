@@ -6,6 +6,11 @@ import { createAuthRouter } from '../src/server/authRoutes.ts';
 
 async function withAuthServer(run: (baseUrl: string) => Promise<void>, clientHost = '127.0.0.1', pool: Pool | null = null) {
   const app = express();
+  app.set('trust proxy', 1);
+  app.use((req, _res, next) => {
+    req.headers['x-forwarded-for'] = clientHost;
+    next();
+  });
   app.use(express.json());
   app.use('/api/auth', createAuthRouter(pool));
   const server = app.listen(0, '0.0.0.0');
