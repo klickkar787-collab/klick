@@ -326,9 +326,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     return () => { active = false; };
   }, [currentUser?.id, currentUser?.role, propertyLoadAttempt]);
-  const fetchPropertyLeadPage = async (cursor: { createdAt: string; id: string } | null, replace: boolean, isActive: () => boolean = () => true): Promise<void> => {
-    if (currentUser?.role !== 'admin' || propertyLeadsRequestRef.current) return;
-    propertyLeadsRequestRef.current = true;
+  const fetchPropertyLeadPage = async (cursor: { createdAt: string; id: string } | null, replace: boolean, isActive: () => boolean = () => true, lockRequest = true): Promise<void> => {
+    if (currentUser?.role !== 'admin' || (lockRequest && propertyLeadsRequestRef.current)) return;
+    if (lockRequest) propertyLeadsRequestRef.current = true;
     setPropertyLeadsLoading(true);
     try {
       const params = new URLSearchParams({ limit: '200' });
@@ -377,7 +377,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (error) {
       console.error('Admin property enquiries load failed:', error instanceof Error ? error.message : 'Unknown error');
     } finally {
-      propertyLeadsRequestRef.current = false;
+      if (lockRequest) propertyLeadsRequestRef.current = false;
       if (isActive()) setPropertyLeadsLoading(false);
     }
   };
@@ -395,7 +395,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     let active = true;
     propertyLeadsCursorRef.current = null;
-    void fetchPropertyLeadPage(null, true, () => active);
+    void fetchPropertyLeadPage(null, true, () => active, false);
     return () => { active = false; };
   }, [currentUser?.id, currentUser?.role]);
 
