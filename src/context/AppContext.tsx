@@ -1317,7 +1317,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         const leadId = String(payload.leadId);
         setLeads((previous) => {
-          if (previous.some((item) => item.id === leadId || (item.phone && item.phone.replace(/[\\s()-]/g, '') === lead.phone.replace(/[\\s()-]/g, '')))) {
+          if (previous.some((item) => item.id === leadId || (item.phone && item.phone.replace(/[\s()-]/g, '') === lead.phone.replace(/[\s()-]/g, '')))) {
             return previous;
           }
           const now = new Date().toISOString();
