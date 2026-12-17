@@ -153,7 +153,11 @@ export const Navbar: React.FC = () => {
                 </button>
 
                 <button
-                  onClick={logout}
+                  onClick={() => {
+                    void logout().catch((error) => {
+                      window.alert(error instanceof Error ? error.message : 'Logout failed. Please try again.');
+                    });
+                  }}
                   className="text-slate-400 hover:text-rose-400 text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
                   title="Log out of current session"
                 >
@@ -287,8 +291,9 @@ export const Navbar: React.FC = () => {
               </div>
               <button
                 onClick={() => {
-                  logout();
-                  setMobileMenuOpen(false);
+                  void logout().then(() => setMobileMenuOpen(false)).catch((error) => {
+                    window.alert(error instanceof Error ? error.message : 'Logout failed. Please try again.');
+                  });
                 }}
                 className="text-xs text-rose-600 font-bold flex items-center gap-1"
               >
