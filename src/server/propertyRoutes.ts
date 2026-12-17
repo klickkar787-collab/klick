@@ -339,13 +339,13 @@ export function createPropertyRouter(pool: Pool | null): Router {
         `UPDATE leads
          SET status = CASE WHEN status = 'New' THEN 'Contacted' ELSE status END,
              updated_at = now()
-         WHERE id = $1 AND source = 'property_marketplace'
+         WHERE id = $1 AND source IN ('property_marketplace', 'ai_chat')
          RETURNING id, status`,
         [req.params.id],
       );
       if (!lead.rows[0]) {
         await client.query('ROLLBACK');
-        return res.status(404).json({ error: 'Website enquiry not found.' });
+        return res.status(404).json({ error: 'Website or AI chat lead not found.' });
       }
       const note = await client.query(
         `INSERT INTO lead_messages (lead_id, sender_user_id, sender_type, message)
