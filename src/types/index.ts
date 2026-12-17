@@ -364,3 +364,30 @@ export interface SiteContent {
   testimonials?: SiteTestimonial[];
   clients?: SiteClient[];
 }
+
+
+export type PropertyCategory =
+  | 'Residential Property'
+  | 'Commercial Property'
+  | 'Industrial Property'
+  | 'Farm House'
+  | 'Agricultural Property';
+
+export interface PropertyListing {
+  id: string;
+  title: string;
+  category: PropertyCategory;
+  location: string;
+  plotArea: string;
+  builtUpArea: string;
+  askingPrice: number | null;
+  availability: 'Available for Sale';
+  imageUrl: string;
+  additionalImages: string[];
+  description: string;
+  features: string[];
+  isSample: boolean;
+  isPublished: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
