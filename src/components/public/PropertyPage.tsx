@@ -1,0 +1,161 @@
+import React, { useMemo, useState } from 'react';
+import { PropertyCategory, PropertyListing } from '../../types';
+import { useApp } from '../../context/AppContext';
+
+const CATEGORIES: Array<{ value: 'all' | PropertyCategory; label: string }> = [
+  { value: 'all', label: 'All Properties for Sale' },
+  { value: 'Residential Property', label: 'Residential' },
+  { value: 'Commercial Property', label: 'Commercial' },
+  { value: 'Industrial Property', label: 'Industrial' },
+  { value: 'Farm House', label: 'Farm House' },
+  { value: 'Agricultural Property', label: 'Agricultural' },
+];
+
+function formatPropertyPrice(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) return 'Price on Request';
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value);
+}
+
+export const PropertyPage: React.FC = () => {
+  const { properties, addTelegramLead } = useApp();
+  const [category, setCategory] = useState<'all' | PropertyCategory>('all');
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<PropertyListing | null>(null);
+  const [enquiry, setEnquiry] = useState<PropertyListing | null>(null);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [notes, setNotes] = useState('');
+  const [success, setSuccess] = useState(false);
+  const [error, setError] = useState('');
+
+  const visible = useMemo(() => properties.filter((property) => {
+    const matchesCategory = category === 'all' || property.category === category;
+    const needle = search.trim().toLowerCase();
+    const matchesSearch = !needle || [property.title, property.location, property.category].some((value) => value.toLowerCase().includes(needle));
+    return property.isPublished && matchesCategory && matchesSearch;
+  }), [properties, category, search]);
+
+  const openEnquiry = (property: PropertyListing) => {
+    setEnquiry(property);
+    setName('');
+    setPhone('');
+    setNotes('');
+    setSuccess(false);
+    setError('');
+  };
+
+  const submitEnquiry = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!enquiry || !name.trim() || !phone.trim()) return;
+    const normalizedPhone = phone.replace(/[\s()-]/g, '');
+    if (!/^(?:\+91)?[6-9]\d{9}$/.test(normalizedPhone)) {
+      setError('Valid Indian mobile number enter karein.');
+      return;
+    }
+    addTelegramLead({
+      name: name.trim(),
+      phone: normalizedPhone,
+      serviceRequired: `Property for Sale: ${enquiry.title} (${enquiry.category})`,
+      location: enquiry.location,
+      budget: formatPropertyPrice(enquiry.askingPrice),
+      initialMessage: `Buyer enquiry for ${enquiry.title}. Asking: ${formatPropertyPrice(enquiry.askingPrice)}. Notes: ${notes.trim() || 'Site visit requested.'}`,
+    });
+    setSuccess(true);
+  };
+
+  return (
+    <main className="bg-slate-50 min-h-[70vh]">
+      <section className="bg-slate-950 text-white px-4 py-14 sm:py-20">
+        <div className="max-w-7xl mx-auto">
+          <p className="text-amber-400 text-xs font-bold uppercase tracking-[0.2em]">KlickKar Real Estate</p>
+          <h1 className="text-3xl sm:text-5xl font-black mt-3">Properties for Sale</h1>
+          <p className="text-slate-300 max-w-2xl mt-4 text-sm sm:text-base">Residential, commercial, industrial, farmhouse aur agricultural property listings. Site inspection aur details ke liye enquiry bhejein.</p>
+        </div>
+      </section>
+
+      <section className="max-w-7xl mx-auto px-4 py-8 space-y-6">
+        <div className="flex flex-col lg:flex-row gap-4 lg:items-center lg:justify-between">
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {CATEGORIES.map((item) => (
+              <button key={item.value} type="button" onClick={() => setCategory(item.value)} className={`shrink-0 px-3 py-2 rounded-full text-xs font-bold border ${category === item.value ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{item.label}</button>
+            ))}
+          </div>
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by property or location..." className="w-full lg:max-w-xs bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm" />
+        </div>
+
+        <p className="text-xs text-slate-500">Showing {visible.length} published {visible.length === 1 ? 'listing' : 'listings'} for sale.</p>
+        {visible.length === 0 ? (
+          <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-12 text-center">
+            <h2 className="font-bold text-slate-800">No Properties Found</h2>
+            <p className="text-sm text-slate-500 mt-2">Abhi is filter ke liye koi published listing available nahi hai.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+            {visible.map((property) => (
+              <article key={property.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+                {property.imageUrl ? <img src={property.imageUrl} alt={property.title} className="w-full h-52 object-cover" loading="lazy" /> : <div className="w-full h-52 bg-slate-100 flex items-center justify-center text-slate-400 text-xs">Image available on request</div>}
+                <div className="p-5 space-y-3">
+                  <div className="flex justify-between gap-2 items-center">
+                    <span className="text-[10px] uppercase tracking-wide font-bold text-rose-700">{property.category}</span>
+                    {property.isSample && <span className="text-[9px] bg-amber-50 text-amber-800 rounded-full px-2 py-1 font-bold">Demo Showcase</span>}
+                  </div>
+                  <h2 className="text-lg font-black text-slate-900">{property.title}</h2>
+                  <p className="text-xs text-slate-500">{property.location}</p>
+                  <p className="text-lg font-black text-slate-900">{formatPropertyPrice(property.askingPrice)}</p>
+                  <div className="flex flex-wrap gap-3 text-[11px] text-slate-500">
+                    {property.plotArea && <span>Plot: {property.plotArea}</span>}
+                    {property.builtUpArea && <span>Built-up: {property.builtUpArea}</span>}
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <button type="button" onClick={() => setSelected(property)} className="flex-1 px-3 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">View Details</button>
+                    <button type="button" onClick={() => openEnquiry(property)} className="flex-1 px-3 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Enquire Now</button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {selected && (
+        <div className="fixed inset-0 z-[90] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center" onClick={() => setSelected(null)}>
+          <div className="bg-white rounded-2xl w-full max-w-3xl p-5 sm:p-7 space-y-4" onClick={(event) => event.stopPropagation()}>
+            <div className="flex justify-between gap-3"><h2 className="text-xl font-black">{selected.title}</h2><button type="button" onClick={() => setSelected(null)} className="text-slate-500 font-bold">Close</button></div>
+            {selected.imageUrl && <img src={selected.imageUrl} alt={selected.title} className="w-full max-h-80 object-cover rounded-xl" />}
+            {selected.additionalImages?.length > 0 && <div className="grid grid-cols-3 gap-2">{selected.additionalImages.map((url) => <img key={url} src={url} alt="" className="w-full h-24 object-cover rounded-lg" loading="lazy" />)}</div>}
+            <p className="text-sm text-slate-600">{selected.description}</p>
+            <p className="font-bold">{formatPropertyPrice(selected.askingPrice)}</p>
+            <div className="grid grid-cols-2 gap-3 text-xs text-slate-600"><p>Category: {selected.category}</p><p>Location: {selected.location}</p><p>Plot area: {selected.plotArea || 'Not specified'}</p><p>Built-up area: {selected.builtUpArea || 'Not specified'}</p></div>
+            {selected.features.length > 0 && <ul className="list-disc pl-5 text-sm text-slate-600">{selected.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>}
+            {selected.isSample && <p className="text-xs font-bold text-amber-800">Demo Showcase / Reference Architecture — not a verified live listing.</p>}
+            <button type="button" onClick={() => { setSelected(null); openEnquiry(selected); }} className="px-5 py-3 rounded-xl bg-rose-600 text-white text-xs font-bold">Enquire Now</button>
+          </div>
+        </div>
+      )}
+
+      {enquiry && (
+        <div className="fixed inset-0 z-[95] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center">
+          <div className="bg-white rounded-2xl w-full max-w-lg p-5 sm:p-7">
+            <div className="flex justify-between items-center gap-3 mb-4"><h2 className="text-lg font-black">Property Enquiry</h2><button type="button" onClick={() => setEnquiry(null)} className="text-slate-500 font-bold">Close</button></div>
+            {success ? <div className="p-5 bg-emerald-50 text-emerald-800 rounded-xl text-sm font-semibold">Thank you. Aapki enquiry record ho gayi hai. KlickKar team follow-up karegi.</div> : (
+              <form onSubmit={submitEnquiry} className="space-y-3">
+                <p className="text-xs text-slate-500">{enquiry.title} · {enquiry.location}</p>
+                <label className="block text-xs font-bold">Name *
+                  <input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
+                </label>
+                <label className="block text-xs font-bold">Mobile number *
+                  <input required inputMode="tel" maxLength={16} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
+                </label>
+                <label className="block text-xs font-bold">Notes
+                  <textarea rows={3} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" placeholder="Site visit / property details..." />
+                </label>
+                {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
+                <button type="submit" className="w-full rounded-xl bg-rose-600 text-white p-3 text-xs font-bold">Submit Enquiry</button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </main>
+  );
+};
