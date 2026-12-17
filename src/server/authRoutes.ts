@@ -10,6 +10,9 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 10;
 const MAX_LOGIN_ATTEMPT_ENTRIES = 10_000;
+const REGISTRATION_WINDOW_MS = 60 * 60 * 1000;
+const REGISTRATION_MAX_ATTEMPTS = 5;
+const MAX_REGISTRATION_ATTEMPT_ENTRIES = 10_000;
 
 type UserRow = {
   id: string;
@@ -38,6 +41,7 @@ type PublicUser = {
 
 type LoginAttempt = { count: number; resetAt: number };
 const loginAttempts = new Map<string, LoginAttempt>();
+const registrationAttempts = new Map<string, LoginAttempt>();
 const dummyPasswordHash = hashPassword(randomBytes(32).toString('hex'));
 
 function toPublicUser(row: UserRow): PublicUser {
@@ -126,6 +130,27 @@ function isRateLimited(req: Request): boolean {
 
 function clearRateLimit(req: Request): void {
   loginAttempts.delete(getRateLimitKey(req));
+}
+
+function isRegistrationRateLimited(req: Request): boolean {
+  const now = Date.now();
+  const key = getRateLimitKey(req);
+  const current = registrationAttempts.get(key);
+  if (!current || current.resetAt <= now) {
+    if (registrationAttempts.size >= MAX_REGISTRATION_ATTEMPT_ENTRIES) {
+      for (const [entryKey, entry] of registrationAttempts) {
+        if (entry.resetAt <= now) registrationAttempts.delete(entryKey);
+      }
+      if (registrationAttempts.size >= MAX_REGISTRATION_ATTEMPT_ENTRIES) {
+        const oldestKey = registrationAttempts.keys().next().value;
+        if (oldestKey) registrationAttempts.delete(oldestKey);
+      }
+    }
+    registrationAttempts.set(key, { count: 1, resetAt: now + REGISTRATION_WINDOW_MS });
+    return false;
+  }
+  current.count += 1;
+  return current.count > REGISTRATION_MAX_ATTEMPTS;
 }
 
 function requireDatabase(res: Response, pool: Pool | null): pool is Pool {
@@ -228,8 +253,8 @@ export function createAuthRouter(pool: Pool | null): Router {
     if (!isSameOrigin(req)) {
       return res.status(403).json({ error: 'Request origin could not be verified.' });
     }
-    if (isRateLimited(req)) {
-      return res.status(429).json({ error: 'Too many account attempts. Please try again later.' });
+    if (isRegistrationRateLimited(req)) {
+      return res.status(429).json({ error: 'Too many registration attempts. Please try again in about an hour.' });
     }
     if (!requireDatabase(res, pool)) return;
 
@@ -274,7 +299,6 @@ export function createAuthRouter(pool: Pool | null): Router {
         [user.id, hashSessionToken(token), new Date(Date.now() + SESSION_TTL_MS), req.ip || req.socket.remoteAddress || null, (req.get('user-agent') || '').slice(0, 500) || null],
       );
       await client.query('COMMIT');
-      clearRateLimit(req);
       setSessionCookie(res, token);
       return res.status(201).json({ user: toPublicUser(user) });
     } catch (error) {
