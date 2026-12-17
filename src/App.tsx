@@ -10,6 +10,7 @@ import { ContactSection } from './components/public/ContactSection';
 import { AboutSection } from './components/public/AboutSection';
 import { TrustSection } from './components/public/TrustSection';
 import { ServiceDetailView } from './components/public/ServiceDetailView';
+import { PropertyPage } from './components/public/PropertyPage';
 import { CustomerPortal } from './components/customer/CustomerPortal';
 import { ProviderPortal } from './components/provider/ProviderPortal';
 import { AdminDashboard } from './components/admin/AdminDashboard';
@@ -63,7 +64,7 @@ const AppContent: React.FC = () => {
         ) : activeNav === 'maintenance' ? (
           <ServiceDetailView categoryKey="maintenance" />
         ) : activeNav === 'klickkar-property' ? (
-          <ServiceDetailView categoryKey="property" />
+          <PropertyPage />
         ) : activeNav === 'contact' ? (
           <>
             <ContactSection />
