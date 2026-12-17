@@ -27,6 +27,15 @@ const EMPTY_FORM: PropertyForm = {
   isPublished: false,
 };
 
+function isValidHttpsUrl(value: string): boolean {
+  if (!value.trim()) return true;
+  try {
+    return new URL(value.trim()).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function priceLabel(value: number | null): string {
   return value === null || !Number.isFinite(value) || value <= 0
     ? 'Price on Request'
@@ -75,6 +84,10 @@ export const PropertyAdminPanel: React.FC = () => {
       setError('Title aur location required hain.');
       return;
     }
+    if (!isValidHttpsUrl(form.imageUrl) || form.additionalImages.some((url) => !isValidHttpsUrl(url))) {
+      setError('Property images ke liye valid HTTPS URLs use karein.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -82,6 +95,7 @@ export const PropertyAdminPanel: React.FC = () => {
         ...form,
         title: form.title.trim(),
         location: form.location.trim(),
+        imageUrl: form.imageUrl.trim(),
         askingPrice: form.askingPrice !== null && form.askingPrice > 0 ? form.askingPrice : null,
         additionalImages: form.additionalImages.filter(Boolean).slice(0, 10),
         features: form.features.map((item) => item.trim()).filter(Boolean).slice(0, 30),
