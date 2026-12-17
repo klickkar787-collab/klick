@@ -259,7 +259,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [cmsLoaded, setCmsLoaded] = useState(false);
   const [cmsSaveStatus, setCmsSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [cmsSaveRetry, setCmsSaveRetry] = useState(0);
-  const retryCmsSave = () => setCmsSaveRetry((attempt) => attempt + 1);
+  const [cmsLoadAttempt, setCmsLoadAttempt] = useState(0);
+  const retryCmsSave = () => {
+    if (!cmsLoaded) setCmsLoadAttempt((attempt) => attempt + 1);
+    else setCmsSaveRetry((attempt) => attempt + 1);
+  };
   const cmsSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const cmsSaveVersion = useRef(0);
   const aiLeadSubmissionRef = useRef<Set<string>>(new Set());
@@ -541,7 +545,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (active) setCmsSaveStatus('error');
       });
     return () => { active = false; };
-  }, []);
+  }, [cmsLoadAttempt]);
 
   useEffect(() => {
     if (!cmsLoaded || currentUser?.role !== 'admin') return;
