@@ -67,6 +67,9 @@ export const AdminDashboard: React.FC = () => {
     quotations,
     invoices,
     leads,
+    propertyLeadsHasMore,
+    propertyLeadsLoading,
+    loadMorePropertyLeads,
     aiSessions,
     providers,
     services,
@@ -1442,6 +1445,16 @@ export const AdminDashboard: React.FC = () => {
                   <div className="text-slate-500 text-[10px] mt-0.5">{l.location} • Budget: {l.budget}</div>
                 </div>
               ))}
+              {propertyLeadsHasMore && (
+                <button
+                  type="button"
+                  disabled={propertyLeadsLoading}
+                  onClick={() => void loadMorePropertyLeads()}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {propertyLeadsLoading ? 'Loading older enquiries…' : 'Load older website enquiries'}
+                </button>
+              )}
             </div>
 
             {/* Conversation Window */}
