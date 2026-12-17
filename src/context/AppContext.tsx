@@ -448,7 +448,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [leads, setLeads] = useState<TelegramLead[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.LEADS);
-      return saved ? JSON.parse(saved) : INITIAL_TELEGRAM_LEADS;
+      if (!saved) return INITIAL_TELEGRAM_LEADS;
+      const parsed: unknown = JSON.parse(saved);
+      return Array.isArray(parsed)
+        ? parsed.filter((lead) => lead && typeof lead === 'object'
+          && typeof (lead as TelegramLead).telegramChatId === 'string'
+          && Boolean((lead as TelegramLead).telegramChatId.trim())) as TelegramLead[]
+        : INITIAL_TELEGRAM_LEADS;
     } catch {
       return INITIAL_TELEGRAM_LEADS;
     }
@@ -636,7 +642,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [invoices]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(leads));
+    // Website and AI enquiries are database-backed; keep only Telegram leads in browser storage.
+    const telegramLeads = leads.filter((lead) => Boolean(lead.telegramChatId));
+    localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(telegramLeads));
   }, [leads]);
 
   useEffect(() => {
@@ -692,6 +700,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCurrentUser(null);
     setRole('customer');
     setUsers([]);
+    setLeads((previous) => previous.filter((lead) => Boolean(lead.telegramChatId)));
     setActiveNav('home');
   };
 
