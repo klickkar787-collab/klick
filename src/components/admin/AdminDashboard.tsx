@@ -106,6 +106,7 @@ export const AdminDashboard: React.FC = () => {
   const [bookingFilter, setBookingFilter] = useState<string>('All');
   const [invoiceFilter, setInvoiceFilter] = useState<string>('All');
   const [searchTerm, setSearchTerm] = useState('');
+  const [leadStatusFilter, setLeadStatusFilter] = useState('All');
 
   // Service Management Modal States
   const [showServiceModal, setShowServiceModal] = useState(false);
@@ -234,6 +235,14 @@ export const AdminDashboard: React.FC = () => {
   ).length;
 
   const totalLeadsCount = leads.length + aiSessions.filter((s) => s.leadCaptured).length;
+
+  const filteredLeads = leads.filter((lead) => {
+    const query = searchTerm.trim().toLowerCase();
+    const matchesSearch = !query || [lead.name, lead.phone, lead.serviceRequired, lead.location]
+      .some((value) => String(value || '').toLowerCase().includes(query));
+    const matchesStatus = leadStatusFilter === 'All' || lead.status === leadStatusFilter;
+    return matchesSearch && matchesStatus;
+  });
 
   // Handlers for Services
   const openNewServiceModal = () => {
@@ -1333,10 +1342,31 @@ export const AdminDashboard: React.FC = () => {
             </div>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder="Search name, phone, service or location..."
+              aria-label="Search leads"
+              className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
+            />
+            <select
+              value={leadStatusFilter}
+              onChange={(event) => setLeadStatusFilter(event.target.value)}
+              aria-label="Filter leads by status"
+              className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs"
+            >
+              {['All', 'New', 'Contacted', 'Qualified', 'Converted', 'Closed'].map((status) => (
+                <option key={status} value={status}>{status === 'All' ? 'All statuses' : status}</option>
+              ))}
+            </select>
+          </div>
+          <p className="text-[11px] text-slate-500">{filteredLeads.length} of {leads.length} leads</p>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Leads List */}
             <div className="lg:col-span-1 space-y-3">
-              {leads.map((l) => (
+              {filteredLeads.map((l) => (
                 <div
                   key={l.id}
                   onClick={() => setActiveLeadForReply(l)}
