@@ -108,6 +108,8 @@ interface AppContextType {
 
   // Property inventory
   properties: PropertyListing[];
+  propertyLoadStatus: 'loading' | 'loaded' | 'error';
+  retryPropertyLoad: () => void;
   addProperty: (property: Omit<PropertyListing, 'id' | 'createdAt' | 'updatedAt'>) => Promise<PropertyListing>;
   updateProperty: (property: PropertyListing) => Promise<PropertyListing>;
   deleteProperty: (id: string) => Promise<void>;
@@ -290,21 +292,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [providers] = useState<ServiceProvider[]>(INITIAL_PROVIDERS);
   const [properties, setProperties] = useState<PropertyListing[]>([]);
+  const [propertyLoadStatus, setPropertyLoadStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
+  const [propertyLoadAttempt, setPropertyLoadAttempt] = useState(0);
+  const retryPropertyLoad = () => setPropertyLoadAttempt((attempt) => attempt + 1);
 
   useEffect(() => {
     let active = true;
     const endpoint = currentUser?.role === 'admin' ? '/api/properties/admin' : '/api/properties';
+    setPropertyLoadStatus('loading');
     fetch(endpoint, { credentials: 'same-origin', cache: 'no-store' })
       .then(async (response) => {
-        if (!response.ok) return null;
-        return response.json();
+        if (!response.ok) throw new Error('Property inventory request failed.');
+        const payload = await response.json();
+        if (!Array.isArray(payload?.properties)) throw new Error('Property inventory response was invalid.');
+        if (active) {
+          setProperties(payload.properties);
+          setPropertyLoadStatus('loaded');
+        }
       })
-      .then((payload) => {
-        if (active && Array.isArray(payload?.properties)) setProperties(payload.properties);
-      })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active) setPropertyLoadStatus('error');
+      });
     return () => { active = false; };
-  }, [currentUser?.id, currentUser?.role]);
+  }, [currentUser?.id, currentUser?.role, propertyLoadAttempt]);
   useEffect(() => {
     if (currentUser?.role !== 'admin') return;
     let active = true;
@@ -1342,6 +1352,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         openAuthModal,
         cmsSaveStatus,
         properties,
+        propertyLoadStatus,
+        retryPropertyLoad,
         addProperty,
         updateProperty,
         deleteProperty,
