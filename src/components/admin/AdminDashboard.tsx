@@ -1340,12 +1340,16 @@ export const AdminDashboard: React.FC = () => {
                       </div>
                     </div>
 
-                    <button
-                      onClick={() => convertLeadToBooking(activeLeadForReply.id)}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-1.5 rounded-xl cursor-pointer"
-                    >
-                      Convert to Official Booking
-                    </button>
+                    {activeLeadForReply.telegramChatId ? (
+                      <button
+                        onClick={() => convertLeadToBooking(activeLeadForReply.id)}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-1.5 rounded-xl cursor-pointer"
+                      >
+                        Convert to Official Booking
+                      </button>
+                    ) : (
+                      <span className="text-[10px] text-slate-500 text-right max-w-36">Booking conversion requires the database-backed booking workflow.</span>
+                    )}
                   </div>
 
                   {/* Messages Feed */}
@@ -1379,22 +1383,26 @@ export const AdminDashboard: React.FC = () => {
                   </div>
 
                   {/* Reply Input */}
-                  <form onSubmit={handleSendLeadReply} className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder={activeLeadForReply.telegramChatId ? 'Type reply to Telegram lead...' : 'Add internal lead note...'}
-                      value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
-                      className="flex-1 bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
-                    />
-                    <button
-                      type="submit"
-                      className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1 cursor-pointer"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Send</span>
-                    </button>
-                  </form>
+                  {activeLeadForReply.telegramChatId ? (
+                    <form onSubmit={handleSendLeadReply} className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder={activeLeadForReply.telegramChatId ? 'Type reply to Telegram lead...' : 'Add internal lead note...'}
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        className="flex-1 bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                      <button
+                        type="submit"
+                        className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1 cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Send</span>
+                      </button>
+                    </form>
+                  ) : (
+                    <p className="text-[11px] text-slate-500 border-t border-slate-200 pt-3">Website enquiry: contact the customer using the phone number above. In-panel replies are not connected to SMS, WhatsApp or email yet.</p>
+                  )}
                 </>
               ) : (
                 <div className="flex flex-col items-center justify-center h-full text-slate-400 text-xs">
