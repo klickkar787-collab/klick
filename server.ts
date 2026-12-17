@@ -178,7 +178,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       // Intelligent Rule-Based Fallback when GEMINI_API_KEY is not yet populated
       const lower = message.toLowerCase();
       let reply = '';
-      let extractedLead: any = null;
+      let extractedLead: CapturedLead | null = null;
 
       if (lower.includes('porta') || lower.includes('cabin') || lower.includes('prefab')) {
         reply = `Namaste! KlickKar.com specializes in heavy-duty insulated Porta Cabins and Container Site Offices manufactured at our factory in Noida. We use 50mm high-density PUF panels with concealed electrical wiring and vinyl flooring. Prices start around ₹1,80,000 for standard 20x10 ft units. Would you like our project engineer to schedule a free site inspection? Please share your name, phone number, and site location.`;
@@ -197,7 +197,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       }
 
       // Check for phone number in user message to capture lead
-      const phoneMatch = message.match(/(\\+?91[\\s-]?)?[6-9]\\d{9}/);
+      const phoneMatch = message.match(/(\+?91[\s-]?)?[6-9]\d{9}/);
       if (phoneMatch) {
         extractedLead = normalizeCapturedLead({
           name: 'Direct Web Chat Lead',
@@ -206,11 +206,9 @@ app.post('/api/chat', async (req: Request, res: Response) => {
           location: lower.includes('noida') ? 'Noida' : 'Delhi NCR',
           budget: 'Flexible',
         });
+      }
 
-      return res.json({
-        reply,
-        extractedLead,
-      });
+      return res.json({ reply, extractedLead });
     }
   } catch (error: any) {
     console.error('Chat endpoint error:', error);
