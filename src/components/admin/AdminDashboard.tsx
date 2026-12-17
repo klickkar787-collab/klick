@@ -172,6 +172,19 @@ export const AdminDashboard: React.FC = () => {
   const [savingPropertyNote, setSavingPropertyNote] = useState(false);
   const [propertyNoteError, setPropertyNoteError] = useState('');
 
+  // Keep the open conversation panel aligned with refreshed lead data.
+  useEffect(() => {
+    if (!activeLeadForReply) return;
+    const latestLead = leads.find((lead) => lead.id === activeLeadForReply.id);
+    if (!latestLead) {
+      setActiveLeadForReply(null);
+      setReplyText('');
+      setPropertyNoteError('');
+      return;
+    }
+    setActiveLeadForReply((current) => current?.id === latestLead.id && current !== latestLead ? latestLead : current);
+  }, [leads, activeLeadForReply]);
+
   // Strict Password Protection & RBAC check for Admin
   if (!currentUser || currentUser.role !== 'admin') {
     return (
