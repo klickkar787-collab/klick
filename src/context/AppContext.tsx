@@ -1297,7 +1297,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const lead = session.leadCaptured;
       const leadPhone = typeof lead.phone === 'string' ? lead.phone : '';
       if (!leadPhone.trim()) return;
-      const normalizedLeadPhone = leadPhone.replace(/[\\s()-]/g, '');
+      const normalizedLeadPhone = leadPhone.replace(/[\s()-]/g, '');
       if (aiLeadSubmissionRef.current.has(normalizedLeadPhone)) return;
       aiLeadSubmissionRef.current.add(normalizedLeadPhone);
       const initialMessage = session.messages.filter((message) => message.role === 'user').slice(-1)[0]?.text
