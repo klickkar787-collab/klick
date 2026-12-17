@@ -97,54 +97,6 @@ export const AdminDashboard: React.FC = () => {
     resetAllData,
   } = useApp();
 
-  // Strict Password Protection & RBAC check for Admin
-  if (!currentUser || currentUser.role !== 'admin') {
-    return (
-      <div className="max-w-4xl mx-auto px-4 py-16">
-        <div className="bg-white rounded-3xl shadow-xl border border-rose-200 overflow-hidden text-center p-8 sm:p-12">
-          <div className="w-16 h-16 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-rose-100">
-            <ShieldAlert className="w-8 h-8" />
-          </div>
-          <span className="text-xs font-mono font-bold text-rose-700 bg-rose-50 px-3 py-1 rounded-full uppercase tracking-wider border border-rose-200">
-            Restricted Administrative Area
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mt-3">
-            Admin Authentication & Password Required
-          </h2>
-          <p className="text-slate-600 text-sm max-w-lg mx-auto mt-2 mb-8">
-            This control center provides administrative control over service pricing, CMS website content, vendor assignments, customer data, and GST invoicing.
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-            <button
-              onClick={() => openAuthModal('admin')}
-              className="w-full sm:w-auto bg-rose-600 hover:bg-rose-700 text-white font-bold px-6 py-3 rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <KeyRound className="w-4 h-4" />
-              <span>Enter Admin Password</span>
-            </button>
-          </div>
-
-          <div className="mt-8 pt-6 border-t border-slate-100 max-w-md mx-auto">
-            <p className="text-xs text-slate-500 mb-2 font-medium">Official Admin Account:</p>
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 flex items-center justify-between">
-              <div>
-                <span className="font-bold text-slate-900">Admin</span> (Executive Director)
-                <div className="text-[11px] text-slate-500 font-mono">admin@klickkar.com</div>
-              </div>
-              <button
-                onClick={() => openAuthModal('admin')}
-                className="bg-rose-600 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg hover:bg-rose-700 cursor-pointer"
-              >
-                Log In
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   const [activeTab, setActiveTab] = useState<
     'overview' | 'services' | 'content_offers' | 'bookings' | 'invoices' | 'quotations' | 'leads' | 'users_rbac' | 'settings'
   >('overview');
@@ -214,6 +166,55 @@ export const AdminDashboard: React.FC = () => {
   // Lead chat reply state
   const [activeLeadForReply, setActiveLeadForReply] = useState<TelegramLead | null>(null);
   const [replyText, setReplyText] = useState('');
+
+  // Strict Password Protection & RBAC check for Admin
+  if (!currentUser || currentUser.role !== 'admin') {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-16">
+        <div className="bg-white rounded-3xl shadow-xl border border-rose-200 overflow-hidden text-center p-8 sm:p-12">
+          <div className="w-16 h-16 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-rose-100">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <span className="text-xs font-mono font-bold text-rose-700 bg-rose-50 px-3 py-1 rounded-full uppercase tracking-wider border border-rose-200">
+            Restricted Administrative Area
+          </span>
+          <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mt-3">
+            Admin Authentication & Password Required
+          </h2>
+          <p className="text-slate-600 text-sm max-w-lg mx-auto mt-2 mb-8">
+            This control center provides administrative control over service pricing, CMS website content, vendor assignments, customer data, and GST invoicing.
+          </p>
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              onClick={() => openAuthModal('admin')}
+              className="w-full sm:w-auto bg-rose-600 hover:bg-rose-700 text-white font-bold px-6 py-3 rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <KeyRound className="w-4 h-4" />
+              <span>Enter Admin Password</span>
+            </button>
+          </div>
+
+          <div className="mt-8 pt-6 border-t border-slate-100 max-w-md mx-auto">
+            <p className="text-xs text-slate-500 mb-2 font-medium">Official Admin Account:</p>
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 flex items-center justify-between">
+              <div>
+                <span className="font-bold text-slate-900">Admin</span> (Executive Director)
+                <div className="text-[11px] text-slate-500 font-mono">admin@klickkar.com</div>
+              </div>
+              <button
+                onClick={() => openAuthModal('admin')}
+                className="bg-rose-600 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg hover:bg-rose-700 cursor-pointer"
+              >
+                Log In
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
 
   // Metrics
   const totalRevenue = invoices
