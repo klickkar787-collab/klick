@@ -165,9 +165,9 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       let cleanedText = rawText.slice(0, 8000);
       const leadMatch = rawText.match(/<<<LEAD_CAPTURED:([\s\S]*?)>>>/);
       if (leadMatch?.[1]) {
+        cleanedText = rawText.replace(/<<<LEAD_CAPTURED:[\s\S]*?>>>/, '').trim().slice(0, 8000);
         try {
           extractedLead = normalizeCapturedLead(JSON.parse(leadMatch[1]));
-          cleanedText = rawText.replace(/<<<LEAD_CAPTURED:[\s\S]*?>>>/, '').trim().slice(0, 8000);
         } catch {
           // Ignore invalid model-generated lead metadata while preserving the chat reply.
         }
