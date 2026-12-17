@@ -247,7 +247,16 @@ export const AdminDashboard: React.FC = () => {
     (b) => b.status !== 'Completed' && b.status !== 'Cancelled'
   ).length;
 
-  const totalLeadsCount = leads.length + aiSessions.filter((s) => s.leadCaptured).length;
+  const knownLeadPhones = new Set(
+    leads.map((lead) => lead.phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '')).filter(Boolean)
+  );
+  const unlistedAiLeadPhones = new Set(
+    aiSessions
+      .map((session) => session.leadCaptured?.phone || '')
+      .map((phone) => phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, ''))
+      .filter((phone) => phone && !knownLeadPhones.has(phone))
+  );
+  const totalLeadsCount = leads.length + unlistedAiLeadPhones.size;
 
   const filteredLeads = leads.filter((lead) => {
     const query = searchTerm.trim().toLowerCase();
