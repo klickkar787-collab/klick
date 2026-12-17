@@ -17,7 +17,7 @@ function formatPropertyPrice(value: number | null | undefined): string {
 }
 
 export const PropertyPage: React.FC = () => {
-  const { properties } = useApp();
+  const { properties, propertyLoadStatus, retryPropertyLoad } = useApp();
   const [category, setCategory] = useState<'all' | PropertyCategory>('all');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<PropertyListing | null>(null);
@@ -95,8 +95,16 @@ export const PropertyPage: React.FC = () => {
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by property or location..." className="w-full lg:max-w-xs bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm" />
         </div>
 
-        <p className="text-xs text-slate-500">Showing {visible.length} published {visible.length === 1 ? 'listing' : 'listings'} for sale.</p>
-        {visible.length === 0 ? (
+        {propertyLoadStatus === 'loaded' && <p className="text-xs text-slate-500">Showing {visible.length} published {visible.length === 1 ? 'listing' : 'listings'} for sale.</p>}
+        {propertyLoadStatus === 'loading' ? (
+          <div role="status" className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-sm text-slate-500">Property listings load ho rahi hain…</div>
+        ) : propertyLoadStatus === 'error' ? (
+          <div role="alert" className="bg-amber-50 border border-amber-200 rounded-2xl p-8 text-center">
+            <h2 className="font-bold text-amber-900">Listings temporarily unavailable</h2>
+            <p className="text-sm text-amber-800 mt-2">Property data abhi load nahi ho paya. Please thodi der baad retry karein.</p>
+            <button type="button" onClick={retryPropertyLoad} className="mt-4 px-4 py-2 rounded-xl bg-white border border-amber-300 text-xs font-bold text-amber-900">Retry</button>
+          </div>
+        ) : visible.length === 0 ? (
           <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-12 text-center">
             <h2 className="font-bold text-slate-800">No Properties Found</h2>
             <p className="text-sm text-slate-500 mt-2">Abhi is filter ke liye koi published listing available nahi hai.</p>
