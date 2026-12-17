@@ -202,6 +202,7 @@ interface AppContextType {
 
   addTelegramLead: (data: { name: string; phone: string; serviceRequired: string; location: string; budget: string; initialMessage?: string }) => TelegramLead;
   replyToTelegramLead: (leadId: string, message: string, sender?: 'admin' | 'bot') => void;
+  addPropertyLeadNote: (leadId: string, message: string) => Promise<{ timestamp: string; status: TelegramLead['status'] }>;
   updateLeadStatus: (leadId: string, status: TelegramLead['status']) => void;
   convertLeadToBooking: (leadId: string) => Booking;
 
@@ -1139,6 +1140,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newLead;
   };
 
+  const addPropertyLeadNote = async (leadId: string, message: string): Promise<{ timestamp: string; status: TelegramLead['status'] }> => {
+    const response = await fetch(`/api/properties/enquiries/admin/${encodeURIComponent(leadId)}/notes`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message }),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.success) {
+      throw new Error(payload?.error || 'Unable to save internal note.');
+    }
+    const timestamp = String(payload.timestamp || new Date().toISOString());
+    const status: TelegramLead['status'] = payload.status === 'Contacted' || payload.status === 'Qualified' || payload.status === 'Converted' || payload.status === 'Closed'
+      ? payload.status : 'New';
+    setLeads((previous) => previous.map((lead) => lead.id === leadId ? {
+      ...lead,
+      status,
+      chatHistory: [...lead.chatHistory, {
+        sender: 'admin',
+        message,
+        timestamp,
+      }],
+    } : lead));
+    return { timestamp, status };
+  };
+
   const replyToTelegramLead = (leadId: string, message: string, sender: 'admin' | 'bot' = 'admin') => {
     setLeads((prev) =>
       prev.map((lead) => {
@@ -1351,6 +1378,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateInvoicePayment,
         addTelegramLead,
         replyToTelegramLead,
+        addPropertyLeadNote,
         updateLeadStatus,
         convertLeadToBooking,
         aiSessions,
