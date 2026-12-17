@@ -1348,7 +1348,29 @@ export const AdminDashboard: React.FC = () => {
                 >
                   <div className="flex items-center justify-between font-bold text-slate-900">
                     <span>{l.name}</span>
-                    <span className="text-[10px] bg-slate-200 px-2 py-0.5 rounded-full">{l.status}</span>
+                    {l.telegramChatId ? (
+                      <span className="text-[10px] bg-slate-200 px-2 py-0.5 rounded-full">{l.status}</span>
+                    ) : (
+                      <select
+                        aria-label={`Status for ${l.name}`}
+                        value={l.status}
+                        onClick={(event) => event.stopPropagation()}
+                        onChange={async (event) => {
+                          event.stopPropagation();
+                          try {
+                            await updateLeadStatus(l.id, event.target.value as TelegramLead['status']);
+                            setActiveLeadForReply((current) => current?.id === l.id ? { ...current, status: event.target.value as TelegramLead['status'] } : current);
+                          } catch (error) {
+                            window.alert(error instanceof Error ? error.message : 'Lead status update failed.');
+                          }
+                        }}
+                        className="text-[10px] bg-white border border-slate-300 rounded-full px-2 py-1"
+                      >
+                        {(['New', 'Contacted', 'Qualified', 'Converted', 'Closed'] as const).map((status) => (
+                          <option key={status} value={status}>{status}</option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                   <div className="text-slate-600 text-[11px] mt-1 font-semibold">{l.serviceRequired}</div>
                   <div className="text-slate-500 text-[10px] mt-0.5">{l.location} • Budget: {l.budget}</div>
