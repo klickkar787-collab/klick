@@ -903,7 +903,7 @@ export const AdminDashboard: React.FC = () => {
                   onClick={retryCmsSave}
                   className="text-xs font-bold px-3 py-1 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50"
                 >
-                  Retry save
+                  Retry
                 </button>
               )}
             </div>
