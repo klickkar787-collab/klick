@@ -79,3 +79,24 @@ test('auth login rate limit blocks repeated attempts from one client', async () 
     assert.equal(statuses.at(-1), 429);
   }, '127.0.0.2');
 });
+
+test('customer registration has an independent per-client rate limit', async () => {
+  await withAuthServer(async (baseUrl) => {
+    const headers = { 'Content-Type': 'application/json', Origin: baseUrl };
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const response = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'Test Customer',
+          email: `customer-${attempt}@example.com`,
+          phone: '+91 9876543210',
+          password: 'a-very-long-test-password',
+        }),
+      });
+      statuses.push(response.status);
+    }
+    assert.deepEqual(statuses, [503, 503, 503, 503, 503, 429]);
+  }, '127.0.0.3');
+});
