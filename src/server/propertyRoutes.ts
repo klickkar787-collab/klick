@@ -285,7 +285,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       || ((beforeCreatedAt === undefined) !== (beforeId === undefined))
       || (beforeCreatedAt !== undefined && (typeof beforeCreatedAt !== 'string'
         || Number.isNaN(Date.parse(beforeCreatedAt)) || typeof beforeId !== 'string'
-        || beforeId.length < 1 || beforeId.length > 128))) {
+        || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(beforeId)))) {
       return res.status(400).json({ error: 'Invalid enquiry page.' });
     }
     try {
