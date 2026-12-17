@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
+import type { Pool } from 'pg';
 import { createAuthRouter } from '../src/server/authRoutes.ts';
 
-async function withAuthServer(run: (baseUrl: string) => Promise<void>, clientHost = '127.0.0.1') {
+async function withAuthServer(run: (baseUrl: string) => Promise<void>, clientHost = '127.0.0.1', pool: Pool | null = null) {
   const app = express();
   app.use(express.json());
-  app.use('/api/auth', createAuthRouter(null));
+  app.use('/api/auth', createAuthRouter(pool));
   const server = app.listen(0, '0.0.0.0');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address();
@@ -78,6 +79,29 @@ test('auth login rate limit blocks repeated attempts from one client', async () 
     assert.ok(statuses.includes(503));
     assert.equal(statuses.at(-1), 429);
   }, '127.0.0.2');
+});
+
+test('customer registration handles database connection failures', async () => {
+  const unavailablePool = {
+    connect: async () => { throw new Error('Database connection unavailable'); },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({
+        name: 'Test Customer',
+        email: 'connection-failure@example.com',
+        phone: '+91 9876543210',
+        password: 'a-very-long-test-password',
+      }),
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      error: 'Account registration is temporarily unavailable.',
+    });
+  }, '127.0.0.4', unavailablePool);
 });
 
 test('customer registration has an independent per-client rate limit', async () => {
