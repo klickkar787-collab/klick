@@ -19,6 +19,7 @@ import {
   PaymentStatus,
   PaymentPlanType,
   PaymentTermsConfig,
+  PropertyListing,
 } from '../types';
 import {
   INITIAL_SERVICES,
@@ -104,6 +105,12 @@ interface AppContextType {
   setIsAuthModalOpen: (open: boolean) => void;
   authModalTargetRole: UserRole | null;
   openAuthModal: (targetRole?: UserRole) => void;
+
+  // Property inventory
+  properties: PropertyListing[];
+  addProperty: (property: Omit<PropertyListing, 'id' | 'createdAt' | 'updatedAt'>) => Promise<PropertyListing>;
+  updateProperty: (property: PropertyListing) => Promise<PropertyListing>;
+  deleteProperty: (id: string) => Promise<void>;
 
   // Data & Dynamic CMS
   cmsSaveStatus: 'idle' | 'saving' | 'saved' | 'error';
@@ -281,6 +288,51 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [providers] = useState<ServiceProvider[]>(INITIAL_PROVIDERS);
+  const [properties, setProperties] = useState<PropertyListing[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const endpoint = currentUser?.role === 'admin' ? '/api/properties/admin' : '/api/properties';
+    fetch(endpoint, { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return response.json();
+      })
+      .then((payload) => {
+        if (active && Array.isArray(payload?.properties)) setProperties(payload.properties);
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [currentUser?.id, currentUser?.role]);
+
+  const addProperty = async (property: Omit<PropertyListing, 'id' | 'createdAt' | 'updatedAt'>): Promise<PropertyListing> => {
+    const response = await fetch('/api/properties', {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ property }),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.property) throw new Error(payload?.error || 'Unable to create property.');
+    setProperties((previous) => [payload.property, ...previous.filter((item) => item.id !== payload.property.id)]);
+    return payload.property;
+  };
+
+  const updateProperty = async (property: PropertyListing): Promise<PropertyListing> => {
+    const response = await fetch(`/api/properties/${encodeURIComponent(property.id)}`, {
+      method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ property }),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.property) throw new Error(payload?.error || 'Unable to update property.');
+    setProperties((previous) => previous.map((item) => item.id === property.id ? payload.property : item));
+    return payload.property;
+  };
+
+  const deleteProperty = async (id: string): Promise<void> => {
+    const response = await fetch(`/api/properties/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'same-origin' });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(payload?.error || 'Unable to delete property.');
+    setProperties((previous) => previous.filter((item) => item.id !== id));
+  };
 
   const [bookings, setBookings] = useState<Booking[]>(() => {
     try {
@@ -1209,6 +1261,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         authModalTargetRole,
         openAuthModal,
         cmsSaveStatus,
+        properties,
+        addProperty,
+        updateProperty,
+        deleteProperty,
         services,
         addService,
         updateService,
