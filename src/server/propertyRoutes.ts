@@ -15,6 +15,7 @@ const MAX_TEXT = 12000;
 const enquiryAttempts = new Map<string, number[]>();
 const ENQUIRY_WINDOW_MS = 10 * 60 * 1000;
 const ENQUIRY_MAX_ATTEMPTS = 5;
+const MAX_ENQUIRY_RATE_LIMIT_ENTRIES = 10_000;
 
 type PropertyInput = {
   title: string;
@@ -127,6 +128,15 @@ export function createPropertyRouter(pool: Pool | null): Router {
     const now = Date.now();
     const recent = (enquiryAttempts.get(ip) || []).filter((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS);
     if (recent.length >= ENQUIRY_MAX_ATTEMPTS) return res.status(429).json({ error: 'Too many enquiries. Please try again later.' });
+    if (!enquiryAttempts.has(ip) && enquiryAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) {
+      for (const [entryIp, timestamps] of enquiryAttempts) {
+        if (!timestamps.some((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS)) enquiryAttempts.delete(entryIp);
+      }
+      if (enquiryAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) {
+        const oldestIp = enquiryAttempts.keys().next().value;
+        if (oldestIp) enquiryAttempts.delete(oldestIp);
+      }
+    }
     const body = req.body?.enquiry;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Enquiry details are required.' });
     const name = safeText(body.name, 120);
