@@ -204,12 +204,12 @@ export function createPropertyRouter(pool: Pool | null): Router {
     const body = req.body?.lead;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Lead details are required.' });
     const name = safeText(body.name, 120);
-    const phone = safeText(body.phone, 20).replace(/[\\s()-]/g, '');
+    const phone = safeText(body.phone, 20).replace(/[\s()-]/g, '');
     const serviceRequired = safeText(body.serviceRequired, 220);
     const location = safeText(body.location, 240);
     const budget = safeText(body.budget, 80);
     const message = safeText(body.message, 2000) || 'Lead captured through the KlickKar AI assistant.';
-    if (!name || !/^(?:\\+91)?[6-9]\\d{9}$/.test(phone) || !serviceRequired || !location) {
+    if (!name || !/^(?:\+91)?[6-9]\d{9}$/.test(phone) || !serviceRequired || !location) {
       return res.status(400).json({ error: 'Enter a valid name, Indian mobile number, service and location.' });
     }
 
