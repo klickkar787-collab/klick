@@ -19,6 +19,32 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 const port = parseInt(process.env.PORT || '3000', 10);
 
+const chatAttempts = new Map<string, { count: number; resetAt: number }>();
+const CHAT_RATE_WINDOW_MS = 10 * 60 * 1000;
+const CHAT_RATE_MAX_ATTEMPTS = 30;
+const MAX_CHAT_RATE_ENTRIES = 10_000;
+
+function isChatRateLimited(req: Request): boolean {
+  const now = Date.now();
+  const key = req.ip || req.socket.remoteAddress || 'unknown';
+  const current = chatAttempts.get(key);
+  if (!current || current.resetAt <= now) {
+    if (chatAttempts.size >= MAX_CHAT_RATE_ENTRIES) {
+      for (const [entryKey, entry] of chatAttempts) {
+        if (entry.resetAt <= now) chatAttempts.delete(entryKey);
+      }
+      if (chatAttempts.size >= MAX_CHAT_RATE_ENTRIES) {
+        const oldestKey = chatAttempts.keys().next().value;
+        if (oldestKey) chatAttempts.delete(oldestKey);
+      }
+    }
+    chatAttempts.set(key, { count: 1, resetAt: now + CHAT_RATE_WINDOW_MS });
+    return false;
+  }
+  current.count += 1;
+  return current.count > CHAT_RATE_MAX_ATTEMPTS;
+}
+
 app.use(express.json({ limit: '32kb' }));
 app.use('/api/auth', createAuthRouter(pool));
 app.use('/api/admin', createAdminRouter(pool));
@@ -77,11 +103,14 @@ Key Behavior Guidelines:
 
 // AI Chatbot Route
 app.post('/api/chat', async (req: Request, res: Response) => {
+  if (isChatRateLimited(req)) {
+    return res.status(429).json({ error: 'Too many chat requests. Please try again in a few minutes.' });
+  }
   try {
-    const { message, history } = req.body;
+    const { message, history } = req.body || {};
 
-    if (!message || typeof message !== 'string') {
-      return res.status(400).json({ error: 'Message is required' });
+    if (typeof message !== 'string' || !message.trim() || message.length > 4000) {
+      return res.status(400).json({ error: 'Message must contain 1 to 4000 characters.' });
     }
 
     if (aiClient) {
@@ -89,9 +118,10 @@ app.post('/api/chat', async (req: Request, res: Response) => {
 
       if (Array.isArray(history)) {
         for (const item of history.slice(-8)) {
+          if (!item || typeof item.text !== 'string' || !item.text.trim()) continue;
           contents.push({
             role: item.role === 'user' ? 'user' : 'model',
-            parts: [{ text: item.text }],
+            parts: [{ text: item.text.slice(0, 4000) }],
           });
         }
       }
