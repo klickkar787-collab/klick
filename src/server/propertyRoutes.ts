@@ -209,6 +209,15 @@ export function createPropertyRouter(pool: Pool | null): Router {
     const location = safeText(body.location, 240);
     const budget = safeText(body.budget, 80);
     const message = safeText(body.message, 2000) || 'Lead captured through the KlickKar AI assistant.';
+    const chatHistory = Array.isArray(body.chatHistory)
+      ? body.chatHistory.slice(-20).map((entry: unknown) => {
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+          const item = entry as Record<string, unknown>;
+          const sender = item.sender === 'user' ? 'user' : item.sender === 'bot' ? 'bot' : null;
+          const text = safeText(item.message, 2000);
+          return sender && text ? { sender, message: text } : null;
+        }).filter((entry): entry is { sender: 'user' | 'bot'; message: string } => entry !== null)
+      : [];
     if (!name || !/^(?:\+91)?[6-9]\d{9}$/.test(phone) || !serviceRequired || !location) {
       return res.status(400).json({ error: 'Enter a valid name, Indian mobile number, service and location.' });
     }
@@ -232,11 +241,16 @@ export function createPropertyRouter(pool: Pool | null): Router {
          VALUES ($1, $2, $3, $4, $5, 'New', 'ai_chat') RETURNING id`,
         [name, phone, serviceRequired, location, budget],
       );
-      await client.query(
-        `INSERT INTO lead_messages (lead_id, sender_type, message)
-         VALUES ($1, 'user', $2)`,
-        [lead.rows[0].id, message],
-      );
+      const messagesToSave = chatHistory.length
+        ? chatHistory
+        : [{ sender: 'user' as const, message }];
+      for (const entry of messagesToSave) {
+        await client.query(
+          `INSERT INTO lead_messages (lead_id, sender_type, message)
+           VALUES ($1, $2, $3)`,
+          [lead.rows[0].id, entry.sender, entry.message],
+        );
+      }
       await client.query('COMMIT');
       return res.status(201).json({ success: true, leadId: lead.rows[0].id, duplicate: false });
     } catch (error) {
