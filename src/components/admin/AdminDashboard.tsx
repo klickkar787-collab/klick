@@ -1366,7 +1366,11 @@ export const AdminDashboard: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Leads List */}
             <div className="lg:col-span-1 space-y-3">
-              {filteredLeads.map((l) => (
+              {filteredLeads.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs text-slate-500">
+                  {leads.length === 0 ? 'No leads have been captured yet.' : 'No leads match this search and status filter.'}
+                </div>
+              ) : filteredLeads.map((l) => (
                 <div
                   key={l.id}
                   onClick={() => setActiveLeadForReply(l)}
@@ -1434,7 +1438,9 @@ export const AdminDashboard: React.FC = () => {
 
                   {/* Messages Feed */}
                   <div className="flex-1 overflow-y-auto space-y-3 p-2 my-3">
-                    {activeLeadForReply.chatHistory.map((m, idx) => (
+                    {activeLeadForReply.chatHistory.length === 0 ? (
+                      <p className="py-8 text-center text-xs text-slate-500">No conversation messages are available for this lead yet.</p>
+                    ) : activeLeadForReply.chatHistory.map((m, idx) => (
                       <div
                         key={idx}
                         className={`flex flex-col ${
