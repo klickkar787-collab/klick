@@ -142,6 +142,18 @@ export function createAdminRouter(pool: Pool | null): Router {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+        if (status !== 'active') {
+          // Lock active admin rows so concurrent status changes cannot disable the final administrator.
+          const activeAdmins = await client.query<{ id: string }>(
+            `SELECT id FROM user_accounts
+             WHERE role = 'admin' AND status = 'active'
+             ORDER BY id FOR UPDATE`,
+          );
+          if (activeAdmins.rows.length <= 1 && activeAdmins.rows[0]?.id === id) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: 'The last active administrator cannot be suspended or disabled.' });
+          }
+        }
         const result = await client.query<DbUser>(
           `UPDATE user_accounts SET status = $2, updated_at = now()
            WHERE id = $1
