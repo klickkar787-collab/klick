@@ -135,3 +135,33 @@ test('admin property create rejects a mismatched Origin before database writes',
     assert.equal(poolState.getConnectCalls(), 0);
   });
 });
+
+
+test('property create rejects non-numeric prices and credential-bearing image URLs', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const invalidPrice = await fetch(`${baseUrl}/api/properties`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: 'klickkar_session=test-session',
+      },
+      body: JSON.stringify({ property: { ...propertyInput, askingPrice: true } }),
+    });
+    assert.equal(invalidPrice.status, 400);
+
+    const credentialImage = await fetch(`${baseUrl}/api/properties`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: 'klickkar_session=test-session',
+      },
+      body: JSON.stringify({
+        property: { ...propertyInput, imageUrl: 'https://user:password@example.com/property.jpg' },
+      }),
+    });
+    assert.equal(credentialImage.status, 400);
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
