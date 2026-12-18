@@ -117,7 +117,7 @@ export const TelegramBotModal: React.FC = () => {
         };
         setFormData(finalData);
 
-        // Dispatch real lead to central state and Admin dashboard
+        // Store this in-site preview lead in the browser's local lead list
         addTelegramLead({
           name: finalData.name || 'Anonymous Client',
           phone: finalData.phone || '+91 96546 10640',
@@ -141,7 +141,7 @@ export const TelegramBotModal: React.FC = () => {
           ...prev,
           {
             sender: 'bot',
-            text: `Our engineers have been notified of your note: "${userText}". We will address it on your call!`,
+            text: `This note is part of the local preview only. No message has been sent to the engineering team.`,
             time: getTime(),
           },
         ]);
@@ -180,7 +180,7 @@ export const TelegramBotModal: React.FC = () => {
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-base">KlickKar Enquiry Assistant</h3>
                 <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full font-mono">
-                  @{settings.telegram.botUsername}
+                  Website Preview
                 </span>
               </div>
               <p className="text-xs text-sky-100 flex items-center gap-1">
@@ -321,7 +321,7 @@ export const TelegramBotModal: React.FC = () => {
             rel="noreferrer"
             className="text-sky-400 hover:underline flex items-center gap-1 font-semibold"
           >
-            <span>Open in Telegram App</span>
+            <span>Open configured public Telegram bot</span>
             <ExternalLink className="w-3 h-3" />
           </a>
         </div>
