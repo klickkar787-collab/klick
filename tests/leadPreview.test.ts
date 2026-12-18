@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sanitizeLocalPreviewLeads } from '../src/utils/leadPreview.ts';
+import { INITIAL_TELEGRAM_LEADS } from '../src/data/initialData.ts';
 
 const preview = {
   id: 'lead-tg-demo-1',
@@ -46,4 +47,11 @@ test('oversized preview conversations are excluded', () => {
   assert.deepEqual(sanitizeLocalPreviewLeads([
     { ...preview, chatHistory: Array.from({ length: 101 }, () => preview.chatHistory[0]) },
   ]), []);
+});
+
+
+test('seeded demo leads are safe to restore as local previews', () => {
+  const restored = sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS);
+  assert.equal(restored.length, INITIAL_TELEGRAM_LEADS.length);
+  assert.ok(restored.every((lead) => lead.telegramChatId === '' && lead.username === ''));
 });
