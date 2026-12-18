@@ -86,11 +86,13 @@ function parseProperty(value: unknown): PropertyInput | null {
       : Number.NaN;
   const rawImageUrl = safeText(raw.imageUrl, 2048);
   const imageUrl = safeImageUrl(rawImageUrl);
-  const rawAdditionalImages = Array.isArray(raw.additionalImages) ? raw.additionalImages.slice(0, MAX_IMAGES) : [];
+  if (raw.additionalImages !== undefined && (!Array.isArray(raw.additionalImages) || raw.additionalImages.length > MAX_IMAGES)) return null;
+  const rawAdditionalImages = Array.isArray(raw.additionalImages) ? raw.additionalImages : [];
   const additionalImages = rawAdditionalImages.map((value) => safeImageUrl(value));
-  const features = Array.isArray(raw.features)
-    ? raw.features.slice(0, 30).map((item) => safeText(item, 240)).filter(Boolean)
-    : [];
+  if (raw.features !== undefined && (!Array.isArray(raw.features) || raw.features.length > 30)) return null;
+  const rawFeatures = Array.isArray(raw.features) ? raw.features : [];
+  if (rawFeatures.some((item) => typeof item !== 'string' || safeText(item, 240).length !== item.trim().length)) return null;
+  const features = rawFeatures.map((item) => safeText(item, 240));
   if (!title || !category || !CATEGORIES.has(category) || !location) return null;
   if (availability !== AVAILABILITY) return null;
   if (askingPrice !== null && (!Number.isFinite(askingPrice) || askingPrice < 0 || askingPrice > 999999999999)) return null;
@@ -452,7 +454,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
     }
   });
 
-  router.post('/', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+  router.post('/', (_req: Request, res: Response, next: (error?: unknown) => void) => { res.setHeader('Cache-Control', 'no-store'); next(); }, requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     const property = parseProperty(req.body?.property);
     if (!property) return res.status(400).json({ error: 'Invalid property details. Check category, title, location, price and image URLs.' });
@@ -487,7 +489,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
     }
   });
 
-  router.put('/:id', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+  router.put('/:id', (_req: Request, res: Response, next: (error?: unknown) => void) => { res.setHeader('Cache-Control', 'no-store'); next(); }, requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     if (!validUuid(req.params.id)) return res.status(400).json({ error: 'Invalid property ID.' });
     const property = parseProperty(req.body?.property);
@@ -527,7 +529,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
     }
   });
 
-  router.delete('/:id', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+  router.delete('/:id', (_req: Request, res: Response, next: (error?: unknown) => void) => { res.setHeader('Cache-Control', 'no-store'); next(); }, requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     if (!validUuid(req.params.id)) return res.status(400).json({ error: 'Invalid property ID.' });
     let client: PoolClient | undefined;
