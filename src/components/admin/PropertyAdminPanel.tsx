@@ -221,13 +221,13 @@ export const PropertyAdminPanel: React.FC = () => {
                 <input type="url" value={form.imageUrl} onChange={(e) => setField('imageUrl', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="https://..." />
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Additional image URLs (one HTTPS URL per line, max 10)
-                <textarea rows={3} value={form.additionalImages.join('\n')} onChange={(e) => setField('additionalImages', e.target.value.split('\n').map((item) => item.trim()).filter(Boolean).slice(0, 10))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
+                <textarea rows={3} value={form.additionalImages.join('\n')} onChange={(e) => setField('additionalImages', e.target.value.split('\n').map((item) => item.trim()).filter(Boolean))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Description
                 <textarea rows={4} maxLength={12000} value={form.description} onChange={(e) => setField('description', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Features (one per line)
-                <textarea rows={3} value={form.features.join('\n')} onChange={(e) => setField('features', e.target.value.split('\n').map((item) => item.trim()).filter(Boolean).slice(0, 30))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
+                <textarea rows={3} value={form.features.join('\n')} onChange={(e) => setField('features', e.target.value.split('\n').map((item) => item.trim()).filter(Boolean))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
               </label>
             </div>
             <div className="flex flex-wrap gap-5 text-xs font-semibold text-slate-700">
