@@ -109,6 +109,7 @@ test('admin can create a property without a route ID', async () => {
       body: JSON.stringify({ property: propertyInput }),
     });
     assert.equal(response.status, 201);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
     const body = await response.json() as { property?: { id?: string } };
     assert.equal(body.property?.id, '123e4567-e89b-42d3-a456-426614174000');
   });
@@ -146,6 +147,19 @@ test('admin property create rejects a mismatched Origin before database writes',
   });
 });
 
+
+test('property create rejects oversized or malformed image and feature arrays', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: 'klickkar_session=test-session' };
+    const tooManyImages = await fetch(`${baseUrl}/api/properties`, { method: 'POST', headers, body: JSON.stringify({ property: { ...propertyInput, additionalImages: Array(11).fill('https://example.com/image.jpg') } }) });
+    assert.equal(tooManyImages.status, 400);
+    const tooManyFeatures = await fetch(`${baseUrl}/api/properties`, { method: 'POST', headers, body: JSON.stringify({ property: { ...propertyInput, features: Array(31).fill('Feature') } }) });
+    assert.equal(tooManyFeatures.status, 400);
+    const malformedFeatures = await fetch(`${baseUrl}/api/properties`, { method: 'POST', headers, body: JSON.stringify({ property: { ...propertyInput, features: 'not-an-array' } }) });
+    assert.equal(malformedFeatures.status, 400);
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
 
 test('property create rejects non-numeric prices and credential-bearing image URLs', async () => {
   await withPropertyServer(async (baseUrl, poolState) => {
