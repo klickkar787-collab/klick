@@ -1459,7 +1459,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setBookings(INITIAL_BOOKINGS);
     setQuotations(INITIAL_QUOTATIONS);
     setInvoices(INITIAL_INVOICES);
-    setLeads(INITIAL_TELEGRAM_LEADS);
+    setLeads(sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS));
     setAiSessions(INITIAL_AI_SESSIONS);
     setSettings(OFFICIAL_COMPANY_DETAILS);
     Object.values(STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
