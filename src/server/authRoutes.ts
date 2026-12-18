@@ -170,6 +170,10 @@ function requireDatabase(res: Response, pool: Pool | null): pool is Pool {
 
 export function createAuthRouter(pool: Pool | null): Router {
   const router = Router();
+  router.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
 
   router.post('/login', async (req: Request, res: Response) => {
     if (!isSameOrigin(req)) {
