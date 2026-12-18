@@ -468,8 +468,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const parsed: unknown = JSON.parse(saved);
       return Array.isArray(parsed)
         ? parsed.filter((lead) => lead && typeof lead === 'object'
-          && typeof (lead as TelegramLead).telegramChatId === 'string'
-          && Boolean((lead as TelegramLead).telegramChatId.trim())) as TelegramLead[]
+          && typeof (lead as TelegramLead).id === 'string'
+          && (lead as TelegramLead).id.startsWith('lead-tg-'))
+          .map((lead) => ({ ...(lead as TelegramLead), telegramChatId: '', username: '' }))
         : INITIAL_TELEGRAM_LEADS;
     } catch {
       return INITIAL_TELEGRAM_LEADS;
@@ -667,9 +668,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [invoices]);
 
   useEffect(() => {
-    // Website and AI enquiries are database-backed; keep only Telegram leads in browser storage.
-    const telegramLeads = leads.filter((lead) => Boolean(lead.telegramChatId));
-    localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(telegramLeads));
+    // Database enquiries stay server-backed; retain only explicitly local website-preview leads.
+    const previewLeads = leads
+      .filter((lead) => lead.id.startsWith('lead-tg-'))
+      .map((lead) => ({ ...lead, telegramChatId: '', username: '' }));
+    localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(previewLeads));
   }, [leads]);
 
   useEffect(() => {
@@ -1216,8 +1219,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }): TelegramLead => {
     const newLead: TelegramLead = {
       id: `lead-tg-${Date.now()}`,
-      telegramChatId: String(Math.floor(100000000 + Math.random() * 900000000)),
-      username: data.name.toLowerCase().replace(/\s+/g, '_'),
+      // This is an in-site preview, not a Telegram account or chat.
+      telegramChatId: '',
+      username: '',
       name: data.name,
       phone: data.phone,
       serviceRequired: data.serviceRequired,
@@ -1233,7 +1237,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
         {
           sender: 'bot',
-          message: `Namaste ${data.name}! KlickKar Lead Desk has received your enquiry for ${data.serviceRequired}. Our engineering manager is reviewing your requirements.`,
+          message: `This enquiry was saved in the local website preview only. No Telegram message or team notification was sent.`,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ],
