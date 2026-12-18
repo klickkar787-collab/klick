@@ -38,6 +38,16 @@ function isOptionalBoolean(value: unknown): boolean {
   return value === undefined || typeof value === 'boolean';
 }
 
+function hasOnlyKeys(value: Record<string, unknown>, allowedKeys: string[]): boolean {
+  return Object.keys(value).every((key) => allowedKeys.includes(key));
+}
+
+function isDateOnly(value: string): boolean {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 function isOptionalUrl(value: unknown): boolean {
   if (value === undefined || value === '') return true;
   if (typeof value !== 'string' || value.length > 2048) return false;
@@ -51,7 +61,7 @@ function isOptionalUrl(value: unknown): boolean {
 }
 
 function isService(value: unknown): boolean {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'name', 'category', 'hsnSac', 'description', 'basePrice', 'unit', 'imageUrl', 'features', 'popular', 'itemType', 'inStock', 'priceOnRequest'])) return false;
   return isText(value.id, 120)
     && isText(value.name, 200)
     && isText(value.category, 120)
@@ -73,7 +83,7 @@ function isService(value: unknown): boolean {
 }
 
 function isOffer(value: unknown): boolean {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'code', 'title', 'discountPercentage', 'maxDiscount', 'description', 'validUntil', 'active', 'serviceCategory'])) return false;
   return isText(value.id, 120)
     && isText(value.code, 80)
     && isText(value.title, 200)
@@ -92,7 +102,7 @@ function isOffer(value: unknown): boolean {
 }
 
 function isTestimonial(value: unknown): boolean {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'quote', 'author', 'role', 'company', 'rating', 'active'])) return false;
   return isText(value.id, 120)
     && isText(value.quote, 3000)
     && isText(value.author, 200)
@@ -104,7 +114,7 @@ function isTestimonial(value: unknown): boolean {
 }
 
 function isClient(value: unknown): boolean {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'name', 'logoUrl', 'websiteUrl', 'active'])) return false;
   return isText(value.id, 120)
     && isText(value.name, 200)
     && isOptionalUrl(value.logoUrl)
