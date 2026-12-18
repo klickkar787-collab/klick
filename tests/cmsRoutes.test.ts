@@ -139,11 +139,11 @@ test('CMS bundle rejects unexpected nested fields and impossible offer dates', (
   assert.equal(isBundle(extraOfferField), false);
 
   const extraTestimonialField = structuredClone(validCmsBundle);
-  (extraTestimonialField.siteContent.testimonials![0] as typeof extraTestimonialField.siteContent.testimonials[number] & { email?: string }).email = 'private@example.test';
+  Object.assign(extraTestimonialField.siteContent.testimonials![0], { email: 'private@example.test' });
   assert.equal(isBundle(extraTestimonialField), false);
 
   const extraClientField = structuredClone(validCmsBundle);
-  (extraClientField.siteContent.clients![0] as typeof extraClientField.siteContent.clients[number] & { apiToken?: string }).apiToken = 'private';
+  Object.assign(extraClientField.siteContent.clients![0], { apiToken: 'private' });
   assert.equal(isBundle(extraClientField), false);
 
   const impossibleDate = structuredClone(validCmsBundle);
