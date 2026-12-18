@@ -459,7 +459,7 @@ export const AdminDashboard: React.FC = () => {
 
   const handleSavePropertyLeadNote = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeLeadForReply || activeLeadForReply.telegramChatId || !replyText.trim() || savingPropertyNote) return;
+    if (!activeLeadForReply || activeLeadForReply.id.startsWith('lead-tg-') || activeLeadForReply.telegramChatId || !replyText.trim() || savingPropertyNote) return;
     setSavingPropertyNote(true);
     setPropertyNoteError('');
     const noteText = replyText.trim();
@@ -1475,7 +1475,7 @@ export const AdminDashboard: React.FC = () => {
                     <div>
                       <div className="font-bold text-sm text-slate-900">{activeLeadForReply.name}</div>
                       <div className="text-xs text-slate-500">
-                        Phone: {activeLeadForReply.phone} • {activeLeadForReply.telegramChatId ? 'Telegram lead' : 'Website enquiry'}
+                        Phone: {activeLeadForReply.phone} • {activeLeadForReply.id.startsWith('lead-tg-') ? 'Website preview lead' : activeLeadForReply.telegramChatId ? 'Telegram lead' : 'Website enquiry'}
                       </div>
                     </div>
 
