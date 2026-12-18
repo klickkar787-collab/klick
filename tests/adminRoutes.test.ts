@@ -5,11 +5,12 @@ import type { Pool } from 'pg';
 import { createAdminRouter } from '../src/server/adminRoutes.ts';
 
 const adminId = '123e4567-e89b-42d3-a456-426614174000';
+const actorId = '223e4567-e89b-42d3-a456-426614174001';
 
 test('admin cannot disable the last active administrator', async () => {
   const clientQueries: string[] = [];
   const adminRow = {
-    id: adminId,
+    id: actorId,
     email: 'admin@example.test',
     full_name: 'Test Admin',
     phone: null,
