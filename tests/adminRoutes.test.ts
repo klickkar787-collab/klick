@@ -55,6 +55,16 @@ test('admin cannot disable the last active administrator', async () => {
     assert.equal(response.status, 409);
     assert.equal(clientQueries.some((sql) => sql.includes('UPDATE user_accounts SET status')), false);
     assert.equal(clientQueries.includes('ROLLBACK'), true);
+
+    const disableResponse = await fetch(`${baseUrl}/api/admin/users/${adminId}`, {
+      method: 'DELETE',
+      headers: {
+        Origin: baseUrl,
+        Cookie: 'klickkar_session=test-session',
+      },
+    });
+    assert.equal(disableResponse.status, 409);
+    assert.equal(clientQueries.some((sql) => sql.includes("UPDATE user_accounts SET status = 'disabled'")), false);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
