@@ -245,6 +245,8 @@ export function createPropertyRouter(pool: Pool | null): Router {
     try {
       client = await pool.connect();
       await client.query('BEGIN');
+      // Serialize concurrent captures for the same phone so simultaneous requests cannot create duplicate leads.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [phone]);
       const existing = await client.query(
         `SELECT id FROM leads
          WHERE source = 'ai_chat' AND phone = $1 AND created_at > now() - interval '24 hours'
@@ -296,7 +298,10 @@ export function createPropertyRouter(pool: Pool | null): Router {
     }
   });
 
-  router.get('/enquiries/admin', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+  router.get('/enquiries/admin', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  }, requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     const requestedLimit = Number(req.query.limit ?? 200);
     const beforeCreatedAt = req.query.beforeCreatedAt;
     const beforeId = req.query.beforeId;
