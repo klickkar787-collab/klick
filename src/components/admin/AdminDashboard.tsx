@@ -158,6 +158,8 @@ export const AdminDashboard: React.FC = () => {
   const [newUserCompany, setNewUserCompany] = useState('');
   const [resetPassModalUser, setResetPassModalUser] = useState<UserAccount | null>(null);
   const [newPassVal, setNewPassVal] = useState('');
+  const [userActionError, setUserActionError] = useState('');
+  const [userActionLoading, setUserActionLoading] = useState(false);
 
   // Invoice Generator Modal
   const [showCreateInvoiceModal, setShowCreateInvoiceModal] = useState(false);
@@ -380,22 +382,30 @@ export const AdminDashboard: React.FC = () => {
   };
 
   // Handlers for User RBAC
-  const handleSaveNewUser = (e: React.FormEvent) => {
+  const handleSaveNewUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newUserName || !newUserEmail || !newUserPass) return;
-    addUser({
-      name: newUserName,
-      email: newUserEmail.toLowerCase().trim(),
-      password: newUserPass.trim(),
-      role: newUserRole,
-      phone: newUserPhone,
-      companyName: newUserCompany,
-      status: 'Active',
-    });
-    setShowUserModal(false);
-    setNewUserName('');
-    setNewUserEmail('');
-    setNewUserPass('');
+    if (!newUserName.trim() || !newUserEmail.trim() || newUserPass.length < 12 || userActionLoading) return;
+    setUserActionLoading(true);
+    setUserActionError('');
+    try {
+      await addUser({
+        name: newUserName.trim(),
+        email: newUserEmail.toLowerCase().trim(),
+        password: newUserPass,
+        role: newUserRole,
+        phone: newUserPhone,
+        companyName: newUserCompany,
+        status: 'Active',
+      });
+      setShowUserModal(false);
+      setNewUserName('');
+      setNewUserEmail('');
+      setNewUserPass('');
+    } catch (error) {
+      setUserActionError(error instanceof Error ? error.message : 'Unable to create user account.');
+    } finally {
+      setUserActionLoading(false);
+    }
   };
 
   const handleCreateCustomInvoice = (e: React.FormEvent) => {
@@ -1580,7 +1590,7 @@ export const AdminDashboard: React.FC = () => {
               </p>
             </div>
             <button
-              onClick={() => setShowUserModal(true)}
+              onClick={() => { setUserActionError(''); setShowUserModal(true); }}
               className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <Plus className="w-4 h-4" />
@@ -1628,7 +1638,14 @@ export const AdminDashboard: React.FC = () => {
                     </td>
                     <td className="p-3">
                       <button
-                        onClick={() => updateUserStatus(u.id, u.status === 'Active' ? 'Suspended' : 'Active')}
+                        onClick={async () => {
+                          setUserActionError('');
+                          try {
+                            await updateUserStatus(u.id, u.status === 'Active' ? 'Suspended' : 'Active');
+                          } catch (error) {
+                            setUserActionError(error instanceof Error ? error.message : 'Unable to update account status.');
+                          }
+                        }}
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full cursor-pointer ${
                           u.status === 'Active'
                             ? 'bg-emerald-100 text-emerald-800'
@@ -1655,7 +1672,9 @@ export const AdminDashboard: React.FC = () => {
                         <button
                           onClick={() => {
                             if (confirm(`Delete account for ${u.name}?`)) {
-                              deleteUser(u.id);
+                              void deleteUser(u.id).catch((error: unknown) => {
+                                setUserActionError(error instanceof Error ? error.message : 'Unable to disable user account.');
+                              });
                             }
                           }}
                           className="text-rose-600 hover:underline font-bold text-[11px] cursor-pointer"
@@ -1984,6 +2003,7 @@ export const AdminDashboard: React.FC = () => {
             <h3 className="text-lg font-bold text-slate-900">Add User / Partner Account</h3>
 
             <form onSubmit={handleSaveNewUser} className="space-y-3 text-xs">
+              {userActionError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">{userActionError}</p>}
               <div>
                 <label className="block font-bold text-slate-700 uppercase mb-1">Account Role *</label>
                 <select
@@ -1993,7 +2013,6 @@ export const AdminDashboard: React.FC = () => {
                 >
                   <option value="provider">Vendor / Field Technician</option>
                   <option value="customer">Customer</option>
-                  <option value="admin">Administrator (Full Access)</option>
                 </select>
               </div>
 
@@ -2067,9 +2086,10 @@ export const AdminDashboard: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-xs"
+                  disabled={userActionLoading}
+                  className="px-5 py-2.5 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-xs disabled:opacity-50"
                 >
-                  Create Account
+                  {userActionLoading ? 'Creating…' : 'Create Account'}
                 </button>
               </div>
             </form>
@@ -2089,15 +2109,24 @@ export const AdminDashboard: React.FC = () => {
             </p>
 
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                if (newPassVal.trim()) {
-                  resetUserPassword(resetPassModalUser.id, newPassVal.trim());
+                if (newPassVal.length < 12 || newPassVal.length > 256 || userActionLoading) return;
+                setUserActionLoading(true);
+                setUserActionError('');
+                try {
+                  await resetUserPassword(resetPassModalUser.id, newPassVal);
                   setResetPassModalUser(null);
+                  setNewPassVal('');
+                } catch (error) {
+                  setUserActionError(error instanceof Error ? error.message : 'Unable to reset account password.');
+                } finally {
+                  setUserActionLoading(false);
                 }
               }}
               className="space-y-3"
             >
+              {userActionError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{userActionError}</p>}
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
                   New Password
@@ -2125,9 +2154,10 @@ export const AdminDashboard: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
+                  disabled={userActionLoading}
+                  className="px-4 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:opacity-50"
                 >
-                  Update Password
+                  {userActionLoading ? 'Updating…' : 'Update Password'}
                 </button>
               </div>
             </form>
