@@ -66,7 +66,7 @@ function safeImageUrl(value: unknown): string {
   if (!raw) return '';
   try {
     const url = new URL(raw);
-    return url.protocol === 'https:' ? url.toString() : '';
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : '';
   } catch { return ''; }
 }
 
@@ -78,8 +78,12 @@ function parseProperty(value: unknown): PropertyInput | null {
   const location = safeText(raw.location, 240);
   const availability = safeText(raw.availability, 40) || AVAILABILITY;
   const priceValue = raw.askingPrice;
-  const askingPrice = priceValue === null || priceValue === undefined || priceValue === ''
-    ? null : Number(priceValue);
+  const askingPrice = priceValue === null || priceValue === undefined
+    || (typeof priceValue === 'string' && priceValue.trim() === '')
+    ? null
+    : typeof priceValue === 'number' || typeof priceValue === 'string'
+      ? Number(priceValue)
+      : Number.NaN;
   const rawImageUrl = safeText(raw.imageUrl, 2048);
   const imageUrl = safeImageUrl(rawImageUrl);
   const rawAdditionalImages = Array.isArray(raw.additionalImages) ? raw.additionalImages.slice(0, MAX_IMAGES) : [];
