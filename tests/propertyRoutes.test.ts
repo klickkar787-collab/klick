@@ -165,3 +165,46 @@ test('property create rejects non-numeric prices and credential-bearing image UR
     assert.equal(poolState.getConnectCalls(), 0);
   });
 });
+
+
+test('AI lead capture serializes duplicate phone checks inside its transaction', async () => {
+  const statements: string[] = [];
+  const phone = '9876543210';
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push(sql);
+      if (sql.includes('INSERT INTO leads')) return { rows: [{ id: '323e4567-e89b-42d3-a456-426614174002' }], rowCount: 1 };
+      if (sql.includes('SELECT id FROM leads')) return { rows: [], rowCount: 0 };
+      if (sql.includes('pg_advisory_xact_lock')) assert.equal(values?.[0], phone);
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/ai-leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({
+        lead: { name: 'Test Buyer', phone, serviceRequired: 'Industrial property', location: 'Noida', message: 'Interested' },
+      }),
+    });
+    assert.equal(response.status, 201);
+    const lockIndex = statements.findIndex((sql) => sql.includes('pg_advisory_xact_lock'));
+    const duplicateCheckIndex = statements.findIndex((sql) => sql.includes('SELECT id FROM leads'));
+    assert.ok(lockIndex >= 0);
+    assert.ok(duplicateCheckIndex > lockIndex);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
