@@ -20,15 +20,127 @@ function isSameOrigin(req: Request): boolean {
   }
 }
 
-function isBundle(value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const bundle = value as Record<string, unknown>;
-  return Array.isArray(bundle.services)
-    && Array.isArray(bundle.offers)
-    && !!bundle.siteContent
-    && typeof bundle.siteContent === 'object'
-    && !Array.isArray(bundle.siteContent)
-    && Object.keys(bundle).every((key) => ['services', 'offers', 'siteContent'].includes(key));
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isText(value: unknown, maxLength: number, allowEmpty = false): value is string {
+  return typeof value === 'string'
+    && value.length <= maxLength
+    && (allowEmpty || value.trim().length > 0);
+}
+
+function isOptionalText(value: unknown, maxLength: number): boolean {
+  return value === undefined || isText(value, maxLength, true);
+}
+
+function isOptionalBoolean(value: unknown): boolean {
+  return value === undefined || typeof value === 'boolean';
+}
+
+function isOptionalUrl(value: unknown): boolean {
+  if (value === undefined || value === '') return true;
+  if (typeof value !== 'string' || value.length > 2048) return false;
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:')
+      && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+function isService(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return isText(value.id, 120)
+    && isText(value.name, 200)
+    && isText(value.category, 120)
+    && isText(value.hsnSac, 40, true)
+    && isText(value.description, 4000, true)
+    && typeof value.basePrice === 'number'
+    && Number.isFinite(value.basePrice)
+    && value.basePrice >= 0
+    && isText(value.unit, 80, true)
+    && isText(value.imageUrl, 2048, true)
+    && isOptionalUrl(value.imageUrl)
+    && Array.isArray(value.features)
+    && value.features.length <= 50
+    && value.features.every((feature) => isText(feature, 500, true))
+    && isOptionalBoolean(value.popular)
+    && (value.itemType === undefined || ['service', 'product', 'jobwork'].includes(String(value.itemType)))
+    && isOptionalBoolean(value.inStock)
+    && isOptionalBoolean(value.priceOnRequest);
+}
+
+function isOffer(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return isText(value.id, 120)
+    && isText(value.code, 80)
+    && isText(value.title, 200)
+    && typeof value.discountPercentage === 'number'
+    && Number.isFinite(value.discountPercentage)
+    && value.discountPercentage >= 0
+    && value.discountPercentage <= 100
+    && (value.maxDiscount === undefined
+      || (typeof value.maxDiscount === 'number' && Number.isFinite(value.maxDiscount) && value.maxDiscount >= 0))
+    && isText(value.description, 2000, true)
+    && isText(value.validUntil, 10)
+    && /^\\d{4}-\\d{2}-\\d{2}$/.test(value.validUntil)
+    && !Number.isNaN(Date.parse(`${value.validUntil}T00:00:00.000Z`))
+    && typeof value.active === 'boolean'
+    && isOptionalText(value.serviceCategory, 120);
+}
+
+function isTestimonial(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return isText(value.id, 120)
+    && isText(value.quote, 3000)
+    && isText(value.author, 200)
+    && isOptionalText(value.role, 200)
+    && isOptionalText(value.company, 200)
+    && (value.rating === undefined
+      || (typeof value.rating === 'number' && Number.isInteger(value.rating) && value.rating >= 1 && value.rating <= 5))
+    && isOptionalBoolean(value.active);
+}
+
+function isClient(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return isText(value.id, 120)
+    && isText(value.name, 200)
+    && isOptionalUrl(value.logoUrl)
+    && isOptionalUrl(value.websiteUrl)
+    && isOptionalBoolean(value.active);
+}
+
+export function isBundle(value: unknown): value is Record<string, unknown> {
+  if (!isRecord(value)) return false;
+  const siteContent = value.siteContent;
+  if (!isRecord(siteContent)) return false;
+
+  const siteTextFields = [
+    'heroTagline',
+    'heroHeadline',
+    'heroSubheadline',
+    'announcementBar',
+    'aboutHeadline',
+    'aboutDescription',
+    'footerNotice',
+  ];
+  const optionalSiteFields = ['testimonials', 'clients'];
+  if (!Object.keys(siteContent).every((key) => siteTextFields.includes(key) || optionalSiteFields.includes(key))) return false;
+  if (!siteTextFields.every((key) => isText(siteContent[key], 4000, true))) return false;
+  if (siteContent.testimonials !== undefined
+    && (!Array.isArray(siteContent.testimonials) || siteContent.testimonials.length > 100 || !siteContent.testimonials.every(isTestimonial))) return false;
+  if (siteContent.clients !== undefined
+    && (!Array.isArray(siteContent.clients) || siteContent.clients.length > 100 || !siteContent.clients.every(isClient))) return false;
+
+  return Array.isArray(value.services)
+    && value.services.length <= 200
+    && value.services.every(isService)
+    && Array.isArray(value.offers)
+    && value.offers.length <= 100
+    && value.offers.every(isOffer)
+    && Object.keys(value).every((key) => ['services', 'offers', 'siteContent'].includes(key));
 }
 
 export function createCmsRouter(pool: Pool | null): Router {
