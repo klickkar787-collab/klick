@@ -1541,6 +1541,10 @@ export const AdminDashboard: React.FC = () => {
                         <span>Send</span>
                       </button>
                     </form>
+                  ) : activeLeadForReply.id.startsWith('lead-tg-') ? (
+                    <p className="border-t border-slate-200 pt-3 text-[10px] text-slate-500">
+                      Website preview only — no customer reply or database note can be sent from this local demo.
+                    </p>
                   ) : (
                     <form onSubmit={handleSavePropertyLeadNote} className="space-y-2 border-t border-slate-200 pt-3">
                       <p className="text-[10px] text-slate-500">Internal admin note only — this is saved to the database and is not sent to the customer.</p>
