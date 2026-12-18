@@ -70,6 +70,7 @@ test('auth endpoints fail closed when the database is not configured', async () 
 
     const session = await fetch(`${baseUrl}/api/auth/me`);
     assert.equal(session.status, 503);
+    assert.equal(session.headers.get('cache-control'), 'no-store');
 
     const logout = await fetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',
