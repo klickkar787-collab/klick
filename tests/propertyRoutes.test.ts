@@ -119,3 +119,19 @@ test('admin property update rejects an invalid UUID before database writes', asy
     assert.equal(poolState.getConnectCalls(), 0);
   });
 });
+
+test('admin property create rejects a mismatched Origin before database writes', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const response = await fetch(`${baseUrl}/api/properties`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://attacker.example',
+        Cookie: 'klickkar_session=test-session',
+      },
+      body: JSON.stringify({ property: propertyInput }),
+    });
+    assert.equal(response.status, 403);
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
