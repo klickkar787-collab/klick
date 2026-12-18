@@ -161,6 +161,28 @@ test('property create rejects oversized or malformed image and feature arrays', 
   });
 });
 
+test('property create rejects malformed, blank and oversized image or feature entries', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: 'klickkar_session=test-session' };
+    const invalidCases = [
+      { ...propertyInput, additionalImages: [42] },
+      { ...propertyInput, additionalImages: [''] },
+      { ...propertyInput, additionalImages: ['https://example.com/' + 'x'.repeat(2050)] },
+      { ...propertyInput, imageUrl: 42 },
+      { ...propertyInput, imageUrl: 'https://example.com/' + 'x'.repeat(2050) },
+      { ...propertyInput, features: ['   '] },
+      { ...propertyInput, features: ['x'.repeat(241)] },
+    ];
+    for (const property of invalidCases) {
+      const response = await fetch(`${baseUrl}/api/properties`, {
+        method: 'POST', headers, body: JSON.stringify({ property }),
+      });
+      assert.equal(response.status, 400);
+    }
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
+
 test('property create rejects non-numeric prices and credential-bearing image URLs', async () => {
   await withPropertyServer(async (baseUrl, poolState) => {
     const invalidPrice = await fetch(`${baseUrl}/api/properties`, {
