@@ -34,6 +34,7 @@ import {
 } from '../data/initialData';
 import { OFFICIAL_COMPANY_DETAILS } from '../data/companyDetails';
 import { calculateGSTBreakdown, numberToIndianWords } from '../utils/gstHelper';
+import { sanitizeLocalPreviewLeads } from '../utils/leadPreview';
 
 const INITIAL_AI_SESSIONS: AIChatSession[] = [
   {
@@ -464,14 +465,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [leads, setLeads] = useState<TelegramLead[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.LEADS);
-      if (!saved) return INITIAL_TELEGRAM_LEADS;
+      if (!saved) return sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS);
       const parsed: unknown = JSON.parse(saved);
-      return Array.isArray(parsed)
-        ? parsed.filter((lead) => lead && typeof lead === 'object'
-          && typeof (lead as TelegramLead).id === 'string'
-          && (lead as TelegramLead).id.startsWith('lead-tg-'))
-          .map((lead) => ({ ...(lead as TelegramLead), telegramChatId: '', username: '' }))
-        : INITIAL_TELEGRAM_LEADS;
+      return sanitizeLocalPreviewLeads(parsed);
     } catch {
       return INITIAL_TELEGRAM_LEADS;
     }
@@ -669,10 +665,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     // Database enquiries stay server-backed; retain only explicitly local website-preview leads.
-    const previewLeads = leads
-      .filter((lead) => lead.id.startsWith('lead-tg-'))
-      .map((lead) => ({ ...lead, telegramChatId: '', username: '' }));
-    localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(previewLeads));
+    localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(sanitizeLocalPreviewLeads(leads)));
   }, [leads]);
 
   useEffect(() => {
