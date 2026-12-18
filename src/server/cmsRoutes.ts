@@ -85,7 +85,7 @@ function isOffer(value: unknown): boolean {
       || (typeof value.maxDiscount === 'number' && Number.isFinite(value.maxDiscount) && value.maxDiscount >= 0))
     && isText(value.description, 2000, true)
     && isText(value.validUntil, 10)
-    && /^\\d{4}-\\d{2}-\\d{2}$/.test(value.validUntil)
+    && /^\d{4}-\d{2}-\d{2}$/.test(value.validUntil)
     && !Number.isNaN(Date.parse(`${value.validUntil}T00:00:00.000Z`))
     && typeof value.active === 'boolean'
     && isOptionalText(value.serviceCategory, 120);
