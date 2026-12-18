@@ -1241,6 +1241,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addPropertyLeadNote = async (leadId: string, message: string): Promise<{ timestamp: string; status: TelegramLead['status'] }> => {
+    const requestAdminId = activeAdminUserIdRef.current;
+    if (!requestAdminId) throw new Error('Admin session is no longer active.');
     const response = await fetch(`/api/properties/enquiries/admin/${encodeURIComponent(leadId)}/notes`, {
       method: 'POST',
       credentials: 'same-origin',
@@ -1254,15 +1256,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const timestamp = String(payload.timestamp || new Date().toISOString());
     const status: TelegramLead['status'] = payload.status === 'Contacted' || payload.status === 'Qualified' || payload.status === 'Converted' || payload.status === 'Closed'
       ? payload.status : 'New';
-    setLeads((previous) => previous.map((lead) => lead.id === leadId ? {
-      ...lead,
-      status,
-      chatHistory: [...lead.chatHistory, {
-        sender: 'admin',
-        message,
-        timestamp,
-      }],
-    } : lead));
+    if (activeAdminUserIdRef.current === requestAdminId) {
+      setLeads((previous) => previous.map((lead) => lead.id === leadId ? {
+        ...lead,
+        status,
+        chatHistory: [...lead.chatHistory, {
+          sender: 'admin',
+          message,
+          timestamp,
+        }],
+      } : lead));
+    }
     return { timestamp, status };
   };
 
@@ -1287,6 +1291,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateLeadStatus = async (leadId: string, status: TelegramLead['status']): Promise<void> => {
+    const requestAdminId = activeAdminUserIdRef.current;
+    if (!requestAdminId) throw new Error('Admin session is no longer active.');
     const lead = leads.find((item) => item.id === leadId);
     if (lead && !lead.telegramChatId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(leadId)) {
       const response = await fetch(`/api/properties/enquiries/admin/${encodeURIComponent(leadId)}/status`, {
@@ -1298,7 +1304,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.error || 'Unable to update website enquiry status.');
     }
-    setLeads((previous) => previous.map((item) => item.id === leadId ? { ...item, status } : item));
+    if (activeAdminUserIdRef.current === requestAdminId) {
+      setLeads((previous) => previous.map((item) => item.id === leadId ? { ...item, status } : item));
+    }
   };
 
   const convertLeadToBooking = (leadId: string): Booking => {
