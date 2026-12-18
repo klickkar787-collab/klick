@@ -218,7 +218,7 @@ interface AppContextType {
   updateAiSessionStatus: (id: string, status: AIChatSession['status']) => void;
 
   updateSettings: (newSettings: Partial<AppSettings>) => void;
-  resetAllData: () => void;
+  resetAllData: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -1449,7 +1449,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
-  const resetAllData = () => {
+  const resetAllData = async (): Promise<void> => {
+    // Revoke the server-side session before clearing the admin UI state.
+    await logout();
     setUsers([]);
     setCurrentUser(null);
     setRole('customer');
