@@ -1492,12 +1492,16 @@ export const AdminDashboard: React.FC = () => {
                     </div>
 
                     {activeLeadForReply.telegramChatId ? (
-                      <button
-                        onClick={() => convertLeadToBooking(activeLeadForReply.id)}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-1.5 rounded-xl cursor-pointer"
-                      >
-                        Convert to Official Booking
-                      </button>
+                      <div className="text-right">
+                        <button
+                          onClick={() => convertLeadToBooking(activeLeadForReply.id)}
+                          title="Creates a local admin preview only; it does not create an official database booking."
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-1.5 rounded-xl cursor-pointer"
+                        >
+                          Create Booking Preview
+                        </button>
+                        <p className="mt-1 text-[10px] text-slate-500">Local preview only — not an official or customer-confirmed booking.</p>
+                      </div>
                     ) : (
                       <span className="text-[10px] text-slate-500 text-right max-w-36">Booking conversion requires the database-backed booking workflow.</span>
                     )}
