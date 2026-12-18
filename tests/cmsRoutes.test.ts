@@ -99,6 +99,35 @@ const validCmsBundle = {
   },
 };
 
+test('CMS admin write response is not cacheable', async () => {
+  const poolState = createPool();
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cms', createCmsRouter(poolState.pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/cms`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: 'klickkar_session=test-session',
+      },
+      body: JSON.stringify({ bundle: validCmsBundle }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { success: true });
+    assert.equal(poolState.getConnectCalls(), 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('CMS bundle accepts valid existing service, offer and site content shapes', () => {
   assert.equal(isBundle(validCmsBundle), true);
 });
