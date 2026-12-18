@@ -469,7 +469,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const parsed: unknown = JSON.parse(saved);
       return sanitizeLocalPreviewLeads(parsed);
     } catch {
-      return INITIAL_TELEGRAM_LEADS;
+      return sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS);
     }
   });
   const [propertyLeadsHasMore, setPropertyLeadsHasMore] = useState(false);
