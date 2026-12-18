@@ -235,6 +235,16 @@ export function createAdminRouter(pool: Pool | null): Router {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+        // Keep the last-active-admin invariant consistent across both disable endpoints.
+        const activeAdmins = await client.query<{ id: string }>(
+          `SELECT id FROM user_accounts
+           WHERE role = 'admin' AND status = 'active'
+           ORDER BY id FOR UPDATE`,
+        );
+        if (activeAdmins.rows.length <= 1 && activeAdmins.rows[0]?.id === id) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: 'The last active administrator cannot be disabled.' });
+        }
         const result = await client.query(
           "UPDATE user_accounts SET status = 'disabled', updated_at = now() WHERE id = $1",
           [id],
