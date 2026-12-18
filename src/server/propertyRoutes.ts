@@ -84,14 +84,17 @@ function parseProperty(value: unknown): PropertyInput | null {
     : typeof priceValue === 'number' || typeof priceValue === 'string'
       ? Number(priceValue)
       : Number.NaN;
-  const rawImageUrl = safeText(raw.imageUrl, 2048);
+  if (raw.imageUrl !== undefined && raw.imageUrl !== null
+    && (typeof raw.imageUrl !== 'string' || raw.imageUrl.length > 2048)) return null;
+  const rawImageUrl = typeof raw.imageUrl === 'string' ? raw.imageUrl.trim() : '';
   const imageUrl = safeImageUrl(rawImageUrl);
   if (raw.additionalImages !== undefined && (!Array.isArray(raw.additionalImages) || raw.additionalImages.length > MAX_IMAGES)) return null;
   const rawAdditionalImages = Array.isArray(raw.additionalImages) ? raw.additionalImages : [];
-  const additionalImages = rawAdditionalImages.map((value) => safeImageUrl(value));
+  if (rawAdditionalImages.some((item) => typeof item !== 'string' || !item.trim() || item.length > 2048)) return null;
+  const additionalImages = rawAdditionalImages.map((item) => safeImageUrl(item));
   if (raw.features !== undefined && (!Array.isArray(raw.features) || raw.features.length > 30)) return null;
   const rawFeatures = Array.isArray(raw.features) ? raw.features : [];
-  if (rawFeatures.some((item) => typeof item !== 'string' || safeText(item, 240).length !== item.trim().length)) return null;
+  if (rawFeatures.some((item) => typeof item !== 'string' || !item.trim() || item.length > 240)) return null;
   const features = rawFeatures.map((item) => safeText(item, 240));
   if (!title || !category || !CATEGORIES.has(category) || !location) return null;
   if (availability !== AVAILABILITY) return null;
