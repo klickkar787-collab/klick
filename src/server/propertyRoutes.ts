@@ -441,7 +441,6 @@ export function createPropertyRouter(pool: Pool | null): Router {
 
   router.post('/', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
-    if (!validUuid(req.params.id)) return res.status(400).json({ error: 'Invalid property ID.' });
     const property = parseProperty(req.body?.property);
     if (!property) return res.status(400).json({ error: 'Invalid property details. Check category, title, location, price and image URLs.' });
     let client: PoolClient | undefined;
@@ -477,6 +476,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
 
   router.put('/:id', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (!validUuid(req.params.id)) return res.status(400).json({ error: 'Invalid property ID.' });
     const property = parseProperty(req.body?.property);
     if (!property) return res.status(400).json({ error: 'Invalid property details.' });
     let client: PoolClient | undefined;
