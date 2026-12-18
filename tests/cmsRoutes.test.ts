@@ -122,8 +122,10 @@ test('CMS bundle rejects invalid offers and malformed public trust content', () 
   invalidTestimonial.siteContent.testimonials[0].rating = 9;
   assert.equal(isBundle(invalidTestimonial), false);
 
-  const unexpectedPublicField = structuredClone(validCmsBundle);
-  unexpectedPublicField.siteContent.privateApiKey = 'must-not-be-published';
+  const unexpectedPublicField = {
+    ...structuredClone(validCmsBundle),
+    siteContent: { ...structuredClone(validCmsBundle.siteContent), privateApiKey: 'must-not-be-published' },
+  };
   assert.equal(isBundle(unexpectedPublicField), false);
 });
 
