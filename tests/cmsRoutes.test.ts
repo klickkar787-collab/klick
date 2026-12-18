@@ -129,6 +129,28 @@ test('CMS bundle rejects invalid offers and malformed public trust content', () 
   assert.equal(isBundle(unexpectedPublicField), false);
 });
 
+test('CMS bundle rejects unexpected nested fields and impossible offer dates', () => {
+  const extraServiceField = structuredClone(validCmsBundle);
+  (extraServiceField.services[0] as typeof extraServiceField.services[0] & { apiKey?: string }).apiKey = 'must-not-be-persisted';
+  assert.equal(isBundle(extraServiceField), false);
+
+  const extraOfferField = structuredClone(validCmsBundle);
+  (extraOfferField.offers[0] as typeof extraOfferField.offers[0] & { internalNote?: string }).internalNote = 'private';
+  assert.equal(isBundle(extraOfferField), false);
+
+  const extraTestimonialField = structuredClone(validCmsBundle);
+  (extraTestimonialField.siteContent.testimonials![0] as typeof extraTestimonialField.siteContent.testimonials[number] & { email?: string }).email = 'private@example.test';
+  assert.equal(isBundle(extraTestimonialField), false);
+
+  const extraClientField = structuredClone(validCmsBundle);
+  (extraClientField.siteContent.clients![0] as typeof extraClientField.siteContent.clients[number] & { apiToken?: string }).apiToken = 'private';
+  assert.equal(isBundle(extraClientField), false);
+
+  const impossibleDate = structuredClone(validCmsBundle);
+  impossibleDate.offers[0].validUntil = '2027-02-31';
+  assert.equal(isBundle(impossibleDate), false);
+});
+
 test('CMS bundle enforces collection limits and rejects unexpected top-level fields', () => {
   const tooManyOffers = structuredClone(validCmsBundle);
   tooManyOffers.offers = Array.from({ length: 101 }, (_, index) => ({
