@@ -53,6 +53,7 @@ test('admin cannot disable the last active administrator', async () => {
       body: JSON.stringify({ status: 'Suspended' }),
     });
     assert.equal(response.status, 409);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(clientQueries.some((sql) => sql.includes('UPDATE user_accounts SET status')), false);
     assert.equal(clientQueries.includes('ROLLBACK'), true);
 
