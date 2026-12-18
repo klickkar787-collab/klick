@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createCmsRouter } from '../src/server/cmsRoutes.ts';
+import { createCmsRouter, isBundle } from '../src/server/cmsRoutes.ts';
 
 function createPool() {
   let connectCalls = 0;
@@ -59,4 +59,82 @@ test('CMS admin write rejects same-host cross-scheme Origin before database writ
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
+});
+
+
+const validCmsBundle = {
+  services: [{
+    id: 'service-1',
+    name: 'Fabrication',
+    category: 'Fabrication',
+    hsnSac: '7308',
+    description: 'Custom fabrication work',
+    basePrice: 450,
+    unit: 'per sq. ft',
+    imageUrl: 'https://example.test/service.jpg',
+    features: ['Custom design'],
+    popular: true,
+    itemType: 'service',
+  }],
+  offers: [{
+    id: 'offer-1',
+    code: 'WELCOME',
+    title: 'Welcome offer',
+    discountPercentage: 10,
+    maxDiscount: 1000,
+    description: 'Introductory offer',
+    validUntil: '2027-12-31',
+    active: true,
+  }],
+  siteContent: {
+    heroTagline: 'No Fikar',
+    heroHeadline: 'Engineering services',
+    heroSubheadline: 'Fabrication and property solutions',
+    announcementBar: '',
+    aboutHeadline: 'About KlickKar',
+    aboutDescription: 'Company information',
+    footerNotice: 'Terms apply',
+    testimonials: [{ id: 't-1', quote: 'Great service', author: 'Customer', rating: 5 }],
+    clients: [{ id: 'c-1', name: 'Client', logoUrl: 'https://example.test/logo.png' }],
+  },
+};
+
+test('CMS bundle accepts valid existing service, offer and site content shapes', () => {
+  assert.equal(isBundle(validCmsBundle), true);
+});
+
+test('CMS bundle rejects invalid nested service prices and unsafe image URLs', () => {
+  const invalidPrice = structuredClone(validCmsBundle);
+  invalidPrice.services[0].basePrice = -1;
+  assert.equal(isBundle(invalidPrice), false);
+
+  const unsafeImage = structuredClone(validCmsBundle);
+  unsafeImage.services[0].imageUrl = 'javascript:alert(1)';
+  assert.equal(isBundle(unsafeImage), false);
+});
+
+test('CMS bundle rejects invalid offers and malformed public trust content', () => {
+  const invalidOffer = structuredClone(validCmsBundle);
+  invalidOffer.offers[0].discountPercentage = 150;
+  assert.equal(isBundle(invalidOffer), false);
+
+  const invalidTestimonial = structuredClone(validCmsBundle);
+  invalidTestimonial.siteContent.testimonials[0].rating = 9;
+  assert.equal(isBundle(invalidTestimonial), false);
+
+  const unexpectedPublicField = structuredClone(validCmsBundle);
+  unexpectedPublicField.siteContent.privateApiKey = 'must-not-be-published';
+  assert.equal(isBundle(unexpectedPublicField), false);
+});
+
+test('CMS bundle enforces collection limits and rejects unexpected top-level fields', () => {
+  const tooManyOffers = structuredClone(validCmsBundle);
+  tooManyOffers.offers = Array.from({ length: 101 }, (_, index) => ({
+    ...validCmsBundle.offers[0],
+    id: `offer-${index}`,
+  }));
+  assert.equal(isBundle(tooManyOffers), false);
+
+  const extraField = { ...validCmsBundle, internal: true };
+  assert.equal(isBundle(extraField), false);
 });
