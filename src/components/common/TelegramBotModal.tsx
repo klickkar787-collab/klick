@@ -34,7 +34,7 @@ export const TelegramBotModal: React.FC = () => {
   const [messages, setMessages] = useState<ChatMsg[]>([
     {
       sender: 'bot',
-      text: `👋 Namaste! Welcome to KlickKar.com Official Telegram Assistant (@${settings.telegram.botUsername}).\nI am here to help you get instant estimates, schedule site visits, and connect directly with our Noida engineering team.`,
+      text: `👋 Namaste! Welcome to KlickKar.com enquiry assistant preview. This in-site demo helps collect project details for the local Admin Lead Desk.`,
       time: 'Just now',
     },
     {
@@ -124,14 +124,14 @@ export const TelegramBotModal: React.FC = () => {
           serviceRequired: finalData.serviceRequired || 'Engineering Work',
           location: finalData.location || 'Noida NCR',
           budget: userText,
-          initialMessage: `Client Telegram Bot Conversation completed. Interested in ${finalData.serviceRequired}`,
+          initialMessage: `Website enquiry assistant preview completed. Interested in ${finalData.serviceRequired}`,
         });
 
         setMessages((prev) => [
           ...prev,
           {
             sender: 'bot',
-            text: `🎉 Thank you, ${finalData.name}! Your enquiry has been received and logged directly into our Admin Management System.\n\nOur Project Manager from Mitaksh Infra (OPC) Pvt Ltd will contact you shortly on ${finalData.phone} with drawings and an official GST Quotation!`,
+            text: `🎉 Thank you, ${finalData.name}! Your details have been added to this browser's demo lead list. Live Telegram delivery and cloud lead sync are not configured in this preview.`,
             time: getTime(),
           },
         ]);
@@ -170,7 +170,7 @@ export const TelegramBotModal: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-slate-900 border border-slate-700 w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden flex flex-col h-[600px] animate-in fade-in zoom-in-95 duration-200">
-        {/* Telegram Header */}
+        {/* In-site enquiry assistant preview */}
         <div className="bg-[#229ED9] text-white p-4 flex items-center justify-between shadow-md">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center border border-white/30">
@@ -178,14 +178,14 @@ export const TelegramBotModal: React.FC = () => {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-base">KlickKar Bot</h3>
+                <h3 className="font-bold text-base">KlickKar Enquiry Assistant</h3>
                 <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full font-mono">
                   @{settings.telegram.botUsername}
                 </span>
               </div>
               <p className="text-xs text-sky-100 flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
-                <span>Bot Online • Live Lead Capture</span>
+                <span>In-site demo • Local lead preview</span>
               </p>
             </div>
           </div>
@@ -207,11 +207,11 @@ export const TelegramBotModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Telegram Messages Container */}
+        {/* Preview conversation */}
         <div className="flex-1 bg-slate-950/60 p-4 overflow-y-auto space-y-3 font-sans">
           <div className="text-center my-1">
             <span className="text-[10px] bg-slate-800 text-slate-400 px-3 py-1 rounded-full border border-slate-700">
-              Telegram Bot Connected • Encrypted Channel
+              Website preview • Messages are not sent to Telegram
             </span>
           </div>
 
@@ -310,10 +310,10 @@ export const TelegramBotModal: React.FC = () => {
           </button>
         </div>
 
-        {/* Footer Real Telegram Bot link note */}
+        {/* Preview status and optional public Telegram link */}
         <div className="bg-slate-950 px-4 py-2 text-[11px] text-slate-400 flex items-center justify-between border-t border-slate-800">
           <span>
-            Connected to Admin Leads Engine • Token: <code className="text-sky-400">{settings.telegram.botToken.slice(0, 14)}...</code>
+            <span>Demo only — no Telegram API connection</span>
           </span>
           <a
             href={`https://t.me/${settings.telegram.botUsername}`}
