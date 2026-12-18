@@ -28,9 +28,12 @@ const EMPTY_FORM: PropertyForm = {
 };
 
 function isValidHttpsUrl(value: string): boolean {
-  if (!value.trim()) return true;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  if (trimmed.length > 2048) return false;
   try {
-    return new URL(value.trim()).protocol === 'https:';
+    const url = new URL(trimmed);
+    return url.protocol === 'https:' && !url.username && !url.password;
   } catch {
     return false;
   }
@@ -85,7 +88,23 @@ export const PropertyAdminPanel: React.FC = () => {
       return;
     }
     if (!isValidHttpsUrl(form.imageUrl) || form.additionalImages.some((url) => !isValidHttpsUrl(url))) {
-      setError('Property images ke liye valid HTTPS URLs use karein.');
+      setError('Property images ke liye valid HTTPS URLs use karein (max 2048 characters; URL mein username/password allowed nahi hain).');
+      return;
+    }
+    if (form.additionalImages.length > 10) {
+      setError('Maximum 10 additional image URLs allowed hain.');
+      return;
+    }
+    if (form.features.length > 30 || form.features.some((item) => item.trim().length > 240)) {
+      setError('Maximum 30 features allowed hain; har feature 240 characters tak ho sakta hai.');
+      return;
+    }
+    if (form.plotArea.length > 120 || form.builtUpArea.length > 120) {
+      setError('Plot area aur built-up area maximum 120 characters ke ho sakte hain.');
+      return;
+    }
+    if (form.askingPrice !== null && (!Number.isFinite(form.askingPrice) || form.askingPrice < 0 || form.askingPrice > 999999999999)) {
+      setError('Asking price 0 se 999,999,999,999 ke beech honi chahiye; blank ya 0 = Price on Request.');
       return;
     }
     setSaving(true);
@@ -97,8 +116,8 @@ export const PropertyAdminPanel: React.FC = () => {
         location: form.location.trim(),
         imageUrl: form.imageUrl.trim(),
         askingPrice: form.askingPrice !== null && form.askingPrice > 0 ? form.askingPrice : null,
-        additionalImages: form.additionalImages.filter(Boolean).slice(0, 10),
-        features: form.features.map((item) => item.trim()).filter(Boolean).slice(0, 30),
+        additionalImages: form.additionalImages.map((item) => item.trim()).filter(Boolean),
+        features: form.features.map((item) => item.trim()).filter(Boolean),
       };
       if (editing) await updateProperty({ ...editing, ...payload });
       else await addProperty(payload);
@@ -193,7 +212,7 @@ export const PropertyAdminPanel: React.FC = () => {
                 <input value={form.builtUpArea} onChange={(e) => setField('builtUpArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 2,000 sq ft" />
               </label>
               <label className="text-xs font-bold text-slate-700">Asking price (₹)
-                <input type="number" min="0" step="1" value={form.askingPrice ?? ''} onChange={(e) => setField('askingPrice', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Blank / 0 = Price on Request" />
+                <input type="number" min="0" max="999999999999" step="1" value={form.askingPrice ?? ''} onChange={(e) => setField('askingPrice', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Blank / 0 = Price on Request" />
               </label>
               <label className="text-xs font-bold text-slate-700">Availability
                 <input readOnly value="Available for Sale" className="mt-1 w-full border rounded-lg p-2.5 bg-slate-50 font-normal" />
