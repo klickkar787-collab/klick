@@ -334,7 +334,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
                     'sender', CASE WHEN lm.sender_type IN ('user', 'admin', 'bot') THEN lm.sender_type ELSE 'user' END,
                     'message', lm.message,
                     'timestamp', lm.created_at
-                  ) ORDER BY lm.created_at) FILTER (WHERE lm.id IS NOT NULL),
+                  ) ORDER BY lm.created_at, lm.id) FILTER (WHERE lm.id IS NOT NULL),
                   '[]'::json
                 ) AS chat_history
          FROM leads l
