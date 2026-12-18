@@ -87,6 +87,16 @@ async function withPropertyServer(run: (baseUrl: string, poolState: ReturnType<t
   }
 }
 
+test('admin property inventory response is not cacheable', async () => {
+  await withPropertyServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/properties/admin`, {
+      headers: { Cookie: 'klickkar_session=test-session' },
+    });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+  });
+});
+
 test('admin can create a property without a route ID', async () => {
   await withPropertyServer(async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/properties`, {
