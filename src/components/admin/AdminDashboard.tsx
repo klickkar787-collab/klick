@@ -1598,6 +1598,9 @@ export const AdminDashboard: React.FC = () => {
             </button>
           </div>
 
+          {userActionError && !showUserModal && !resetPassModalUser && (
+            <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{userActionError}</p>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
@@ -2148,7 +2151,8 @@ export const AdminDashboard: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setResetPassModalUser(null)}
-                  className="px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg"
+                  disabled={userActionLoading}
+                  className="px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-50"
                 >
                   Cancel
                 </button>
