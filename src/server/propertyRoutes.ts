@@ -138,6 +138,10 @@ const SELECT_FIELDS = `id, title, category, location, plot_area, built_up_area,
 
 export function createPropertyRouter(pool: Pool | null): Router {
   const router = Router();
+  router.use(['/admin', '/enquiries/admin'], (_req: Request, res: Response, next: (error?: unknown) => void) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   if (!pool) {
     router.get('/', (_req, res) => res.status(503).json({ error: 'Property service unavailable.' }));
     router.all('/', (_req, res) => res.status(503).json({ error: 'Property service unavailable.' }));
