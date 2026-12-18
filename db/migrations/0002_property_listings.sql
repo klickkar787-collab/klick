@@ -30,6 +30,6 @@ CREATE TABLE IF NOT EXISTS property_listings (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS property_listings_public_idx
-  ON property_listings(is_published, category, updated_at DESC);
+  ON property_listings(is_published, availability, updated_at DESC);
 CREATE INDEX IF NOT EXISTS property_listings_location_idx
   ON property_listings USING gin (to_tsvector('simple', location));
