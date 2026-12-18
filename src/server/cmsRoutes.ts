@@ -172,7 +172,10 @@ export function createCmsRouter(pool: Pool | null): Router {
     ? requireAuthenticated(pool, 'admin')
     : (_req, res) => { res.status(503).json({ error: 'CMS service is temporarily unavailable.' }); };
 
-  router.put('/', adminOnly, async (req: Request, res: Response) => {
+  router.put('/', (_req: Request, res: Response, next: (error?: unknown) => void) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  }, adminOnly, async (req: Request, res: Response) => {
     if (!pool) return res.status(503).json({ error: 'CMS service is temporarily unavailable.' });
     if (!isSameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     const bundle = req.body?.bundle;
