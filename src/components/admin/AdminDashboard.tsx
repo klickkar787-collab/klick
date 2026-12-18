@@ -1541,22 +1541,25 @@ export const AdminDashboard: React.FC = () => {
 
                   {/* Reply Input */}
                   {activeLeadForReply.telegramChatId ? (
-                    <form onSubmit={handleSendLeadReply} className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder={activeLeadForReply.telegramChatId ? 'Type reply to Telegram lead...' : 'Add internal lead note...'}
-                        value={replyText}
-                        onChange={(e) => setReplyText(e.target.value)}
-                        className="flex-1 bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
-                      />
-                      <button
-                        type="submit"
-                        className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1 cursor-pointer"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>Send</span>
-                      </button>
-                    </form>
+                    <div className="space-y-2 border-t border-slate-200 pt-3">
+                      <p className="text-[10px] text-slate-500">Local admin preview only — this message is not sent to Telegram or the customer.</p>
+                      <form onSubmit={handleSendLeadReply} className="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Add local preview message..."
+                          value={replyText}
+                          onChange={(e) => setReplyText(e.target.value)}
+                          className="flex-1 bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
+                        />
+                        <button
+                          type="submit"
+                          className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1 cursor-pointer"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Add Preview</span>
+                        </button>
+                      </form>
+                    </div>
                   ) : activeLeadForReply.id.startsWith('lead-tg-') ? (
                     <p className="border-t border-slate-200 pt-3 text-[10px] text-slate-500">
                       Website preview only — no customer reply or database note can be sent from this local demo.
