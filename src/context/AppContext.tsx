@@ -496,7 +496,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [settings, setSettings] = useState<AppSettings>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      return saved ? JSON.parse(saved) : OFFICIAL_COMPANY_DETAILS;
+      const parsed = saved ? JSON.parse(saved) as AppSettings : OFFICIAL_COMPANY_DETAILS;
+      return {
+        ...parsed,
+        telegram: {
+          ...OFFICIAL_COMPANY_DETAILS.telegram,
+          ...(parsed.telegram || {}),
+          botToken: '',
+        },
+      };
     } catch {
       return OFFICIAL_COMPANY_DETAILS;
     }
@@ -664,7 +672,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [aiSessions]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+    const safeSettings = {
+      ...settings,
+      telegram: { ...settings.telegram, botToken: '' },
+    };
+    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(safeSettings));
   }, [settings]);
 
   // Auth Operations: server-issued HttpOnly session cookie is the source of truth.
@@ -1340,6 +1352,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       telegram: {
         ...prev.telegram,
         ...(newSettings.telegram || {}),
+        botToken: '',
       },
       aiChatbot: {
         ...prev.aiChatbot,
