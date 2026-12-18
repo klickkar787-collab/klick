@@ -519,11 +519,21 @@ export const AdminDashboard: React.FC = () => {
               <span>Add Service</span>
             </button>
             <button
-              onClick={resetAllData}
+              onClick={async () => {
+                const confirmed = window.confirm(
+                  'Reset browser demo data and sign out? Server-backed CMS content, property listings and enquiries will remain unchanged.'
+                );
+                if (!confirmed) return;
+                try {
+                  await resetAllData();
+                } catch (error) {
+                  window.alert(error instanceof Error ? error.message : 'Reset could not be completed.');
+                }
+              }}
               className="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs px-3 py-2.5 rounded-xl border border-slate-700 transition-all cursor-pointer"
-              title="Reset all dummy data back to seed state"
+              title="Reset browser demo data only; server-backed records are preserved. Signs you out."
             >
-              Reset Data
+              Reset Demo Data
             </button>
           </div>
         </div>
