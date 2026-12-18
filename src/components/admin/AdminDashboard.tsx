@@ -1663,6 +1663,7 @@ export const AdminDashboard: React.FC = () => {
                     <td className="p-3 text-right space-x-2">
                       <button
                         onClick={() => {
+                          setUserActionError('');
                           setResetPassModalUser(u);
                           setNewPassVal('');
                         }}
