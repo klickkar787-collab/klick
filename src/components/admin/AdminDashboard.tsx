@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { PropertyAdminPanel } from './PropertyAdminPanel';
 import {
@@ -174,6 +174,7 @@ export const AdminDashboard: React.FC = () => {
 
   // Lead chat reply state
   const [activeLeadForReply, setActiveLeadForReply] = useState<TelegramLead | null>(null);
+  const activeLeadForReplyIdRef = useRef<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [savingPropertyNote, setSavingPropertyNote] = useState(false);
   const [propertyNoteError, setPropertyNoteError] = useState('');
@@ -183,11 +184,13 @@ export const AdminDashboard: React.FC = () => {
     if (!activeLeadForReply) return;
     const latestLead = leads.find((lead) => lead.id === activeLeadForReply.id);
     if (!latestLead) {
+      activeLeadForReplyIdRef.current = null;
       setActiveLeadForReply(null);
       setReplyText('');
       setPropertyNoteError('');
       return;
     }
+    activeLeadForReplyIdRef.current = latestLead.id;
     setActiveLeadForReply((current) => current?.id === latestLead.id && current !== latestLead ? latestLead : current);
   }, [leads, activeLeadForReply]);
 
@@ -463,20 +466,14 @@ export const AdminDashboard: React.FC = () => {
     setSavingPropertyNote(true);
     setPropertyNoteError('');
     const noteText = replyText.trim();
+    const leadId = activeLeadForReply.id;
     try {
-      const saved = await addPropertyLeadNote(activeLeadForReply.id, noteText);
-      setActiveLeadForReply((previous) => previous ? {
-        ...previous,
-        status: saved.status,
-        chatHistory: [...previous.chatHistory, {
-          sender: 'admin',
-          message: noteText,
-          timestamp: saved.timestamp,
-        }],
-      } : previous);
-      setReplyText('');
+      await addPropertyLeadNote(leadId, noteText);
+      if (activeLeadForReplyIdRef.current === leadId) setReplyText('');
     } catch (cause) {
-      setPropertyNoteError(cause instanceof Error ? cause.message : 'Internal note save nahi ho paya.');
+      if (activeLeadForReplyIdRef.current === leadId) {
+        setPropertyNoteError(cause instanceof Error ? cause.message : 'Internal note save nahi ho paya.');
+      }
     } finally {
       setSavingPropertyNote(false);
     }
@@ -1428,7 +1425,12 @@ export const AdminDashboard: React.FC = () => {
               ) : filteredLeads.map((l) => (
                 <div
                   key={l.id}
-                  onClick={() => setActiveLeadForReply(l)}
+                  onClick={() => {
+                    activeLeadForReplyIdRef.current = l.id;
+                    setActiveLeadForReply(l);
+                    setReplyText('');
+                    setPropertyNoteError('');
+                  }}
                   className={`p-4 rounded-xl border text-xs cursor-pointer transition-all ${
                     activeLeadForReply?.id === l.id
                       ? 'bg-sky-50/70 border-sky-400 shadow-xs'
