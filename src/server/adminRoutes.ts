@@ -53,6 +53,10 @@ function validId(id: string): boolean {
 
 export function createAdminRouter(pool: Pool | null): Router {
   const router = Router();
+  router.use((_req: Request, res: Response, next: (error?: unknown) => void) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   const adminOnly: RequestHandler = pool
     ? requireAuthenticated(pool, 'admin')
     : (_req, res) => { res.status(503).json({ error: 'Authentication service is temporarily unavailable.' }); };
