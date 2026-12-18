@@ -243,6 +243,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Authentication state is hydrated only from the server session; never trust localStorage for identity.
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const activeAdminUserIdRef = useRef<string | null>(null);
+  activeAdminUserIdRef.current = currentUser?.role === 'admin' ? currentUser.id : null;
   const [role, setRoleState] = useState<UserRole>('customer');
 
   const setRole = (newRole: UserRole) => {
@@ -326,8 +328,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     return () => { active = false; };
   }, [currentUser?.id, currentUser?.role, propertyLoadAttempt]);
-  const fetchPropertyLeadPage = async (cursor: { createdAt: string; id: string } | null, replace: boolean, isActive: () => boolean = () => true, lockRequest = true): Promise<void> => {
-    if (currentUser?.role !== 'admin' || (lockRequest && propertyLeadsRequestRef.current)) return;
+  const fetchPropertyLeadPage = async (cursor: { createdAt: string; id: string } | null, replace: boolean, isActive?: () => boolean, lockRequest = true): Promise<void> => {
+    const requestAdminId = currentUser?.role === 'admin' ? currentUser.id : null;
+    const requestIsActive = isActive || (() => requestAdminId !== null && activeAdminUserIdRef.current === requestAdminId);
+    if (requestAdminId === null || !requestIsActive() || (lockRequest && propertyLeadsRequestRef.current)) return;
     if (lockRequest) propertyLeadsRequestRef.current = true;
     setPropertyLeadsLoading(true);
     try {
@@ -344,7 +348,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!response.ok || !Array.isArray(payload?.enquiries)) {
         throw new Error(payload?.error || 'Unable to load property enquiries.');
       }
-      if (!isActive()) return;
+      if (!requestIsActive()) return;
       const databaseLeads: TelegramLead[] = payload.enquiries.map((row: any) => ({
         id: row.id,
         telegramChatId: '',
@@ -378,7 +382,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       console.error('Admin property enquiries load failed:', error instanceof Error ? error.message : 'Unknown error');
     } finally {
       if (lockRequest) propertyLeadsRequestRef.current = false;
-      if (isActive()) setPropertyLeadsLoading(false);
+      if (requestIsActive()) setPropertyLeadsLoading(false);
     }
   };
 
@@ -390,12 +394,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (currentUser?.role !== 'admin') {
       setPropertyLeadsHasMore(false);
+      setPropertyLeadsLoading(false);
       propertyLeadsCursorRef.current = null;
       return;
     }
     let active = true;
     propertyLeadsCursorRef.current = null;
-    void fetchPropertyLeadPage(null, true, () => active, false);
+    void fetchPropertyLeadPage(null, true, () => active && activeAdminUserIdRef.current === currentUser.id, false);
     return () => { active = false; };
   }, [currentUser?.id, currentUser?.role]);
 
