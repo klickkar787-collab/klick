@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Cash on Site', 'Pay Now (Online)', 'Bank Transfer (NEFT/RTGS)'];
 
 function sameOrigin(req: Request): boolean {
   const origin = req.get('origin');
@@ -16,146 +17,325 @@ function sameOrigin(req: Request): boolean {
       && parsed.pathname === '/' && !parsed.search && !parsed.hash;
   } catch { return false; }
 }
-
-function safeText(value: unknown, max: number): string {
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+function text(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
-
-export type LeadConversionInput = {
-  serviceName: string;
-  serviceCategory: string;
-};
-
-export function parseLeadConversionInput(value: unknown): LeadConversionInput | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const body = value as Record<string, unknown>;
-  if (typeof body.serviceName !== 'string' || body.serviceName.length > 180
-    || typeof body.serviceCategory !== 'string' || body.serviceCategory.length > 100) return null;
-  const serviceName = safeText(body.serviceName, 180);
-  const serviceCategory = safeText(body.serviceCategory, 100);
-  if (!serviceName || !serviceCategory) return null;
-  return { serviceName, serviceCategory };
+function amount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100000000
+    ? Math.round((value + Number.EPSILON) * 100) / 100 : null;
+}
+function dateOnly(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : null;
+}
+type QuoteItemInput = { description: string; hsnSac: string; quantity: number; unit: string; unitPrice: number; type: string };
+function parseQuoteInput(value: unknown) {
+  if (!record(value) || !UUID.test(String(value.bookingId || ''))) return null;
+  const validUntil = dateOnly(value.validUntil);
+  const serviceCategory = text(value.serviceCategory, 120);
+  const gstRate = amount(value.gstRate);
+  const discount = amount(value.discount ?? 0);
+  if (!validUntil || validUntil < new Date().toISOString().slice(0, 10)
+    || !serviceCategory || gstRate === null || gstRate > 28 || discount === null
+    || !Array.isArray(value.items) || value.items.length < 1 || value.items.length > 100
+    || !Array.isArray(value.terms) || value.terms.length > 40
+    || !value.terms.every((v: unknown) => typeof v === 'string' && v.length <= 1000)) return null;
+  const items: QuoteItemInput[] = [];
+  for (const raw of value.items) {
+    if (!record(raw)) return null;
+    const description = text(raw.description, 500);
+    const hsnSac = text(raw.hsnSac, 40);
+    const unit = text(raw.unit, 40);
+    const quantity = amount(raw.quantity);
+    const unitPrice = amount(raw.unitPrice);
+    if (!description || !unit || quantity === null || quantity <= 0 || unitPrice === null
+      || !['material', 'labour', 'equipment'].includes(String(raw.type))) return null;
+    items.push({ description, hsnSac, quantity, unit, unitPrice, type: String(raw.type) });
+  }
+  const subtotal = Math.round(items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0) * 100) / 100;
+  if (!Number.isFinite(subtotal) || subtotal <= 0 || discount > subtotal) return null;
+  if (value.gstType !== 'CGST_SGST' && value.gstType !== 'IGST') return null;
+  const taxable = subtotal - discount;
+  const tax = Math.round(taxable * gstRate) / 100;
+  const status = value.status === 'Sent' ? 'Sent' : 'Draft';
+  return {
+    bookingId: String(value.bookingId), validUntil, serviceCategory, gstRate, discount,
+    gstType: value.gstType as 'CGST_SGST' | 'IGST', items, subtotal,
+    cgstAmount: value.gstType === 'CGST_SGST' ? Math.round(tax / 2 * 100) / 100 : 0,
+    sgstAmount: value.gstType === 'CGST_SGST' ? Math.round(tax / 2 * 100) / 100 : 0,
+    igstAmount: value.gstType === 'IGST' ? tax : 0,
+    grandTotal: Math.round((taxable + tax) * 100) / 100,
+    terms: (value.terms as string[]).map((v) => v.trim()).filter(Boolean),
+    providerNotes: text(value.providerNotes, 2000), status,
+  };
 }
 
-type LeadRow = {
-  id: string;
-  name: string | null;
-  phone: string | null;
-  email: string | null;
-  service_required: string | null;
-  location: string | null;
-  budget: string | null;
-  status: string;
-  linked_booking_id: string | null;
-};
-
-async function convertLead(client: PoolClient, leadId: string, input: LeadConversionInput, actorId: string) {
-  const leadResult = await client.query<LeadRow>(
-    `SELECT id, name, phone, email, service_required, location, budget, status, linked_booking_id
-     FROM leads WHERE id = $1 FOR UPDATE`,
-    [leadId],
-  );
-  const lead = leadResult.rows[0];
-  if (!lead) return { kind: 'not_found' as const };
-  if (lead.status === 'Converted' || lead.linked_booking_id) {
-    return { kind: 'already_converted' as const, bookingId: lead.linked_booking_id };
-  }
-
-  const name = safeText(lead.name, 160);
-  const phone = safeText(lead.phone, 40);
-  const location = safeText(lead.location, 240);
-  const requiredService = safeText(lead.service_required, 220);
-  if (!name || !phone || !location || !requiredService) return { kind: 'incomplete_lead' as const };
-
-  const serviceResult = await client.query<{ id: string; name: string; category: string | null }>(
-    `SELECT item->>'id' AS id, item->>'name' AS name, item->>'category' AS category
-     FROM site_content content_row
-     CROSS JOIN LATERAL jsonb_array_elements(content_row.content->'services') AS item
-     WHERE content_row.content_key = 'public_bundle'
-       AND content_row.is_public = true
-       AND lower(item->>'name') = lower($1)
-       AND lower(item->>'category') = lower($2)
-     LIMIT 1`,
-    [input.serviceName, input.serviceCategory],
-  );
-  const service = serviceResult.rows[0];
-  if (!service) return { kind: 'service_not_found' as const };
-
-  const bookingId = randomUUID();
-  const bookingNumber = `KK-BKG-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${randomUUID().slice(0, 8).toUpperCase()}`;
-  const description = `Converted from lead ${lead.id}. Service requirement: ${requiredService}.`;
-  const metadata = {
-    leadId: lead.id,
-    serviceCategory: input.serviceCategory,
-    serviceId: service.id,
-    budgetEstimate: lead.budget || '',
-    budgetIsIndicative: true,
-    urgency: 'Standard',
-  };
-
+async function createQuotation(client: PoolClient, input: NonNullable<ReturnType<typeof parseQuoteInput>>, actorId: string) {
   const bookingResult = await client.query(
-    `INSERT INTO bookings
-      (id, booking_number, service_name, status, location, customer_name,
-       customer_email, customer_phone, description, payment_status, source, metadata)
-     VALUES ($1, $2, $3, 'Pending', $4, $5, $6, $7, $8, 'Pending', 'lead_conversion', $9::jsonb)
-     RETURNING id, booking_number, service_id, service_name, status, location,
-       customer_name, customer_email, customer_phone, description, price,
-       payment_status, source, metadata, created_at, updated_at`,
-    [bookingId, bookingNumber, service.name, location, name, lead.email || null, phone, description, JSON.stringify(metadata)],
-  );
-
-  await client.query(
-    `UPDATE leads SET status = 'Converted', linked_booking_id = $2, updated_at = now()
-     WHERE id = $1`,
-    [lead.id, bookingId],
-  );
+    `SELECT id, booking_number, customer_name, customer_phone, customer_email, location
+     FROM bookings WHERE id=$1 FOR UPDATE`, [input.bookingId]);
+  const booking = bookingResult.rows[0];
+  if (!booking) return { kind: 'booking_not_found' as const };
+  if (!booking.customer_name || !booking.customer_phone || !booking.location) return { kind: 'booking_incomplete' as const };
+  const id = randomUUID();
+  const quoteNumber = `KK-QT-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
+  const metadata = {
+    customerName: booking.customer_name, customerPhone: booking.customer_phone,
+    customerEmail: booking.customer_email || '', customerAddress: booking.location,
+    serviceCategory: input.serviceCategory, items: input.items, discount: input.discount,
+    gstRate: input.gstRate, gstType: input.gstType, cgstAmount: input.cgstAmount,
+    sgstAmount: input.sgstAmount, igstAmount: input.igstAmount,
+    terms: input.terms, providerNotes: input.providerNotes,
+  };
+  const result = await client.query(
+    `INSERT INTO quotations
+      (id, quote_number, booking_id, status, subtotal, tax_amount, total, notes, valid_until, created_by, metadata)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::date,$10,$11::jsonb)
+     RETURNING id, quote_number, booking_id, status, subtotal, tax_amount, total, valid_until, created_at, metadata`,
+    [id, quoteNumber, input.bookingId, input.status, input.subtotal, input.cgstAmount + input.sgstAmount + input.igstAmount,
+      input.grandTotal, input.providerNotes, input.validUntil, actorId, JSON.stringify(metadata)]);
+  for (let i = 0; i < input.items.length; i++) {
+    const item = input.items[i];
+    await client.query(
+      `INSERT INTO quotation_items (quotation_id, description, quantity, unit_price, line_total, sort_order)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [id, item.description, item.quantity, item.unitPrice, Math.round(item.quantity * item.unitPrice * 100) / 100, i]);
+  }
+  if (input.status === 'Sent') {
+    await client.query(`UPDATE bookings SET status='Quote Sent', updated_at=now() WHERE id=$1`, [input.bookingId]);
+  }
   await client.query(
     `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
-     VALUES ($1, 'lead.converted_to_booking', 'lead', $2, $3::jsonb)`,
-    [actorId, lead.id, JSON.stringify({ bookingId, bookingNumber, serviceId: service.id })],
-  );
-  return { kind: 'created' as const, booking: bookingResult.rows[0] };
+     VALUES ($1,'quotation.created','quotation',$2,$3::jsonb)`,
+    [actorId, id, JSON.stringify({ bookingId: input.bookingId, quoteNumber, total: input.grandTotal, status: input.status })]);
+  return { kind: 'created' as const, quotation: result.rows[0] };
 }
 
 export function createWorkflowRouter(pool: Pool | null): Router {
   const router = Router();
-  router.use((_req, res, next) => {
-    res.setHeader('Cache-Control', 'no-store');
-    next();
-  });
+  router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   if (!pool) {
     router.all('*', (_req, res) => res.status(503).json({ error: 'Workflow service unavailable.' }));
     return router;
   }
+  const admin = requireAuthenticated(pool, 'admin');
 
-  router.post('/leads/:id/convert', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+  router.post('/leads/:id/convert', admin, async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     if (!UUID.test(req.params.id)) return res.status(400).json({ error: 'Invalid lead ID.' });
-    const input = parseLeadConversionInput(req.body);
-    if (!input) return res.status(400).json({ error: 'A configured service name and category are required.' });
-
+    const input = req.body && record(req.body) ? {
+      serviceName: text(req.body.serviceName, 180), serviceCategory: text(req.body.serviceCategory, 100),
+    } : null;
+    if (!input?.serviceName || !input.serviceCategory || input.serviceName.length > 180 || input.serviceCategory.length > 100)
+      return res.status(400).json({ error: 'A configured service name and category are required.' });
     let client: PoolClient | undefined;
     try {
-      client = await pool.connect();
-      await client.query('BEGIN');
-      const result = await convertLead(client, req.params.id, input, res.locals.authUser.id);
-      if (result.kind !== 'created') {
+      client = await pool.connect(); await client.query('BEGIN');
+      const leadResult = await client.query(
+        `SELECT id,name,phone,email,service_required,location,budget,status,linked_booking_id
+         FROM leads WHERE id=$1 FOR UPDATE`, [req.params.id]);
+      const lead = leadResult.rows[0];
+      if (!lead) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Lead not found.' }); }
+      if (lead.status === 'Converted' || lead.linked_booking_id) {
         await client.query('ROLLBACK');
-        if (result.kind === 'not_found') return res.status(404).json({ error: 'Lead not found.' });
-        if (result.kind === 'already_converted') return res.status(409).json({ error: 'This lead already has a booking. Open the existing booking instead.', bookingId: result.bookingId });
-        if (result.kind === 'incomplete_lead') return res.status(400).json({ error: 'Add the lead name, phone, service requirement, and location before conversion.' });
-        return res.status(409).json({ error: 'The selected service is not configured in the database. Sync services before converting this lead.' });
+        return res.status(409).json({ error: 'This lead already has a booking. Open the existing booking instead.', bookingId: lead.linked_booking_id });
       }
+      const name = text(lead.name,160), phone = text(lead.phone,40), location = text(lead.location,240);
+      const required = text(lead.service_required,220);
+      if (!name || !phone || !location || !required) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Add the lead name, phone, service requirement, and location before conversion.' });
+      }
+      const svc = await client.query(
+        `SELECT item->>'id' AS id,item->>'name' AS name,item->>'category' AS category
+         FROM site_content c CROSS JOIN LATERAL jsonb_array_elements(c.content->'services') item
+         WHERE c.content_key='public_bundle' AND c.is_public=true
+           AND lower(item->>'name')=lower($1) AND lower(item->>'category')=lower($2) LIMIT 1`,
+        [input.serviceName,input.serviceCategory]);
+      if (!svc.rows[0]) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'The selected service is not configured in the database. Save the Services CMS before converting this lead.' }); }
+      const bookingId = randomUUID();
+      const bookingNumber = `KK-BKG-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
+      const metadata = { leadId:lead.id, serviceCategory:input.serviceCategory, serviceId:svc.rows[0].id,
+        budgetEstimate:lead.budget || '', budgetIsIndicative:true, urgency:'Standard' };
+      const booking = await client.query(
+        `INSERT INTO bookings (id,booking_number,service_name,status,location,customer_name,customer_email,
+          customer_phone,description,payment_status,source,metadata)
+         VALUES ($1,$2,$3,'Pending',$4,$5,$6,$7,$8,'Pending','lead_conversion',$9::jsonb)
+         RETURNING id,booking_number,service_name,status,location,customer_name,customer_email,customer_phone,
+           description,price,payment_status,source,metadata,created_at,updated_at`,
+        [bookingId,bookingNumber,svc.rows[0].name,location,name,lead.email || null,phone,
+          `Converted from lead ${lead.id}. Service requirement: ${required}.`,JSON.stringify(metadata)]);
+      await client.query(`UPDATE leads SET status='Converted',linked_booking_id=$2,updated_at=now() WHERE id=$1`,[lead.id,bookingId]);
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+         VALUES ($1,'lead.converted_to_booking','lead',$2,$3::jsonb)`,
+        [res.locals.authUser.id,lead.id,JSON.stringify({bookingId,bookingNumber,serviceId:svc.rows[0].id})]);
       await client.query('COMMIT');
-      return res.status(201).json({ booking: result.booking });
+      return res.status(201).json({ booking:booking.rows[0] });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
       console.error('Lead conversion failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to convert lead into a booking. Please retry.' });
-    } finally {
-      client?.release();
-    }
+    } finally { client?.release(); }
   });
 
+  router.post('/quotations', admin, async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const input = parseQuoteInput(req.body);
+    if (!input) return res.status(400).json({ error: 'Invalid quotation details. Check booking, dates, items, quantities, discount and GST.' });
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect(); await client.query('BEGIN');
+      const result = await createQuotation(client,input,res.locals.authUser.id);
+      if (result.kind !== 'created') {
+        await client.query('ROLLBACK');
+        return res.status(result.kind === 'booking_not_found' ? 404 : 400).json({
+          error: result.kind === 'booking_not_found' ? 'Booking not found.' : 'Booking needs customer name, phone and billing location before a quotation can be created.'
+        });
+      }
+      await client.query('COMMIT');
+      return res.status(201).json({ quotation:result.quotation });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Quotation creation failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error:'Unable to save quotation. Please retry.' });
+    } finally { client?.release(); }
+  });
+
+  router.post('/quotations/:id/approve', admin, async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error:'Request origin could not be verified.' });
+    if (!UUID.test(req.params.id)) return res.status(400).json({ error:'Invalid quotation ID.' });
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect(); await client.query('BEGIN');
+      const q = await client.query(`SELECT id,booking_id,status,valid_until,total,metadata FROM quotations WHERE id=$1 FOR UPDATE`,[req.params.id]);
+      const quote = q.rows[0];
+      if (!quote) { await client.query('ROLLBACK'); return res.status(404).json({error:'Quotation not found.'}); }
+      if (quote.status !== 'Sent') { await client.query('ROLLBACK'); return res.status(409).json({error:'Only a sent quotation can be approved.'}); }
+      const expiry = new Date(quote.valid_until);
+      if (!Number.isFinite(expiry.getTime()) || expiry.toISOString().slice(0,10) < new Date().toISOString().slice(0,10)) {
+        await client.query(`UPDATE quotations SET status='Expired',updated_at=now() WHERE id=$1`,[quote.id]);
+        await client.query('COMMIT');
+        return res.status(409).json({error:'Quotation has expired.'});
+      }
+      if (!Number.isFinite(Number(quote.total)) || Number(quote.total) <= 0
+        || !record(quote.metadata) || !Array.isArray(quote.metadata.items) || quote.metadata.items.length === 0) {
+        await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation has no valid priced items.'});
+      }
+      await client.query(`UPDATE quotations SET status='Approved',updated_at=now() WHERE id=$1`,[quote.id]);
+      if (quote.booking_id) await client.query(`UPDATE bookings SET status='Accepted',updated_at=now() WHERE id=$1`,[quote.booking_id]);
+      await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+        VALUES ($1,'quotation.approved','quotation',$2,$3::jsonb)`,
+        [res.locals.authUser.id,quote.id,JSON.stringify({bookingId:quote.booking_id,total:quote.total})]);
+      await client.query('COMMIT');
+      return res.json({success:true,quotationId:quote.id,status:'Approved'});
+    } catch(error) {
+      if(client) await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Quotation approval failed:',error instanceof Error?error.message:'Unknown error');
+      return res.status(503).json({error:'Unable to approve quotation.'});
+    } finally { client?.release(); }
+  });
+
+  router.post('/invoices/from-quotation/:id', admin, async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({error:'Request origin could not be verified.'});
+    if (!UUID.test(req.params.id)) return res.status(400).json({error:'Invalid quotation ID.'});
+    const placeOfSupply = text(req.body?.placeOfSupply,120);
+    if (!/^\d{2}-.+/.test(placeOfSupply)) return res.status(400).json({error:'A valid GST place of supply is required.'});
+    let client: PoolClient | undefined;
+    try {
+      client=await pool.connect(); await client.query('BEGIN');
+      const q=await client.query(`SELECT id,booking_id,status,subtotal,tax_amount,total,metadata FROM quotations WHERE id=$1 FOR UPDATE`,[req.params.id]);
+      const quote=q.rows[0];
+      if(!quote){await client.query('ROLLBACK');return res.status(404).json({error:'Quotation not found.'});}
+      if(quote.status!=='Approved'){await client.query('ROLLBACK');return res.status(409).json({error:'Only an approved quotation can become an invoice.'});}
+      const existing=await client.query(`SELECT id,invoice_number FROM invoices WHERE quotation_id=$1 LIMIT 1`,[quote.id]);
+      if(existing.rows[0]){await client.query('ROLLBACK');return res.status(409).json({error:'An invoice already exists for this quotation.',invoice:existing.rows[0]});}
+      const meta=quote.metadata;
+      if(!record(meta)||!text(meta.customerName,160)||!text(meta.customerAddress,300)||!Array.isArray(meta.items)||!meta.items.length){
+        await client.query('ROLLBACK');return res.status(409).json({error:'Quotation customer details or itemized pricing are incomplete.'});
+      }
+      const id=randomUUID();
+      const invoiceNumber=`KK-INV-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
+      const metadata={...meta,placeOfSupply,invoiceDate:new Date().toISOString().slice(0,10),items:meta.items};
+      const inv=await client.query(
+        `INSERT INTO invoices (id,invoice_number,booking_id,quotation_id,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,notes,created_by,metadata)
+         VALUES ($1,$2,$3,$4,'Issued','Unpaid',$5,$6,$7,now(),now()+interval '15 days',$8,$9,$10::jsonb)
+         RETURNING id,invoice_number,booking_id,quotation_id,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,metadata`,
+        [id,invoiceNumber,quote.booking_id,quote.id,quote.subtotal,quote.tax_amount,quote.total,text(meta.providerNotes,2000),res.locals.authUser.id,JSON.stringify(metadata)]);
+      const items=meta.items as Record<string,unknown>[];
+      for(let i=0;i<items.length;i++){
+        const item=items[i], qty=Number(item.quantity), unitPrice=Number(item.unitPrice);
+        if(!Number.isFinite(qty)||qty<=0||!Number.isFinite(unitPrice)||unitPrice<0){
+          await client.query('ROLLBACK');return res.status(409).json({error:'Quotation contains invalid line items.'});
+        }
+        await client.query(`INSERT INTO invoice_items (invoice_id,description,quantity,unit_price,line_total,sort_order)
+          VALUES ($1,$2,$3,$4,$5,$6)`,
+          [id,text(item.description,500),qty,unitPrice,Math.round(qty*unitPrice*100)/100,i]);
+      }
+      await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+        VALUES ($1,'invoice.created_from_quotation','invoice',$2,$3::jsonb)`,
+        [res.locals.authUser.id,id,JSON.stringify({quotationId:quote.id,bookingId:quote.booking_id,total:quote.total})]);
+      await client.query('COMMIT');
+      return res.status(201).json({invoice:inv.rows[0]});
+    }catch(error){
+      if(client)await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Invoice creation failed:',error instanceof Error?error.message:'Unknown error');
+      return res.status(503).json({error:'Unable to create invoice.'});
+    }finally{client?.release();}
+  });
+
+  router.post('/payments', admin, async (req: Request, res: Response) => {
+    if(!sameOrigin(req))return res.status(403).json({error:'Request origin could not be verified.'});
+    const body=record(req.body)?req.body:{};
+    const invoiceId=text(body.invoiceId,64), mode=text(body.paymentMode,60);
+    const paid=amount(body.amount), transactionRef=text(body.transactionReference,120);
+    const key=text(body.idempotencyKey,64);
+    if(!UUID.test(invoiceId)||paid===null||paid<=0||!PAYMENT_MODES.includes(mode)||!UUID.test(key)){
+      return res.status(400).json({error:'Valid invoice, positive amount, payment mode and idempotency key are required.'});
+    }
+    let client:PoolClient|undefined;
+    try{
+      client=await pool.connect();await client.query('BEGIN');
+      const prior=await client.query(`SELECT id,receipt_number,status FROM payment_records WHERE idempotency_key=$1`,[key]);
+      if(prior.rows[0]){await client.query('COMMIT');return res.status(200).json({payment:prior.rows[0],duplicate:true});}
+      const inv=await client.query(`SELECT id,invoice_number,booking_id,total,payment_status,metadata FROM invoices WHERE id=$1 FOR UPDATE`,[invoiceId]);
+      const invoice=inv.rows[0];
+      if(!invoice){await client.query('ROLLBACK');return res.status(404).json({error:'Invoice not found.'});}
+      const sum=await client.query(`SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records WHERE invoice_id=$1 AND status IN ('Paid','Partially Paid')`,[invoiceId]);
+      const already=Number(sum.rows[0].paid), total=Number(invoice.total);
+      if(!Number.isFinite(total)||total<=0||paid>total-already+0.01){await client.query('ROLLBACK');return res.status(409).json({error:'Payment exceeds the outstanding invoice balance.'});}
+      if(transactionRef){
+        const dup=await client.query(`SELECT id FROM payment_records WHERE lower(transaction_reference)=lower($1) AND status IN ('Paid','Partially Paid') LIMIT 1`,[transactionRef]);
+        if(dup.rows[0]){await client.query('ROLLBACK');return res.status(409).json({error:'This transaction reference is already recorded.'});}
+      }
+      const id=randomUUID(), receiptNumber=`KK-REC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
+      const newPaid=Math.round((already+paid)*100)/100, status=newPaid+0.01>=total?'Paid':'Partially Paid';
+      const metadata={paymentMode:mode,transactionReference:transactionRef,recordedBy:res.locals.authUser.id};
+      const payment=await client.query(
+        `INSERT INTO payment_records (id,receipt_number,booking_id,invoice_id,amount,currency,payment_mode,status,transaction_reference,idempotency_key,recorded_by,paid_at,metadata)
+         VALUES ($1,$2,$3,$4,$5,'INR',$6,'Paid',$7,$8,$9,now(),$10::jsonb)
+         RETURNING id,receipt_number,booking_id,invoice_id,amount,currency,payment_mode,status,transaction_reference,paid_at,metadata`,
+        [id,receiptNumber,invoice.booking_id,invoiceId,paid,mode,transactionRef||null,key,res.locals.authUser.id,JSON.stringify(metadata)]);
+      await client.query(`UPDATE invoices SET payment_status=$2,updated_at=now() WHERE id=$1`,[invoiceId,status]);
+      if(invoice.booking_id){
+        const totalPaid=await client.query(`SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records WHERE booking_id=$1 AND status IN ('Paid','Partially Paid')`,[invoice.booking_id]);
+        await client.query(`UPDATE bookings SET payment_status=$2,updated_at=now() WHERE id=$1`,
+          [invoice.booking_id,Number(totalPaid.rows[0].paid)+0.01>=total?'Paid':'Partially Paid']);
+      }
+      await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+        VALUES ($1,'payment.recorded','payment_record',$2,$3::jsonb)`,
+        [res.locals.authUser.id,id,JSON.stringify({invoiceId,amount:paid,receiptNumber,status})]);
+      await client.query('COMMIT');
+      return res.status(201).json({payment:payment.rows[0],invoicePaymentStatus:status});
+    }catch(error){
+      if(client)await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Payment recording failed:',error instanceof Error?error.message:'Unknown error');
+      return res.status(503).json({error:'Unable to record payment.'});
+    }finally{client?.release();}
+  });
   return router;
 }
