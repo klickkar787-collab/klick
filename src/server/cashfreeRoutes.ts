@@ -201,17 +201,26 @@ export function createCashfreeRouter(pool: Pool | null): Router {
         return res.status(409).json({ error: 'A checkout for this invoice is already being prepared. Please retry shortly.' });
       }
       const db = checkoutLock.client;
+      await db.query('BEGIN');
+      let transactionOpen = true;
+      const respond = async (status: number, body: Record<string, unknown>, commit = false) => {
+        if (transactionOpen) {
+          await db.query(commit ? 'COMMIT' : 'ROLLBACK');
+          transactionOpen = false;
+        }
+        return res.status(status).json(body);
+      };
       const invoiceResult = await db.query(
         `SELECT i.id,i.invoice_number,i.booking_id,i.total,i.customer_user_id,i.status,i.payment_status,
           COALESCE(i.metadata->>'customerPhone',b.customer_phone,u.phone,'') AS customer_phone
          FROM invoices i LEFT JOIN bookings b ON b.id=i.booking_id
          LEFT JOIN user_accounts u ON u.id=i.customer_user_id
-         WHERE i.id=$1 AND i.customer_user_id=$2 LIMIT 1`,
+         WHERE i.id=$1 AND i.customer_user_id=$2 LIMIT 1 FOR UPDATE OF i`,
         [invoiceId, user.id]);
       const invoice = invoiceResult.rows[0];
-      if (!invoice) return res.status(404).json({ error: 'Invoice not found for this customer account.' });
+      if (!invoice) return await respond(404, { error: 'Invoice not found for this customer account.' });
       if (invoice.status !== 'Issued' || invoice.payment_status === 'Paid') {
-        return res.status(409).json({ error: 'Only an issued invoice with an outstanding balance can be paid online.' });
+        return await respond(409, { error: 'Only an issued invoice with an outstanding balance can be paid online.' });
       }
       const pendingResult = await db.query(
         `SELECT id,metadata FROM payment_records
@@ -224,14 +233,16 @@ export function createCashfreeRouter(pool: Pool | null): Router {
         if (pendingOrderId && pendingSessionId) {
           const existingOrder = await cashfreeFetch(config, `/orders/${encodeURIComponent(pendingOrderId)}`, { method: 'GET' });
           if (existingOrder.order_status === 'PAID') {
+            await db.query('COMMIT');
+            transactionOpen = false;
             await settleVerifiedCashfreePayment(pool, pendingOrderId, existingOrder, undefined, db);
-            return res.status(409).json({ error: 'This invoice payment has already completed. Refresh your invoice to see the verified status.' });
+            return await respond(409, { error: 'This invoice payment has already completed. Refresh your invoice to see the verified status.' }, true);
           }
           if (existingOrder.order_status === 'ACTIVE') {
-            return res.status(200).json({
+            return await respond(200, {
               orderId: pendingOrderId, paymentSessionId: pendingSessionId,
               environment: config.environment, reused: true,
-            });
+            }, true);
           }
           await db.query(`UPDATE payment_records SET status='Failed',updated_at=now() WHERE id=$1 AND status='Pending'`,
             [pendingPayment.id]);
@@ -241,9 +252,9 @@ export function createCashfreeRouter(pool: Pool | null): Router {
         `SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records
          WHERE invoice_id=$1 AND status IN ('Paid','Partially Paid')`, [invoiceId]);
       const outstanding = Math.round((Number(invoice.total) - Number(paidResult.rows[0].paid)) * 100) / 100;
-      if (!Number.isFinite(outstanding) || outstanding <= 0) return res.status(409).json({ error: 'No outstanding invoice balance remains.' });
+      if (!Number.isFinite(outstanding) || outstanding <= 0) return await respond(409, { error: 'No outstanding invoice balance remains.' });
       const phone = String(invoice.customer_phone || '').replace(/[^0-9]/g, '').slice(-10);
-      if (!/^\d{10}$/.test(phone)) return res.status(400).json({ error: 'A valid 10-digit customer phone number is required on the account.' });
+      if (!/^\d{10}$/.test(phone)) return await respond(400, { error: 'A valid 10-digit customer phone number is required on the account.' });
 
       const orderId = `kk_${Date.now()}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
       const baseUrl = process.env.PUBLIC_APP_URL || `${req.protocol}://${req.get('host')}`;
@@ -268,7 +279,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
         }),
       });
       if (order.order_id !== orderId || typeof order.payment_session_id !== 'string' || !order.payment_session_id) {
-        return res.status(502).json({ error: 'Cashfree did not return a valid checkout session.' });
+        return await respond(502, { error: 'Cashfree did not return a valid checkout session.' });
       }
       const paymentId = randomUUID();
       const receiptNumber = `KK-REC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
@@ -282,12 +293,14 @@ export function createCashfreeRouter(pool: Pool | null): Router {
             cashfreeOrderId: orderId, cashfreePaymentSessionId: order.payment_session_id,
             invoiceNumber: invoice.invoice_number, gateway: 'Cashfree',
           })]);
-      return res.status(201).json({
+      return await respond(201, {
         orderId, paymentSessionId: order.payment_session_id,
         environment: config.environment,
-      });
+      }, true);
     } catch (error) {
       console.error('Cashfree order creation failed:', error instanceof Error ? error.message : 'Unknown error');
+      // Roll back the invoice row lock before releasing the dedicated session.
+      if (checkoutLock) await checkoutLock.client.query('ROLLBACK').catch(() => undefined);
       return res.status(502).json({ error: 'Could not start online checkout. No payment was recorded as successful.' });
     } finally {
       await checkoutLock?.release().catch(() => undefined);
