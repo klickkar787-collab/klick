@@ -18,7 +18,7 @@ import {
 } from '../../types';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
 import { exportInvoicePDF } from '../../utils/pdfGenerator';
-import { OFFICIAL_COMPANY_DETAILS, ASSETS, SERVICE_AREAS } from '../../data/companyDetails';
+import { OFFICIAL_COMPANY_DETAILS, ASSETS, SERVICE_AREAS, GST_STATE_CODES } from '../../data/companyDetails';
 import {
   Building2,
   TrendingUp,
@@ -2385,9 +2385,11 @@ export const AdminDashboard: React.FC = () => {
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold"
                 >
                   <option value="">Select actual state / place of supply</option>
-                  <option value="09-Uttar Pradesh">09-Uttar Pradesh (Intra-State: CGST 9% + SGST 9%)</option>
-                  <option value="07-Delhi">07-Delhi (Inter-State: IGST 18%)</option>
-                  <option value="06-Haryana">06-Haryana (Inter-State: IGST 18%)</option>
+                  {Object.entries(GST_STATE_CODES).map(([stateCode, stateName]) => (
+                    <option key={stateCode} value={`${stateCode}-${stateName}`}>
+                      {stateCode}-{stateName}{stateCode === '09' ? ' (Intra-State: CGST + SGST)' : ' (Inter-State: IGST)'}
+                    </option>
+                  ))}
                 </select>
               </div>
 
