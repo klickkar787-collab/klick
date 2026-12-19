@@ -273,7 +273,9 @@ export const AdminDashboard: React.FC = () => {
     const matchesSearch = !query || [lead.name, lead.phone, lead.serviceRequired, lead.location]
       .some((value) => String(value || '').toLowerCase().includes(query));
     const matchesStatus = leadStatusFilter === 'All' || lead.status === leadStatusFilter;
-    const matchesSource = leadSourceFilter === 'All' || (leadSourceFilter === 'Property For Sale' && lead.source === 'property_marketplace');
+    const matchesSource = leadSourceFilter === 'All'
+      || (leadSourceFilter === 'Property For Sale' && lead.source === 'property_marketplace')
+      || (leadSourceFilter === 'Website Contact Form' && lead.source === 'contact_form');
     return matchesSearch && matchesStatus && matchesSource;
   });
 
@@ -285,7 +287,7 @@ export const AdminDashboard: React.FC = () => {
     };
     const columns = ['Name', 'Phone', 'Enquiry Type', 'Requirement', 'Location', 'Budget', 'Status', 'Created At'];
     const rows = filteredLeads.map((lead) => [
-      lead.name, lead.phone, lead.source === 'property_marketplace' ? 'Property For Sale' : lead.source || 'Other',
+      lead.name, lead.phone, lead.source === 'property_marketplace' ? 'Property For Sale' : lead.source === 'contact_form' ? 'Website Contact Form' : lead.source || 'Other',
       lead.serviceRequired, lead.location, lead.budget, lead.status, lead.createdAt,
     ]);
     const csv = [columns, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
@@ -1440,6 +1442,7 @@ export const AdminDashboard: React.FC = () => {
             >
               <option value="All">All enquiry types</option>
               <option value="Property For Sale">Property For Sale enquiries</option>
+              <option value="Website Contact Form">Website Contact Form enquiries</option>
             </select>
             <select
               value={leadStatusFilter}
