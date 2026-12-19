@@ -46,9 +46,17 @@ export const QuotationModal: React.FC = () => {
     }
   };
 
-  const handleReject = () => {
-    rejectQuotation(selectedQuotation.id);
-    setSelectedQuotation(null);
+  const handleReject = async () => {
+    setIsSaving(true);
+    setInvoiceError('');
+    try {
+      await rejectQuotation(selectedQuotation.id);
+      setSelectedQuotation(null);
+    } catch (error) {
+      setInvoiceError(error instanceof Error ? error.message : 'Unable to reject quotation.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleConvertToInvoice = async () => {
