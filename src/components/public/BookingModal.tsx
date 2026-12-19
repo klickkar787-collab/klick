@@ -22,9 +22,7 @@ export const BookingModal: React.FC = () => {
     setIsBookingModalOpen,
     preselectedServiceId,
     services,
-    addBooking,
-    setRole,
-    setActiveNav,
+    addTelegramLead,
   } = useApp();
 
   const [serviceId, setServiceId] = useState<string>(services[0]?.id || '');
@@ -37,61 +35,61 @@ export const BookingModal: React.FC = () => {
   const [preferredTimeSlot, setPreferredTimeSlot] = useState('10:00 AM - 01:00 PM');
   const [urgency, setUrgency] = useState<'Standard' | 'Urgent (Within 24 Hrs)' | 'Emergency'>('Standard');
   const [description, setDescription] = useState('');
-  const [budgetEstimate, setBudgetEstimate] = useState<number | undefined>(50000);
-
-  const [submittedBookingNumber, setSubmittedBookingNumber] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [submittedRequestReference, setSubmittedRequestReference] = useState<string | null>(null);
 
   useEffect(() => {
     if (preselectedServiceId) {
       setServiceId(preselectedServiceId);
       const s = services.find((srv) => srv.id === preselectedServiceId);
-      if (s) {
-        setBudgetEstimate(s.priceOnRequest ? undefined : s.basePrice);
-      }
     }
   }, [preselectedServiceId, services]);
 
   if (!isBookingModalOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const selectedSrv = services.find((s) => s.id === serviceId) || services[0];
+    if (isSubmitting) return;
+    const selectedSrv = services.find((s) => s.id === serviceId);
+    if (!selectedSrv) {
+      setSubmitError('Please select an available service and try again.');
+      return;
+    }
 
-    const newBooking = addBooking({
-      customerName: customerName || 'Valued Customer',
-      customerPhone: customerPhone || '+91 96546 10640',
-      customerEmail: customerEmail || 'customer@klickkar.com',
-      customerAddress: customerAddress || `${serviceArea}, Delhi NCR`,
-      serviceId: selectedSrv.id,
-      serviceName: selectedSrv.name,
-      serviceCategory: selectedSrv.category,
-      serviceArea: serviceArea,
-      preferredDate: preferredDate || new Date().toISOString().split('T')[0],
-      preferredTimeSlot: preferredTimeSlot,
-      description: description || `Requirement for ${selectedSrv.name} at ${serviceArea}`,
-      budgetEstimate: selectedSrv.priceOnRequest ? undefined : Number(budgetEstimate),
-      urgency: urgency,
-    });
+    setIsSubmitting(true);
+    setSubmitError('');
+    try {
+      const requestDetails = [
+        `Site address: ${customerAddress.trim()}`,
+        `Preferred inspection: ${preferredDate || 'Date to be confirmed'}; ${preferredTimeSlot}`,
+        `Urgency requested: ${urgency}`,
+        customerEmail.trim() ? `Email: ${customerEmail.trim()}` : '',
+        description.trim() ? `Requirement details: ${description.trim()}` : '',
+      ].filter(Boolean).join('\\n');
 
-    confetti({
-      particleCount: 80,
-      spread: 70,
-      origin: { y: 0.6 },
-    });
+      const lead = await addTelegramLead({
+        name: customerName.trim(),
+        phone: customerPhone.trim(),
+        serviceRequired: selectedSrv.name,
+        location: `${customerAddress.trim()}, ${serviceArea}`,
+        budget: '',
+        initialMessage: requestDetails,
+      });
 
-    setSubmittedBookingNumber(newBooking.bookingNumber);
+      confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
+      setSubmittedRequestReference(`KK-ENQ-${lead.id.slice(0, 8).toUpperCase()}`);
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : 'Unable to submit your request. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleClose = () => {
     setIsBookingModalOpen(false);
-    setSubmittedBookingNumber(null);
-  };
-
-  const handleViewOrder = () => {
-    setIsBookingModalOpen(false);
-    setSubmittedBookingNumber(null);
-    setRole('customer');
-    setActiveNav('portal');
+    setSubmittedRequestReference(null);
+    setSubmitError('');
   };
 
   return (
@@ -118,29 +116,23 @@ export const BookingModal: React.FC = () => {
           </button>
         </div>
 
-        {submittedBookingNumber ? (
+        {submittedRequestReference ? (
           <div className="p-8 text-center space-y-4">
             <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
               <CheckCircle className="w-10 h-10" />
             </div>
             <h4 className="text-xl font-extrabold text-slate-900">
-              Booking Request Received Successfully!
+              Enquiry Received Successfully!
             </h4>
             <p className="text-sm text-slate-600 max-w-md mx-auto">
-              Your unique tracking number is{' '}
+              Your enquiry reference is{' '}
               <strong className="font-mono text-blue-700 font-bold bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200">
-                {submittedBookingNumber}
+                {submittedRequestReference}
               </strong>
-              . Our engineering project manager will contact you within 30 minutes to finalize site measurements.
+              . This is an enquiry reference, not a confirmed booking or appointment. Our team will review your details and contact you to confirm the next steps.
             </p>
 
-            <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <button
-                onClick={handleViewOrder}
-                className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-2.5 rounded-xl text-sm shadow-md transition-all cursor-pointer"
-              >
-                Track in Customer Dashboard
-              </button>
+            <div className="pt-4">
               <button
                 onClick={handleClose}
                 className="w-full sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-6 py-2.5 rounded-xl text-sm transition-all cursor-pointer"
@@ -151,6 +143,12 @@ export const BookingModal: React.FC = () => {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5">
+            {submitError && (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>{submitError}</span>
+              </div>
+            )}
             {/* Service & Urgency */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -159,11 +157,7 @@ export const BookingModal: React.FC = () => {
                 </label>
                 <select
                   value={serviceId}
-                  onChange={(e) => {
-                    setServiceId(e.target.value);
-                    const s = services.find((x) => x.id === e.target.value);
-                    if (s) setBudgetEstimate(s.priceOnRequest ? undefined : s.basePrice);
-                  }}
+                  onChange={(e) => setServiceId(e.target.value)}
                   className="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-hidden focus:border-blue-600 bg-white"
                   required
                 >
@@ -194,7 +188,7 @@ export const BookingModal: React.FC = () => {
             {services.find((service) => service.id === serviceId)?.priceOnRequest && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
                 <strong className="block">Price on Request</strong>
-                Final pricing will be shared after property details, location, and verification. No fixed estimate is added to this booking.
+                Final pricing will be shared after property details, location, and verification. No price is assumed in this enquiry.
               </div>
             )}
 
@@ -337,13 +331,14 @@ export const BookingModal: React.FC = () => {
             <div className="pt-2 flex items-center justify-between">
               <div className="text-xs text-slate-500 flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 text-amber-500" />
-                <span>Free site visit & zero obligation estimate</span>
+                <span>Request is saved after server confirmation</span>
               </div>
               <button
                 type="submit"
-                className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-3 rounded-xl text-sm shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center gap-2"
+                disabled={isSubmitting}
+                className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold px-6 py-3 rounded-xl text-sm shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center gap-2"
               >
-                <span>Submit Booking</span>
+                <span>{isSubmitting ? 'Submitting...' : 'Submit Enquiry'}</span>
                 <CheckCircle className="w-4 h-4" />
               </button>
             </div>
