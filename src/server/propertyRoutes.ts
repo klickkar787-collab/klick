@@ -424,6 +424,54 @@ export function createPropertyRouter(pool: Pool | null): Router {
     }
   });
 
+  router.get('/enquiries/admin/export.csv', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+    const source = typeof req.query.source === 'string' ? req.query.source : 'All';
+    const status = typeof req.query.status === 'string' ? req.query.status : 'All';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 160) : '';
+    const allowedSources = new Set(['All', 'Property For Sale', 'Website Contact Form', 'AI Chat', 'Telegram', 'Other']);
+    const allowedStatuses = new Set(['All', 'New', 'Contacted', 'Qualified', 'Converted', 'Closed']);
+    if (!allowedSources.has(source) || !allowedStatuses.has(status)) return res.status(400).json({ error: 'Invalid enquiry export filters.' });
+
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+    if (source === 'Property For Sale') conditions.push(`l.source = 'property_marketplace'`);
+    else if (source === 'Website Contact Form') conditions.push(`l.source = 'contact_form'`);
+    else if (source === 'AI Chat') conditions.push(`l.source = 'ai_chat'`);
+    else if (source === 'Telegram') conditions.push(`l.source = 'telegram'`);
+    else if (source === 'Other') conditions.push(`COALESCE(l.source, '') NOT IN ('property_marketplace', 'contact_form', 'ai_chat', 'telegram')`);
+    if (status !== 'All') { values.push(status); conditions.push(`l.status = ${values.length}`); }
+    if (search) { values.push(`%${search}%`); conditions.push(`(l.name ILIKE ${values.length} OR l.phone ILIKE ${values.length} OR l.service_required ILIKE ${values.length} OR l.location ILIKE ${values.length})`); }
+
+    const csvCell = (value: unknown) => {
+      let text = value instanceof Date ? value.toISOString() : String(value ?? '');
+      if (/^\\s*[=+\\-@]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    try {
+      const result = await pool.query(
+        `SELECT l.name, l.phone, l.source, l.service_required, l.location, l.budget, l.status, l.created_at
+         FROM leads l ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+         ORDER BY l.created_at DESC, l.id DESC`,
+        values,
+      );
+      const columns = ['Name', 'Phone', 'Enquiry Type', 'Requirement', 'Location', 'Budget', 'Status', 'Created At'];
+      const rows = result.rows.map((lead) => [lead.name, lead.phone,
+        lead.source === 'property_marketplace' ? 'Property For Sale' : lead.source === 'contact_form' ? 'Website Contact Form' : lead.source === 'ai_chat' ? 'AI Chat' : lead.source || 'Other',
+        lead.service_required, lead.location, lead.budget, lead.status, lead.created_at]);
+      const csv = [columns, ...rows].map((row) => row.map(csvCell).join(',')).join('\\r\\n');
+      try {
+        await pool.query(`INSERT INTO audit_log (actor_user_id, action, entity_type, metadata) VALUES ($1, 'lead.exported', 'lead', $2::jsonb)`,
+          [res.locals.authUser.id, JSON.stringify({ source, status, searchApplied: Boolean(search), rowCount: rows.length })]);
+      } catch (auditError) { console.error('Lead export audit write failed:', auditError instanceof Error ? auditError.message : 'Unknown error'); }
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="klickkar-enquiries-${new Date().toISOString().slice(0, 10)}.csv"`);
+      return res.send('\\uFEFF' + csv);
+    } catch (error) {
+      console.error('Admin enquiry export failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to export enquiries.' });
+    }
+  });
   router.patch('/enquiries/admin/:id/status', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     if (!validUuid(req.params.id)) return res.status(400).json({ error: 'Invalid lead ID.' });
