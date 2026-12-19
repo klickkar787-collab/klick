@@ -154,9 +154,14 @@ export function canProviderSetBookingStatus(status: string): boolean {
   return PROVIDER_BOOKING_STATUSES.has(status);
 }
 
-export async function lockPaymentIdempotencyKey(client: PoolClient, idempotencyKey: string): Promise<void> {
+export async function lockPaymentIdempotencyKey(client: PoolClient, idempotencyKey: string, transactionReference = ''): Promise<void> {
   // Serialize requests sharing an idempotency key, even when they target different invoices.
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [idempotencyKey]);
+  // Transaction references are compared case-insensitively; lock the normalized value
+  // so simultaneous manual entries cannot record the same bank/UPI reference twice.
+  if (transactionReference) {
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended(lower($1), 2))', [transactionReference]);
+  }
 }
 
 export async function hasPendingCashfreeCheckout(client: PoolClient, invoiceId: string): Promise<boolean> {
@@ -656,7 +661,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     let client:PoolClient|undefined;
     try{
       client=await pool.connect();await client.query('BEGIN');
-      await lockPaymentIdempotencyKey(client, key);
+      await lockPaymentIdempotencyKey(client, key, transactionRef);
       const priorFull = await client.query(
         `SELECT p.id,p.receipt_number,p.status,p.invoice_id,p.amount,i.payment_status,
           (SELECT COALESCE(SUM(pr.amount),0) FROM payment_records pr WHERE pr.invoice_id=i.id AND pr.status IN ('Paid','Partially Paid')) AS invoice_paid_amount,
