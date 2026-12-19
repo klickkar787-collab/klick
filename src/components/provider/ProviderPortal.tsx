@@ -569,9 +569,10 @@ export const ProviderPortal: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-xs"
+                  disabled={quoteSaving}
+                  className="px-5 py-2.5 text-xs font-bold bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl shadow-xs"
                 >
-                  Generate & Send Quotation
+                  {quoteSaving ? 'Saving…' : 'Generate & Send Quotation'}
                 </button>
               </div>
             </form>
