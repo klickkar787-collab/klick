@@ -476,7 +476,7 @@ export const AdminDashboard: React.FC = () => {
 
   const handleCreateCustomInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\\d{2}-.+/.test(newInvPlaceOfSupply)) {
+    if (!/^\d{2}-.+/.test(newInvPlaceOfSupply)) {
       window.alert('Please select the actual place of supply before calculating GST. No state will be assumed.');
       return;
     }
