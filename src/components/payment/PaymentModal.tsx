@@ -32,6 +32,7 @@ import confetti from 'canvas-confetti';
 import {
   X,
   CreditCard,
+  QrCode,
   Building,
   Landmark,
   CheckCircle2,
