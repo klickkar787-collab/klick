@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canRejectQuotation } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canRejectQuotation, canAssignProviderToBooking } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 test('accepts a configured service mapping', () => {
@@ -210,4 +210,10 @@ test('customers may reject only sent quotations while admins may reject drafts o
   assert.equal(canRejectQuotation('admin', 'Draft'), true);
   assert.equal(canRejectQuotation('admin', 'Sent'), true);
   assert.equal(canRejectQuotation('provider', 'Sent'), false);
+});
+
+
+test('provider assignment is blocked for terminal booking states', () => {
+  for (const status of ['Completed', 'Cancelled', 'Rejected']) assert.equal(canAssignProviderToBooking(status), false);
+  for (const status of ['Pending', 'Under Review', 'Quote Sent', 'Accepted', 'Scheduled', 'In Progress', 'Awaiting Information']) assert.equal(canAssignProviderToBooking(status), true);
 });
