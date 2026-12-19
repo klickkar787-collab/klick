@@ -154,7 +154,7 @@ test('workflow snapshot rejects unauthenticated customer requests before queryin
   }
 });
 
-test('manual payment idempotency keys are serialized with a transaction advisory lock', async () => {
+test('manual payment idempotency keys and transaction references are serialized', async () => {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   const client = {
     query: async (sql: string, values?: unknown[]) => {
@@ -163,10 +163,16 @@ test('manual payment idempotency keys are serialized with a transaction advisory
     },
   } as any;
   const key = '123e4567-e89b-42d3-a456-426614174001';
-  await lockPaymentIdempotencyKey(client, key);
+  await lockPaymentIdempotencyKey(client, key, 'UPI-REF-123');
+  assert.equal(calls.length, 2);
   assert.match(calls[0].sql, /pg_advisory_xact_lock/);
   assert.match(calls[0].sql, /hashtextextended/);
   assert.deepEqual(calls[0].values, [key]);
+  assert.match(calls[1].sql, /lower\(\$1\)/);
+  assert.deepEqual(calls[1].values, ['UPI-REF-123']);
+  calls.length = 0;
+  await lockPaymentIdempotencyKey(client, key);
+  assert.equal(calls.length, 1);
 });
 
 test('pending Cashfree checkout is detected for an invoice before manual payment recording', async () => {
