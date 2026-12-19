@@ -1,3 +1,4 @@
+import { normalizeCapturedLead } from '../server/leadCapture';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   UserRole,
@@ -1405,26 +1406,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return [session, ...prev];
     });
 
-    if (session.leadCaptured?.phone) {
-      const lead = session.leadCaptured;
-      const leadPhone = typeof lead.phone === 'string' ? lead.phone : '';
-      if (!leadPhone.trim()) return;
-      const normalizedLeadPhone = leadPhone.replace(/[\s()-]/g, '').replace(/^\+91/, '');
+    if (session.leadCaptured) {
+      // Only persist a CRM lead when the customer actually supplied all required details.
+      // Never fill missing fields with guessed defaults such as "Noida NCR" or "Engineering Service".
+      const lead = normalizeCapturedLead(session.leadCaptured);
+      if (!lead) return;
+      const leadPhone = lead.phone;
+      const normalizedLeadPhone = leadPhone.replace(/^\+91/, '');
       if (aiLeadSubmissionRef.current.has(normalizedLeadPhone)) return;
       aiLeadSubmissionRef.current.add(normalizedLeadPhone);
       const initialMessage = session.messages.filter((message) => message.role === 'user').slice(-1)[0]?.text
-        || `Lead captured through KlickKar AI Assistant (${session.messages.length} messages exchanged).`;
+        || 'Lead captured through KlickKar AI Assistant (' + session.messages.length + ' messages exchanged).';
       void fetch('/api/properties/ai-leads', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           lead: {
-            name: lead.name || 'AI Chat Customer',
-            phone: leadPhone,
-            serviceRequired: lead.serviceRequired || 'Engineering Service',
-            location: lead.location || 'Noida NCR',
-            budget: lead.budget || 'In Discussion',
+            ...lead,
             message: initialMessage,
             chatHistory: session.messages.slice(-20).map((entry) => ({
               sender: entry.role === 'user' ? 'user' : 'bot',
@@ -1454,11 +1453,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             id: leadId,
             telegramChatId: '',
             username: '',
-            name: lead.name || 'AI Chat Customer',
+            name: lead.name,
             phone: leadPhone,
-            serviceRequired: lead.serviceRequired || 'Engineering Service',
-            location: lead.location || 'Noida NCR',
-            budget: lead.budget || 'In Discussion',
+            serviceRequired: lead.serviceRequired,
+            location: lead.location,
+            budget: lead.budget,
             status: 'New',
             createdAt: now,
             chatHistory: localChatHistory.length > 0
