@@ -507,7 +507,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (currentUser?.role !== 'admin' && currentUser?.role !== 'provider') return;
     const requestAdminId = currentUser.id;
     let active = true;
-    const isCurrent = () => active && activeAdminUserIdRef.current === requestAdminId;
+    const isCurrent = () => active && currentUser?.id === requestAdminId
+      && (currentUser?.role === 'admin' || currentUser?.role === 'provider');
     void fetch('/api/workflows/snapshot', { credentials: 'same-origin', cache: 'no-store' })
       .then(async (response) => {
         const payload = await response.json().catch(() => null);
