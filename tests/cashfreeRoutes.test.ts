@@ -49,14 +49,15 @@ test('invoice checkout lock acquires, unlocks and releases its dedicated session
     release: () => { released = true; },
   };
   const pool = { connect: async () => client } as any;
-  const unlock = await acquireInvoiceCheckoutLock(pool, 'invoice-123');
-  assert.equal(typeof unlock, 'function');
+  const lock = await acquireInvoiceCheckoutLock(pool, 'invoice-123');
+  assert.equal(typeof lock?.release, 'function');
+  assert.equal(lock?.client, client);
   assert.match(calls[0].sql, /pg_try_advisory_lock/);
   assert.deepEqual(calls[0].values, ['klickkar:cashfree-checkout:invoice-123']);
-  await unlock!();
+  await lock!.release();
   assert.match(calls[1].sql, /pg_advisory_unlock/);
   assert.equal(released, true);
-  await unlock!();
+  await lock!.release();
   assert.equal(calls.length, 2, 'unlock is idempotent');
 });
 
@@ -67,7 +68,7 @@ test('invoice checkout lock returns null and releases session when another check
     release: () => { released = true; },
   };
   const pool = { connect: async () => client } as any;
-  const unlock = await acquireInvoiceCheckoutLock(pool, 'invoice-456');
-  assert.equal(unlock, null);
+  const lock = await acquireInvoiceCheckoutLock(pool, 'invoice-456');
+  assert.equal(lock, null);
   assert.equal(released, true);
 });
