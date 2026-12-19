@@ -4,7 +4,7 @@ import type { Pool, PoolClient } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Cash on Site', 'Pay Now (Online)', 'Bank Transfer (NEFT/RTGS)'];
+const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Cash on Site', 'Bank Transfer (NEFT/RTGS)'];
 
 function sameOrigin(req: Request): boolean {
   const origin = req.get('origin');
@@ -176,7 +176,10 @@ export function createWorkflowRouter(pool: Pool | null): Router {
           ORDER BY b.created_at DESC LIMIT 500`),
         pool.query(`SELECT q.*, COALESCE(q.metadata->'items','[]'::jsonb) AS line_items
           FROM quotations q ORDER BY q.created_at DESC LIMIT 500`),
-        pool.query(`SELECT i.*, COALESCE(i.metadata->'items','[]'::jsonb) AS line_items
+        pool.query(`SELECT i.*,
+          COALESCE(i.metadata->'invoiceItems','[]'::jsonb) AS line_items,
+          COALESCE((SELECT SUM(pr.amount) FROM payment_records pr
+            WHERE pr.invoice_id=i.id AND pr.status IN ('Paid','Partially Paid')),0) AS paid_amount
           FROM invoices i ORDER BY i.created_at DESC LIMIT 500`),
         pool.query(`SELECT id,user_id,display_name,phone,email,specialties,service_areas,status,profile
           FROM service_providers ORDER BY display_name LIMIT 500`),
