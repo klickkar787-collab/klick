@@ -3,8 +3,7 @@ import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
 
-const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production' ? '__Host-klickkar_session' : 'klickkar_session';
-import { createAuthRouter } from '../src/server/authRoutes.ts';
+import { createAuthRouter, SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 async function withAuthServer(run: (baseUrl: string) => Promise<void>, clientHost = '127.0.0.1', pool: Pool | null = null) {
   const app = express();
