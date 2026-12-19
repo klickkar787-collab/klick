@@ -1030,9 +1030,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Payment Recording & Receipt Generation
-  const recordPayment = (
+  const recordPayment = async (
     paymentData: Omit<PaymentRecord, 'id' | 'receiptNumber'>
-  ): PaymentRecord => {
+  ): Promise<PaymentRecord> => {
     if (!Number.isFinite(paymentData.amount) || paymentData.amount <= 0) {
       throw new Error('Payment amount must be a positive valid number.');
     }
