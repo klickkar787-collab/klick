@@ -437,11 +437,17 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const taxableValue = amount(raw.taxableValue), gstRate = amount(raw.gstRate);
       const cgstAmount = amount(raw.cgstAmount), sgstAmount = amount(raw.sgstAmount), igstAmount = amount(raw.igstAmount);
       const total = amount(raw.total);
+      const expectedTax = taxableValue === null || gstRate === null ? null : Math.round(taxableValue * gstRate) / 100;
+      const suppliedTax = cgstAmount === null || sgstAmount === null || igstAmount === null
+        ? null : cgstAmount + sgstAmount + igstAmount;
       if (!description || !unit || quantity === null || quantity <= 0 || unitPrice === null
         || taxableValue === null || taxableValue <= 0 || gstRate === null || gstRate > 28
         || cgstAmount === null || sgstAmount === null || igstAmount === null || total === null || total <= 0
-        || Math.abs(total - taxableValue - cgstAmount - sgstAmount - igstAmount) > 0.02) {
-        return res.status(400).json({error:'Invoice line items must have valid quantities, taxable values and calculated GST totals.'});
+        || Math.abs(quantity * unitPrice - taxableValue) > 0.02
+        || Math.abs(total - taxableValue - cgstAmount - sgstAmount - igstAmount) > 0.02
+        || expectedTax === null || suppliedTax === null || Math.abs(expectedTax - suppliedTax) > 0.02
+        || (igstAmount > 0 && (cgstAmount > 0 || sgstAmount > 0))) {
+        return res.status(400).json({error:'Invoice line items must have consistent quantities, taxable values and calculated GST totals.'});
       }
       items.push({id:randomUUID(),description,hsnSac,unit,quantity,unitPrice,taxableValue,gstRate,
         cgstRate:amount(raw.cgstRate) ?? 0,cgstAmount,sgstRate:amount(raw.sgstRate) ?? 0,sgstAmount,
