@@ -3,7 +3,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { createSessionToken, hashPassword, hashSessionToken, verifyPassword } from './authCrypto.ts';
 
-const SESSION_COOKIE = process.env.NODE_ENV === 'production'
+export const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production'
   ? '__Host-klickkar_session'
   : 'klickkar_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -80,7 +80,7 @@ function setSessionCookie(res: Response, token: string): void {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
   res.setHeader(
     'Set-Cookie',
-    `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}${secure}`,
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}${secure}`,
   );
 }
 
@@ -88,7 +88,7 @@ function clearSessionCookie(res: Response): void {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
   res.setHeader(
     'Set-Cookie',
-    `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`,
+    `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`,
   );
 }
 
@@ -324,7 +324,7 @@ export function createAuthRouter(pool: Pool | null): Router {
 
   router.get('/me', async (req: Request, res: Response) => {
     if (!requireDatabase(res, pool)) return;
-    const token = getCookie(req, SESSION_COOKIE);
+    const token = getCookie(req, SESSION_COOKIE_NAME);
     if (!token) return res.status(401).json({ error: 'Not authenticated.' });
 
     try {
@@ -356,7 +356,7 @@ export function createAuthRouter(pool: Pool | null): Router {
       return res.status(403).json({ error: 'Request origin could not be verified.' });
     }
     if (!requireDatabase(res, pool)) return;
-    const token = getCookie(req, SESSION_COOKIE);
+    const token = getCookie(req, SESSION_COOKIE_NAME);
     if (token) {
       try {
         await pool.query(
@@ -377,7 +377,7 @@ export function createAuthRouter(pool: Pool | null): Router {
 
 export function requireAuthenticated(pool: Pool, allowedRoles?: UserRow['role']) {
   return async (req: Request, res: Response, next: NextFunction) => {
-    const token = getCookie(req, SESSION_COOKIE);
+    const token = getCookie(req, SESSION_COOKIE_NAME);
     if (!token) return res.status(401).json({ error: 'Authentication required.' });
 
     try {
