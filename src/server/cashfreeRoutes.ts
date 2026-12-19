@@ -34,7 +34,7 @@ function cashfreeConfig() {
 }
 
 export function verifyCashfreeWebhookSignature(signature: string, timestamp: string, rawBody: Buffer, secret: string): boolean {
-  if (!signature || !timestamp || !rawBody.length || !secret || !/^\\d{10,16}$/.test(timestamp)) return false;
+  if (!signature || !timestamp || !rawBody.length || !secret || !/^\d{10,16}$/.test(timestamp)) return false;
   try {
     const expected = createHmac('sha256', secret).update(timestamp).update(rawBody).digest();
     const received = Buffer.from(signature, 'base64');
@@ -169,7 +169,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       const outstanding = Math.round((Number(invoice.total) - Number(paidResult.rows[0].paid)) * 100) / 100;
       if (!Number.isFinite(outstanding) || outstanding <= 0) return res.status(409).json({ error: 'No outstanding invoice balance remains.' });
       const phone = String(invoice.customer_phone || '').replace(/[^0-9]/g, '').slice(-10);
-      if (!/^\\d{10}$/.test(phone)) return res.status(400).json({ error: 'A valid 10-digit customer phone number is required on the account.' });
+      if (!/^\d{10}$/.test(phone)) return res.status(400).json({ error: 'A valid 10-digit customer phone number is required on the account.' });
 
       const orderId = `kk_${Date.now()}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
       const baseUrl = process.env.PUBLIC_APP_URL || `${req.protocol}://${req.get('host')}`;
@@ -213,7 +213,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
 
   router.get('/verify/:orderId', requireAuthenticated(pool), async (req: Request, res: Response) => {
     const orderId = typeof req.params.orderId === 'string' ? req.params.orderId : '';
-    if (!/^kk_\\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).json({ error: 'Invalid payment order reference.' });
+    if (!/^kk_\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).json({ error: 'Invalid payment order reference.' });
     const config = cashfreeConfig();
     if (!config) return res.status(503).json({ error: 'Online checkout is not enabled for this environment.' });
     try {
@@ -226,8 +226,9 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       }
       const order = await cashfreeFetch(config, `/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
       const payment = await settleVerifiedCashfreePayment(pool, orderId, order);
-      return res.json({ orderId, status: payment.kind === 'paid' || payment.kind === 'already_paid' ? 'Paid'
-        : order.order_status === 'ACTIVE' ? 'Pending' : String(order.order_status || 'Pending'),
+      const isVerifiedPaid = payment.kind === 'paid' || payment.kind === 'already_paid';
+      return res.json({ orderId, status: isVerifiedPaid ? 'Paid'
+        : order.order_status === 'ACTIVE' ? 'Pending' : 'Unverified',
         verification: payment.kind });
     } catch (error) {
       console.error('Cashfree order verification failed:', error instanceof Error ? error.message : 'Unknown error');
@@ -247,7 +248,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     const orderId = payload?.data?.order?.order_id;
     const paymentStatus = payload?.data?.payment?.payment_status;
     const cfPaymentId = payload?.data?.payment?.cf_payment_id;
-    if (typeof orderId !== 'string' || !/^kk_\\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).end();
+    if (typeof orderId !== 'string' || !/^kk_\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).end();
     if (paymentStatus !== 'SUCCESS') return res.status(200).json({ received: true });
     try {
       const verifiedOrder = await cashfreeFetch(config, `/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
