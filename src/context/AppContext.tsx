@@ -938,8 +938,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const isSettledPayment =
       paymentData.status === 'Paid' || paymentData.status === 'Partially Paid';
 
-    if (paymentData.bookingId && !bookings.some((booking) => booking.id === paymentData.bookingId)) {
+    const linkedBooking = paymentData.bookingId
+      ? bookings.find((booking) => booking.id === paymentData.bookingId)
+      : undefined;
+    if (paymentData.bookingId && !linkedBooking) {
       throw new Error('The linked booking could not be found.');
+    }
+    if (isSettledPayment && linkedBooking && paymentData.totalBillAmount !== undefined) {
+      const alreadyPaid = linkedBooking.paidAmount || 0;
+      if (!Number.isFinite(alreadyPaid) || alreadyPaid < 0) {
+        throw new Error('The linked booking has an invalid paid balance.');
+      }
+      const outstanding = Math.max(0, paymentData.totalBillAmount - alreadyPaid);
+      if (paymentData.amount > outstanding + 0.01) {
+        throw new Error('Payment exceeds the outstanding booking balance.');
+      }
     }
 
     const linkedInvoice = paymentData.invoiceId
@@ -1043,8 +1056,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
 
-      if (payment.bookingId && !bookings.some((booking) => booking.id === payment.bookingId)) {
+      const linkedBooking = payment.bookingId
+        ? bookings.find((booking) => booking.id === payment.bookingId)
+        : undefined;
+      if (payment.bookingId && !linkedBooking) {
         throw new Error('The linked booking could not be found.');
+      }
+      if (linkedBooking && payment.totalBillAmount !== undefined) {
+        const alreadyPaid = linkedBooking.paidAmount || 0;
+        if (!Number.isFinite(alreadyPaid) || alreadyPaid < 0) {
+          throw new Error('The linked booking has an invalid paid balance.');
+        }
+        const outstanding = Math.max(0, payment.totalBillAmount - alreadyPaid);
+        if (payment.amount > outstanding + 0.01) {
+          throw new Error('Payment exceeds the outstanding booking balance.');
+        }
       }
 
       if (payment.bookingId) {
