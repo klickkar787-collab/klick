@@ -51,6 +51,7 @@ export const PropertyAdminPanel: React.FC = () => {
   const [form, setForm] = useState<PropertyForm>(EMPTY_FORM);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const openNew = () => {
@@ -131,11 +132,16 @@ export const PropertyAdminPanel: React.FC = () => {
   };
 
   const remove = async (property: PropertyListing) => {
+    if (deletingId) return;
     if (!window.confirm(`“${property.title}” ko permanently delete karna hai?`)) return;
+    setDeletingId(property.id);
+    setError('');
     try {
       await deleteProperty(property.id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Property delete nahi ho payi.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -177,7 +183,7 @@ export const PropertyAdminPanel: React.FC = () => {
               {property.isSample && <p className="text-[10px] text-amber-800 font-semibold">Demo Showcase / Reference Architecture</p>}
               <div className="flex gap-2 pt-2">
                 <button type="button" onClick={() => openEdit(property)} className="flex-1 px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">Edit</button>
-                <button type="button" onClick={() => remove(property)} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold">Delete</button>
+                <button type="button" onClick={() => remove(property)} disabled={deletingId !== null} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">{deletingId === property.id ? 'Deleting…' : 'Delete'}</button>
               </div>
             </div>
           </article>
