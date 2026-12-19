@@ -282,27 +282,24 @@ export const AdminDashboard: React.FC = () => {
     return matchesSearch && matchesStatus && matchesSource;
   });
 
-  const exportFilteredLeads = () => {
-    const csvCell = (value: unknown) => {
-      let text = String(value ?? '');
-      if (/^\s*[=+\-@]/.test(text)) text = `'${text}`;
-      return `"${text.replace(/"/g, '""')}"`;
-    };
-    const columns = ['Name', 'Phone', 'Enquiry Type', 'Requirement', 'Location', 'Budget', 'Status', 'Created At'];
-    const rows = filteredLeads.map((lead) => [
-      lead.name, lead.phone, lead.source === 'property_marketplace' ? 'Property For Sale' : lead.source === 'contact_form' ? 'Website Contact Form' : lead.source || 'Other',
-      lead.serviceRequired, lead.location, lead.budget, lead.status, lead.createdAt,
-    ]);
-    const csv = [columns, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
-    const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `klickkar-leads-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
+  const exportFilteredLeads = async () => {
+    const params = new URLSearchParams({ source: leadSourceFilter, status: leadStatusFilter, search: searchTerm.trim() });
+    try {
+      const response = await fetch(`/api/properties/enquiries/admin/export.csv?${params.toString()}`, {
+        method: 'GET', credentials: 'same-origin', headers: { Accept: 'text/csv' },
+      });
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => null);
+        throw new Error(errorBody?.error || 'Unable to export enquiries. Please try again.');
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `klickkar-enquiries-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(anchor); anchor.click(); anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) { window.alert(error instanceof Error ? error.message : 'Unable to export enquiries.'); }
   };
 
   // Handlers for Services
@@ -1464,10 +1461,10 @@ export const AdminDashboard: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[11px] text-slate-500">{filteredLeads.length} of {leads.length} loaded enquiries match</p>
-              <p className="text-[10px] text-slate-400">CSV exports currently loaded enquiries only. Load older enquiries first to include them.</p>
+              <p className="text-[10px] text-slate-400">CSV exports all database enquiries matching the selected filters, including older pages.</p>
             </div>
             <button type="button" onClick={exportFilteredLeads} disabled={filteredLeads.length === 0} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
-              <Download className="w-3.5 h-3.5" /> Export loaded filtered CSV
+              <Download className="w-3.5 h-3.5" /> Export all matching CSV
             </button>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
