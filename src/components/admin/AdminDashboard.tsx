@@ -139,15 +139,15 @@ export const AdminDashboard: React.FC = () => {
 
   // Website Content CMS Form States
   const [contentForm, setContentForm] = useState(siteContent);
-  const [testimonialsJson, setTestimonialsJson] = useState(JSON.stringify(siteContent.testimonials ?? [], null, 2));
-  const [clientsJson, setClientsJson] = useState(JSON.stringify(siteContent.clients ?? [], null, 2));
+  const [testimonialsDraft, setTestimonialsDraft] = useState<SiteTestimonial[]>(siteContent.testimonials ?? []);
+  const [clientsDraft, setClientsDraft] = useState<SiteClient[]>(siteContent.clients ?? []);
   const [contentValidationError, setContentValidationError] = useState('');
   const [contentSavedMsg, setContentSavedMsg] = useState(false);
 
   useEffect(() => {
     setContentForm(siteContent);
-    setTestimonialsJson(JSON.stringify(siteContent.testimonials ?? [], null, 2));
-    setClientsJson(JSON.stringify(siteContent.clients ?? [], null, 2));
+    setTestimonialsDraft(siteContent.testimonials ?? []);
+    setClientsDraft(siteContent.clients ?? []);
   }, [siteContent]);
 
   // User RBAC Management States
@@ -397,25 +397,38 @@ export const AdminDashboard: React.FC = () => {
   };
 
   // Handlers for Content CMS
+  const updateTestimonialDraft = (index: number, patch: Partial<SiteTestimonial>) => {
+    setTestimonialsDraft((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
+  };
+
+  const updateClientDraft = (index: number, patch: Partial<SiteClient>) => {
+    setClientsDraft((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
+  };
+
   const handleSaveContentCMS = (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      const testimonials = JSON.parse(testimonialsJson) as SiteTestimonial[];
-      const clients = JSON.parse(clientsJson) as SiteClient[];
-      if (!Array.isArray(testimonials) || testimonials.some((item) => !item || typeof item.id !== 'string' || !item.id.trim() || typeof item.quote !== 'string' || !item.quote.trim() || typeof item.author !== 'string' || !item.author.trim())) {
-        throw new Error('Testimonials must be an array of objects with id, quote, and author.');
-      }
-      if (!Array.isArray(clients) || clients.some((item) => !item || typeof item.id !== 'string' || !item.id.trim() || typeof item.name !== 'string' || !item.name.trim())) {
-        throw new Error('Clients must be an array of objects with id and name.');
-      }
-      updateSiteContent({ ...contentForm, testimonials, clients });
-      setContentValidationError('');
-      setContentSavedMsg(true);
-      setTimeout(() => setContentSavedMsg(false), 3000);
-    } catch (error) {
-      setContentValidationError(error instanceof Error ? error.message : 'Invalid JSON content.');
+    const testimonials = testimonialsDraft.map((item) => ({ ...item, id: item.id.trim(), quote: item.quote.trim(), author: item.author.trim() }));
+    const clients = clientsDraft.map((item) => ({ ...item, id: item.id.trim(), name: item.name.trim() }));
+    const hasDuplicateIds = (items: Array<{ id: string }>) => new Set(items.map((item) => item.id)).size !== items.length;
+    if (testimonials.some((item) => !item.id || !item.quote || !item.author) || hasDuplicateIds(testimonials)) {
+      setContentValidationError('Each testimonial needs a unique ID, approved quote, and author.');
       setContentSavedMsg(false);
+      return;
     }
+    if (testimonials.some((item) => item.rating !== undefined && (!Number.isInteger(item.rating) || item.rating < 1 || item.rating > 5))) {
+      setContentValidationError('Testimonial ratings must be whole numbers from 1 to 5.');
+      setContentSavedMsg(false);
+      return;
+    }
+    if (clients.some((item) => !item.id || !item.name) || hasDuplicateIds(clients)) {
+      setContentValidationError('Each client needs a unique ID and name.');
+      setContentSavedMsg(false);
+      return;
+    }
+    updateSiteContent({ ...contentForm, testimonials, clients });
+    setContentValidationError('');
+    setContentSavedMsg(true);
+    setTimeout(() => setContentSavedMsg(false), 3000);
   };
 
   // Handlers for User RBAC
@@ -1032,16 +1045,38 @@ export const AdminDashboard: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
-                <div className="space-y-2">
-                  <label className="block font-bold text-slate-700 uppercase">Testimonials (JSON)</label>
-                  <p className="text-[11px] text-slate-500">Add approved customer feedback only. Required fields: id, quote, author. Optional: role, company, rating (1–5), active.</p>
-                  <textarea rows={9} value={testimonialsJson} onChange={(e) => setTestimonialsJson(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 font-mono text-[11px] text-slate-900" spellCheck={false} />
-                </div>
-                <div className="space-y-2">
-                  <label className="block font-bold text-slate-700 uppercase">Clients & Partners (JSON)</label>
-                  <p className="text-[11px] text-slate-500">Add approved client/partner names and logo URLs. Required fields: id, name. Optional: logoUrl, websiteUrl, active.</p>
-                  <textarea rows={9} value={clientsJson} onChange={(e) => setClientsJson(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 font-mono text-[11px] text-slate-900" spellCheck={false} />
-                </div>
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div><h3 className="font-bold text-slate-700 uppercase">Testimonials</h3><p className="text-[11px] text-slate-500">Only add customer feedback that has been approved for publication.</p></div>
+                    <button type="button" onClick={() => setTestimonialsDraft((items) => [...items, { id: `testimonial-${Date.now()}`, quote: '', author: '', active: true }])} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white">Add testimonial</button>
+                  </div>
+                  {testimonialsDraft.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">No testimonials added yet.</p>}
+                  {testimonialsDraft.map((item, index) => <div key={item.id || index} className="space-y-2 rounded-xl border border-slate-200 p-3">
+                    <div className="flex items-center justify-between"><span className="text-[11px] font-bold text-slate-500">TESTIMONIAL {index + 1}</span><button type="button" onClick={() => setTestimonialsDraft((items) => items.filter((_, itemIndex) => itemIndex !== index))} className="text-[11px] font-semibold text-rose-600">Remove</button></div>
+                    <textarea aria-label={`Testimonial ${index + 1} quote`} rows={3} value={item.quote} onChange={(e) => updateTestimonialDraft(index, { quote: e.target.value })} placeholder="Approved customer feedback" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input aria-label="Author" value={item.author} onChange={(e) => updateTestimonialDraft(index, { author: e.target.value })} placeholder="Author" className="min-w-0 rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                      <input aria-label="Role or company" value={item.role ?? ''} onChange={(e) => updateTestimonialDraft(index, { role: e.target.value })} placeholder="Role" className="min-w-0 rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                      <input aria-label="Company" value={item.company ?? ''} onChange={(e) => updateTestimonialDraft(index, { company: e.target.value })} placeholder="Company" className="min-w-0 rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                      <select aria-label="Rating" value={item.rating ?? ''} onChange={(e) => updateTestimonialDraft(index, { rating: e.target.value ? Number(e.target.value) : undefined })} className="min-w-0 rounded-lg border border-slate-300 p-2 text-xs text-slate-900"><option value="">No rating</option>{[1,2,3,4,5].map((rating) => <option key={rating} value={rating}>{rating} / 5</option>)}</select>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={item.active !== false} onChange={(e) => updateTestimonialDraft(index, { active: e.target.checked })} /> Published on website</label>
+                  </div>)}
+                </section>
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div><h3 className="font-bold text-slate-700 uppercase">Clients & Partners</h3><p className="text-[11px] text-slate-500">Manage approved client names and optional public logo links.</p></div>
+                    <button type="button" onClick={() => setClientsDraft((items) => [...items, { id: `client-${Date.now()}`, name: '', active: true }])} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white">Add client</button>
+                  </div>
+                  {clientsDraft.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">No clients or partners added yet.</p>}
+                  {clientsDraft.map((item, index) => <div key={item.id || index} className="space-y-2 rounded-xl border border-slate-200 p-3">
+                    <div className="flex items-center justify-between"><span className="text-[11px] font-bold text-slate-500">CLIENT {index + 1}</span><button type="button" onClick={() => setClientsDraft((items) => items.filter((_, itemIndex) => itemIndex !== index))} className="text-[11px] font-semibold text-rose-600">Remove</button></div>
+                    <input aria-label={`Client ${index + 1} name`} value={item.name} onChange={(e) => updateClientDraft(index, { name: e.target.value })} placeholder="Client or partner name" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                    <input aria-label="Logo URL" value={item.logoUrl ?? ''} onChange={(e) => updateClientDraft(index, { logoUrl: e.target.value })} placeholder="Public logo URL (optional)" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                    <input aria-label="Website URL" value={item.websiteUrl ?? ''} onChange={(e) => updateClientDraft(index, { websiteUrl: e.target.value })} placeholder="Website URL (optional)" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                    <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={item.active !== false} onChange={(e) => updateClientDraft(index, { active: e.target.checked })} /> Published on website</label>
+                  </div>)}
+                </section>
               </div>
               {contentValidationError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{contentValidationError}</p>}
 
