@@ -19,21 +19,32 @@ export const ContactSection: React.FC = () => {
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('+91 ');
+  const [location, setLocation] = useState('');
   const [service, setService] = useState('Prefabrication (Porta Cabin / Container Office)');
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    addTelegramLead({
-      name: name || 'Contact Form Inquiry',
-      phone,
-      serviceRequired: service,
-      location: 'Noida / Delhi NCR',
-      budget: 'Standard',
-      initialMessage: message,
-    });
-    setSubmitted(true);
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      await addTelegramLead({
+        name,
+        phone,
+        serviceRequired: service,
+        location,
+        budget: 'Not specified',
+        initialMessage: message,
+      });
+      setSubmitted(true);
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : 'Unable to submit your enquiry. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -146,17 +157,17 @@ export const ContactSection: React.FC = () => {
               Send a Direct Message to Noida Site Manager
             </h3>
             <p className="text-xs text-slate-500 mb-6">
-              Submit this form to add an enquiry preview on this website. Team notifications are not currently connected.
+              Submit your details to record a website enquiry for the KlickKar team. No email or Telegram notification is sent yet.
             </p>
 
             {submitted ? (
               <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-6 text-center space-y-3">
                 <CheckCircle className="w-10 h-10 text-emerald-600 mx-auto" />
                 <h4 className="font-bold text-emerald-900 text-base">
-                  Enquiry Added to Website Preview
+                  Enquiry Submitted Successfully
                 </h4>
                 <p className="text-xs text-emerald-700">
-                  This form currently records an in-site preview only. It does not send an email, Telegram notification, or callback request.
+                  Your enquiry has been saved to the website enquiry database. The team can review it in Admin → Real Estate Enquiries / Leads.
                 </p>
                 <button
                   onClick={() => setSubmitted(false)}
@@ -187,7 +198,7 @@ export const ContactSection: React.FC = () => {
                       Phone Number *
                     </label>
                     <input
-                      type="text"
+                      type="tel"
                       required
                       placeholder="+91 96546 10640"
                       value={phone}
@@ -232,7 +243,22 @@ export const ContactSection: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    Describe Project Details & Location
+                    Project / Site Location *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={240}
+                    placeholder="e.g. Sector 62, Noida"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    className="w-full text-xs sm:text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-hidden focus:border-blue-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    Describe Project Details
                   </label>
                   <textarea
                     rows={4}
@@ -243,12 +269,14 @@ export const ContactSection: React.FC = () => {
                   ></textarea>
                 </div>
 
+                {submitError && <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">{submitError}</p>}
                 <button
                   type="submit"
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  disabled={submitting}
+                  className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
-                  <span>Send Direct Inquiry</span>
+                  <span>{submitting ? 'Submitting...' : 'Send Direct Inquiry'}</span>
                 </button>
               </form>
             )}
