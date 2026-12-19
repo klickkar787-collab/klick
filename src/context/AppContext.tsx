@@ -214,7 +214,7 @@ interface AppContextType {
   loadMorePropertyLeads: () => Promise<void>;
   addPropertyLeadNote: (leadId: string, message: string) => Promise<{ timestamp: string; status: TelegramLead['status'] }>;
   updateLeadStatus: (leadId: string, status: TelegramLead['status']) => Promise<void>;
-  convertLeadToBooking: (leadId: string) => Booking;
+  convertLeadToBooking: (leadId: string) => Promise<Booking>;
 
   aiSessions: AIChatSession[];
   saveAiChatSession: (session: AIChatSession) => void;
@@ -1555,7 +1555,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const convertLeadToBooking = (leadId: string): Booking => {
+  const convertLeadToBooking = async (leadId: string): Promise<Booking> => {
     const lead = leads.find((l) => l.id === leadId);
     if (!lead) throw new Error('Lead not found');
     if (convertedLeadIdsRef.current.has(leadId)) {
@@ -1563,7 +1563,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     assertLeadCanConvert(lead);
 
-    const budgetMatch = lead.budget.trim().match(/^(?:₹|rs\.?\s*)?([\d,]+(?:\.\d+)?)$/i);
+    const budgetMatch = lead.budget.trim().match(/^(?:₹|rs\\.?\\s*)?([\\d,]+(?:\\.\\d+)?)$/i);
     const parsedBudget = budgetMatch ? Number(budgetMatch[1].replace(/,/g, '')) : Number.NaN;
     const serviceRequirement = lead.serviceRequired.trim().toLowerCase();
     if (!serviceRequirement) {
@@ -1579,41 +1579,87 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('No matching service is configured for this lead. Map the lead to a service before converting it.');
     }
 
-    // Lock synchronously before creating the booking so rapid repeated clicks
-    // cannot run twice against the same pre-render React state.
     const releaseConversionLock = acquireLeadConversionLock(convertedLeadIdsRef.current, leadId);
     if (!releaseConversionLock) {
       throw new Error('This lead is already being converted or has been converted. Open the linked booking instead.');
     }
-    let newBooking: Booking;
+
     try {
-      newBooking = addBooking({
-      customerName: lead.name,
-      customerPhone: lead.phone,
-      customerEmail: '',
-      customerAddress: lead.location,
-      serviceId: matchedService.id,
-      serviceName: matchedService.name,
-      serviceCategory: matchedService.category,
-      serviceArea: lead.location.toLowerCase().includes('noida') ? 'Noida' : '',
-      preferredDate: '',
-      preferredTimeSlot: '',
-      description: `Converted from Lead (${lead.id}). Service: ${lead.serviceRequired}. Budget supplied: ${lead.budget}`,
-      ...(Number.isSafeInteger(parsedBudget) && parsedBudget > 0 ? { budgetEstimate: parsedBudget } : {}),
-      urgency: 'Standard',
+      // Website leads have UUIDs and are converted transactionally on the server.
+      // Telegram/local preview leads retain their clearly labelled preview workflow.
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(leadId)) {
+        const requestAdminId = activeAdminUserIdRef.current;
+        if (!requestAdminId) throw new Error('Admin session is no longer active.');
+        const response = await fetch(`/api/workflows/leads/${encodeURIComponent(leadId)}/convert`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            serviceName: matchedService.name,
+            serviceCategory: matchedService.category,
+          }),
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || !payload?.booking) {
+          throw new Error(payload?.error || 'Unable to create the database booking.');
+        }
+        const row = payload.booking;
+        const newBooking: Booking = {
+          id: String(row.id),
+          bookingNumber: String(row.booking_number),
+          bookingType: 'Service Booking',
+          customerName: String(row.customer_name || lead.name),
+          customerPhone: String(row.customer_phone || lead.phone),
+          customerEmail: String(row.customer_email || ''),
+          customerAddress: String(row.location || lead.location),
+          serviceId: String(row.metadata?.serviceId || matchedService.id),
+          serviceName: String(row.service_name || matchedService.name),
+          serviceCategory: matchedService.category,
+          serviceArea: String(row.location || lead.location).toLowerCase().includes('noida') ? 'Noida' : '',
+          preferredDate: '',
+          preferredTimeSlot: '',
+          description: String(row.description || ''),
+          ...(Number.isSafeInteger(parsedBudget) && parsedBudget > 0 ? { budgetEstimate: parsedBudget } : {}),
+          urgency: 'Standard',
+          status: 'Requested',
+          createdAt: new Date(row.created_at || Date.now()).toISOString(),
+          paymentStatus: 'Pending',
+          paidAmount: 0,
+          termsAccepted: false,
+        };
+        if (activeAdminUserIdRef.current === requestAdminId) {
+          setBookings((previous) => [newBooking, ...previous.filter((booking) => booking.id !== newBooking.id)]);
+          setLeads((previous) => previous.map((item) =>
+            item.id === leadId ? { ...item, status: 'Converted', linkedBookingId: newBooking.id } : item
+          ));
+        }
+        return newBooking;
+      }
+
+      // Non-database Telegram leads remain preview-only and are never sent to the workflow API.
+      const newBooking = addBooking({
+        customerName: lead.name,
+        customerPhone: lead.phone,
+        customerEmail: '',
+        customerAddress: lead.location,
+        serviceId: matchedService.id,
+        serviceName: matchedService.name,
+        serviceCategory: matchedService.category,
+        serviceArea: lead.location.toLowerCase().includes('noida') ? 'Noida' : '',
+        preferredDate: '',
+        preferredTimeSlot: '',
+        description: `Preview from Lead (${lead.id}). Service: ${lead.serviceRequired}. Budget supplied: ${lead.budget}`,
+        ...(Number.isSafeInteger(parsedBudget) && parsedBudget > 0 ? { budgetEstimate: parsedBudget } : {}),
+        urgency: 'Standard',
       });
+      setLeads((prev) => prev.map((item) =>
+        item.id === leadId ? { ...item, status: 'Converted', linkedBookingId: newBooking.id } : item
+      ));
+      return newBooking;
     } catch (error) {
       releaseConversionLock();
       throw error;
     }
-
-    setLeads((prev) =>
-      prev.map((l) =>
-        l.id === leadId ? { ...l, status: 'Converted', linkedBookingId: newBooking.id } : l
-      )
-    );
-
-    return newBooking;
   };
 
   // AI Chat Sessions
