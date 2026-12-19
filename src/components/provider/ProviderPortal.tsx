@@ -93,6 +93,8 @@ export const ProviderPortal: React.FC = () => {
   const [newStatus, setNewStatus] = useState<BookingStatus>('In Progress');
   const [statusNotes, setStatusNotes] = useState('');
   const [progressVal, setProgressVal] = useState(50);
+  const [statusSaveError, setStatusSaveError] = useState('');
+  const [statusSaving, setStatusSaving] = useState(false);
 
   // Quote builder form
   const [quoteItems, setQuoteItems] = useState<QuotationItem[]>([
@@ -214,17 +216,24 @@ export const ProviderPortal: React.FC = () => {
     }
   };
 
-  const handleSaveStatus = (e: React.FormEvent) => {
+  const handleSaveStatus = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingBooking) return;
-
-    updateBookingStatus(
-      editingBooking.id,
-      newStatus,
-      statusNotes || editingBooking.statusNotes,
-      progressVal
-    );
-    setEditingBooking(null);
+    if (!editingBooking || statusSaving) return;
+    setStatusSaving(true);
+    setStatusSaveError('');
+    try {
+      await updateBookingStatus(
+        editingBooking.id,
+        newStatus,
+        statusNotes || editingBooking.statusNotes,
+        progressVal
+      );
+      setEditingBooking(null);
+    } catch (error) {
+      setStatusSaveError(error instanceof Error ? error.message : 'Unable to save booking progress.');
+    } finally {
+      setStatusSaving(false);
+    }
   };
 
   return (
@@ -410,6 +419,7 @@ export const ProviderPortal: React.FC = () => {
             <p className="text-xs text-slate-500 mb-4">{editingBooking.serviceName}</p>
 
             <form onSubmit={handleSaveStatus} className="space-y-4">
+              {statusSaveError && <p role="alert" className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">{statusSaveError}</p>}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Status</label>
                 <select
