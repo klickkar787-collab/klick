@@ -335,7 +335,9 @@ export const AdminDashboard: React.FC = () => {
     setServiceUnit('per unit');
     setServiceImg('https://images.unsplash.com/photo-1541888946425-d0fbb1861593?q=80&w=800');
     setServiceDesc('');
-    setServiceFeatures('Heavy-duty grade materials\nPrecision engineering\n1-Year comprehensive warranty');
+    setServiceFeatures('Heavy-duty grade materials
+Precision engineering
+1-Year comprehensive warranty');
     setServicePopular(false);
     setServicePriceOnRequest(false);
     setShowServiceModal(true);
@@ -350,7 +352,8 @@ export const AdminDashboard: React.FC = () => {
     setServiceUnit(s.unit);
     setServiceImg(s.imageUrl);
     setServiceDesc(s.description);
-    setServiceFeatures(s.features.join('\n'));
+    setServiceFeatures(s.features.join('
+'));
     setServicePopular(!!s.popular);
     setServicePriceOnRequest(!!s.priceOnRequest);
     setShowServiceModal(true);
@@ -359,7 +362,8 @@ export const AdminDashboard: React.FC = () => {
   const handleSaveService = (e: React.FormEvent) => {
     e.preventDefault();
     const featArray = serviceFeatures
-      .split('\n')
+      .split('
+')
       .map((f) => f.trim())
       .filter(Boolean);
 
@@ -1311,7 +1315,10 @@ export const AdminDashboard: React.FC = () => {
                       </label>
                       <select
                         value={b.status}
-                        onChange={async (e) => {\n                          try { await updateBookingStatus(b.id, e.target.value as BookingStatus); }\n                          catch (error) { window.alert(error instanceof Error ? error.message : 'Unable to update booking status.'); }\n                        }}
+                        onChange={async (e) => {
+                          try { await updateBookingStatus(b.id, e.target.value as BookingStatus); }
+                          catch (error) { window.alert(error instanceof Error ? error.message : 'Unable to update booking status.'); }
+                        }}
                         className="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                       >
                         <option value="Requested">Requested</option>
