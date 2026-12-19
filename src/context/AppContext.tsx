@@ -1389,7 +1389,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     bookingId?: string,
     quotationId?: string,
     customData?: Partial<GSTInvoice>
-  ): GSTInvoice => {
+  ): Promise<GSTInvoice> => {
     const quote = quotationId ? quotations.find((q) => q.id === quotationId) : undefined;
     const booking = bookingId ? bookings.find((b) => b.id === bookingId) : undefined;
 
