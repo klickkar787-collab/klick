@@ -138,9 +138,9 @@ export const PropertyPage: React.FC = () => {
       </section>
 
       {selected && (
-        <div className="fixed inset-0 z-[90] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center" onClick={() => setSelected(null)}>
+        <div role="dialog" aria-modal="true" aria-labelledby="property-details-title" className="fixed inset-0 z-[90] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center" onClick={() => setSelected(null)}>
           <div className="bg-white rounded-2xl w-full max-w-3xl p-5 sm:p-7 space-y-4" onClick={(event) => event.stopPropagation()}>
-            <div className="flex justify-between gap-3"><h2 className="text-xl font-black">{selected.title}</h2><button type="button" onClick={() => setSelected(null)} className="text-slate-500 font-bold">Close</button></div>
+            <div className="flex justify-between gap-3"><h2 id="property-details-title" className="text-xl font-black">{selected.title}</h2><button type="button" onClick={() => setSelected(null)} className="text-slate-500 font-bold">Close</button></div>
             {selected.imageUrl && <img src={selected.imageUrl} alt={selected.title} className="w-full max-h-80 object-cover rounded-xl" />}
             {selected.additionalImages?.length > 0 && <div className="grid grid-cols-3 gap-2">{selected.additionalImages.map((url) => <img key={url} src={url} alt="" className="w-full h-24 object-cover rounded-lg" loading="lazy" />)}</div>}
             <p className="text-sm text-slate-600">{selected.description}</p>
@@ -154,9 +154,9 @@ export const PropertyPage: React.FC = () => {
       )}
 
       {enquiry && (
-        <div className="fixed inset-0 z-[95] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center">
+        <div role="dialog" aria-modal="true" aria-labelledby="property-enquiry-title" className="fixed inset-0 z-[95] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center">
           <div className="bg-white rounded-2xl w-full max-w-lg p-5 sm:p-7">
-            <div className="flex justify-between items-center gap-3 mb-4"><h2 className="text-lg font-black">Property Enquiry</h2><button type="button" onClick={() => setEnquiry(null)} className="text-slate-500 font-bold">Close</button></div>
+            <div className="flex justify-between items-center gap-3 mb-4"><h2 id="property-enquiry-title" className="text-lg font-black">Property Enquiry</h2><button type="button" onClick={() => setEnquiry(null)} className="text-slate-500 font-bold">Close</button></div>
             {success ? <div className="p-5 bg-emerald-50 text-emerald-800 rounded-xl text-sm font-semibold">Thank you. Aapki enquiry website par record ho gayi hai. KlickKar team ise Admin enquiry panel mein review kar sakti hai.</div> : (
               <form onSubmit={submitEnquiry} className="space-y-3">
                 <p className="text-xs text-slate-500">{enquiry.title} · {enquiry.location}</p>
