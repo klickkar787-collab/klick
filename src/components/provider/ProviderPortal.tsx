@@ -117,7 +117,9 @@ export const ProviderPortal: React.FC = () => {
       type: 'labour',
     },
   ]);
-  const [discountVal, setDiscountVal] = useState(0);\n  const [quoteSaving, setQuoteSaving] = useState(false);\n  const [quoteSaveError, setQuoteSaveError] = useState('');
+  const [discountVal, setDiscountVal] = useState(0);
+  const [quoteSaving, setQuoteSaving] = useState(false);
+  const [quoteSaveError, setQuoteSaveError] = useState('');
 
   // Strict vendor data isolation: only jobs assigned to this specific vendor
   const myAssignedJobs = bookings.filter((b) => {
@@ -481,7 +483,8 @@ export const ProviderPortal: React.FC = () => {
               Project: {selectedBookingForQuote.serviceName} ({selectedBookingForQuote.bookingNumber})
             </p>
 
-            <form onSubmit={handleSaveQuotation} className="space-y-4">\n              {quoteSaveError && <p role="alert" className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">{quoteSaveError}</p>}
+            <form onSubmit={handleSaveQuotation} className="space-y-4">
+              {quoteSaveError && <p role="alert" className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">{quoteSaveError}</p>}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700 uppercase">Quotation Line Items</span>
