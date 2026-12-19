@@ -335,9 +335,7 @@ export const AdminDashboard: React.FC = () => {
     setServiceUnit('per unit');
     setServiceImg('https://images.unsplash.com/photo-1541888946425-d0fbb1861593?q=80&w=800');
     setServiceDesc('');
-    setServiceFeatures('Heavy-duty grade materials
-Precision engineering
-1-Year comprehensive warranty');
+    setServiceFeatures('Heavy-duty grade materials\nPrecision engineering\n1-Year comprehensive warranty');
     setServicePopular(false);
     setServicePriceOnRequest(false);
     setShowServiceModal(true);
@@ -352,8 +350,7 @@ Precision engineering
     setServiceUnit(s.unit);
     setServiceImg(s.imageUrl);
     setServiceDesc(s.description);
-    setServiceFeatures(s.features.join('
-'));
+    setServiceFeatures(s.features.join('\n'));
     setServicePopular(!!s.popular);
     setServicePriceOnRequest(!!s.priceOnRequest);
     setShowServiceModal(true);
@@ -362,8 +359,7 @@ Precision engineering
   const handleSaveService = (e: React.FormEvent) => {
     e.preventDefault();
     const featArray = serviceFeatures
-      .split('
-')
+      .split('\n')
       .map((f) => f.trim())
       .filter(Boolean);
 
