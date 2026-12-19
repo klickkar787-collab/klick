@@ -444,7 +444,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
 
     const csvCell = (value: unknown) => {
       let text = value instanceof Date ? value.toISOString() : String(value ?? '');
-      if (/^\s*[=+\-@]/.test(text)) text = `'${text}`;
+      if (/^\s*[-=+@]/.test(text)) text = `'${text}`;
       return `"${text.replace(/"/g, '""')}"`;
     };
     try {
