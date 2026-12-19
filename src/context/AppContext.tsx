@@ -1180,8 +1180,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (quote.status !== 'Sent') {
       throw new Error('Only a sent quotation can be approved. Draft, rejected, expired or already approved quotations cannot be approved.');
     }
-    if (!quote.validUntil || !Number.isFinite(Date.parse(quote.validUntil)) ||
-        new Date(quote.validUntil).getTime() < new Date(new Date().toDateString()).getTime()) {
+    const today = new Date().toISOString().slice(0, 10);
+    const validUntilDate = quote.validUntil && /^\d{4}-\d{2}-\d{2}$/.test(quote.validUntil)
+      ? new Date(`${quote.validUntil}T00:00:00Z`)
+      : null;
+    if (!validUntilDate || !Number.isFinite(validUntilDate.getTime()) ||
+        validUntilDate.toISOString().slice(0, 10) !== quote.validUntil || quote.validUntil < today) {
       setQuotations((prev) => prev.map((item) => item.id === id ? { ...item, status: 'Expired' } : item));
       throw new Error('This quotation has expired and cannot be approved.');
     }
