@@ -1284,6 +1284,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     mode?: GSTInvoice['paymentMode'],
     notes?: string
   ) => {
+    if (status === 'Paid' || status === 'Partially Paid') {
+      throw new Error('Invoice payment status is calculated from recorded successful payments. Record the payment first.');
+    }
     setInvoices((prev) =>
       prev.map((inv) => {
         if (inv.id !== invoiceId) return inv;
@@ -1291,7 +1294,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...inv,
           paymentStatus: status,
           paymentMode: mode || inv.paymentMode,
-          paymentDate: status === 'Paid' ? new Date().toISOString().split('T')[0] : inv.paymentDate,
           notes: notes !== undefined ? notes : inv.notes,
         };
       })
