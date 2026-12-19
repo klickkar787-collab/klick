@@ -614,33 +614,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (!cmsLoaded || currentUser?.role !== 'admin') return;
 
+    const savingAdminId = currentUser.id;
     const version = ++cmsSaveVersion.current;
     const payload = JSON.stringify({ bundle: { services, offers, siteContent } });
+    const controller = new AbortController();
+    let active = true;
     setCmsSaveStatus('saving');
 
     const debounce = window.setTimeout(() => {
       cmsSaveQueue.current = cmsSaveQueue.current
         .catch(() => undefined)
         .then(async () => {
+          // A queued save must never run under a different admin session or after
+          // a newer CMS edit has superseded this snapshot.
+          if (!active || activeAdminUserIdRef.current !== savingAdminId || version !== cmsSaveVersion.current) return;
           const response = await fetch('/api/cms', {
             method: 'PUT',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
             body: payload,
+            signal: controller.signal,
           });
           if (!response.ok) {
             const result = await response.json().catch(() => ({}));
             throw new Error(result?.error || 'CMS save failed');
           }
-          if (version === cmsSaveVersion.current) setCmsSaveStatus('saved');
+          if (active && activeAdminUserIdRef.current === savingAdminId && version === cmsSaveVersion.current) {
+            setCmsSaveStatus('saved');
+          }
         })
         .catch(() => {
-          if (version === cmsSaveVersion.current) setCmsSaveStatus('error');
+          if (active && activeAdminUserIdRef.current === savingAdminId && version === cmsSaveVersion.current && !controller.signal.aborted) {
+            setCmsSaveStatus('error');
+          }
         });
     }, 500);
 
-    return () => window.clearTimeout(debounce);
-  }, [cmsLoaded, currentUser?.role, services, offers, siteContent, cmsSaveRetry]);
+    return () => {
+      active = false;
+      window.clearTimeout(debounce);
+      controller.abort();
+    };
+  }, [cmsLoaded, currentUser?.id, currentUser?.role, services, offers, siteContent, cmsSaveRetry]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(services));
