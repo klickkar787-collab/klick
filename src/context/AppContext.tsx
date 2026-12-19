@@ -503,6 +503,111 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
+  useEffect(() => {
+    if (currentUser?.role !== 'admin') return;
+    const requestAdminId = currentUser.id;
+    let active = true;
+    const isCurrent = () => active && activeAdminUserIdRef.current === requestAdminId;
+    void fetch('/api/workflows/snapshot', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || !payload || !Array.isArray(payload.bookings)
+          || !Array.isArray(payload.quotations) || !Array.isArray(payload.invoices)
+          || !Array.isArray(payload.payments)) {
+          throw new Error(payload?.error || 'Unable to load saved workflow records.');
+        }
+        if (!isCurrent()) return;
+        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        const mapPaymentStatus = (value: unknown): PaymentStatus =>
+          value === 'Paid' || value === 'Partially Paid' || value === 'Failed' || value === 'Refunded' || value === 'Unpaid' || value === 'Cancelled'
+            ? value : 'Pending';
+        const dbBookings: Booking[] = payload.bookings.map((row: any) => {
+          const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+          const location = String(row.location || '');
+          const budget = Number(metadata.budgetEstimate);
+          const status: BookingStatus = ['Under Review','Quote Sent','Accepted','Scheduled','In Progress','Completed','Cancelled','Rejected','Awaiting Information'].includes(row.status)
+            ? row.status : 'Requested';
+          return {
+            id: String(row.id), bookingNumber: String(row.booking_number || ''),
+            bookingType: 'Service Booking', customerName: String(row.customer_name || ''),
+            customerPhone: String(row.customer_phone || ''), customerEmail: String(row.customer_email || ''),
+            customerAddress: location, serviceId: String(metadata.serviceId || row.service_id || ''),
+            serviceName: String(row.service_name || ''), serviceCategory: String(metadata.serviceCategory || ''),
+            serviceArea: location.toLowerCase().includes('noida') ? 'Noida' : '',
+            preferredDate: row.scheduled_at ? String(row.scheduled_at).slice(0,10) : '',
+            preferredTimeSlot: '', description: String(row.description || ''),
+            ...(Number.isFinite(budget) && budget > 0 ? { budgetEstimate: budget } : {}),
+            urgency: metadata.urgency === 'Urgent (Within 24 Hrs)' || metadata.urgency === 'Emergency' ? metadata.urgency : 'Standard',
+            status, createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
+            statusNotes: '', progressPercentage: 0, paymentStatus: mapPaymentStatus(row.payment_status),
+            paidAmount: Number(row.paid_amount || 0), termsAccepted: false,
+          };
+        });
+        const dbQuotations: Quotation[] = payload.quotations.map((row: any) => {
+          const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+          const validStatus = ['Draft','Sent','Approved','Rejected','Expired'].includes(row.status) ? row.status : 'Draft';
+          return {
+            id: String(row.id), bookingId: String(row.booking_id || ''),
+            quotationNumber: String(row.quote_number || ''),
+            date: row.created_at ? new Date(row.created_at).toISOString().slice(0,10) : '',
+            validUntil: row.valid_until ? new Date(row.valid_until).toISOString().slice(0,10) : '',
+            customerName: String(metadata.customerName || ''), customerPhone: String(metadata.customerPhone || ''),
+            customerEmail: String(metadata.customerEmail || ''), customerAddress: String(metadata.customerAddress || ''),
+            serviceCategory: String(metadata.serviceCategory || ''),
+            items: Array.isArray(metadata.items) ? metadata.items : Array.isArray(row.line_items) ? row.line_items : [],
+            subtotal: Number(row.subtotal || 0), discount: Number(metadata.discount || 0),
+            gstRate: Number(metadata.gstRate || 0),
+            gstType: metadata.gstType === 'IGST' ? 'IGST' : 'CGST_SGST',
+            cgstAmount: Number(metadata.cgstAmount || 0), sgstAmount: Number(metadata.sgstAmount || 0),
+            igstAmount: Number(metadata.igstAmount || 0), grandTotal: Number(row.total || 0),
+            terms: Array.isArray(metadata.terms) ? metadata.terms : [],
+            status: validStatus, providerNotes: String(metadata.providerNotes || ''),
+          };
+        });
+        const dbInvoices: GSTInvoice[] = payload.invoices.map((row: any) => {
+          const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+          const placeOfSupply = String(metadata.placeOfSupply || '');
+          return {
+            id: String(row.id), invoiceNumber: String(row.invoice_number || ''),
+            invoiceDate: row.issued_at ? new Date(row.issued_at).toISOString().slice(0,10) : '',
+            dueDate: row.due_at ? new Date(row.due_at).toISOString().slice(0,10) : '',
+            bookingId: row.booking_id || undefined, quotationId: row.quotation_id || undefined,
+            placeOfSupply, stateCode: placeOfSupply.slice(0,2), reverseCharge: 'No',
+            customerName: String(metadata.customerName || ''), customerPhone: String(metadata.customerPhone || ''),
+            customerEmail: String(metadata.customerEmail || ''), customerAddress: String(metadata.customerAddress || ''),
+            customerGstin: metadata.customerGstin || undefined, customerPan: metadata.customerPan || undefined,
+            items: Array.isArray(metadata.invoiceItems) ? metadata.invoiceItems : [],
+            taxableAmount: Number(row.subtotal || 0), totalCgst: Number(metadata.cgstAmount || 0),
+            totalSgst: Number(metadata.sgstAmount || 0), totalIgst: Number(metadata.igstAmount || 0),
+            grandTotal: Number(row.total || 0), amountInWords: String(metadata.amountInWords || ''),
+            paymentStatus: mapPaymentStatus(row.payment_status), paymentMode: metadata.paymentMode || undefined,
+            paymentDate: metadata.paymentDate || undefined, notes: String(row.notes || ''),
+            paidAmount: Number(metadata.paidAmount || 0),
+          };
+        });
+        const dbPayments: PaymentRecord[] = payload.payments.map((row: any) => ({
+          id: String(row.id), receiptNumber: String(row.receipt_number || ''),
+          bookingId: row.booking_id || undefined, bookingNumber: row.booking_number || undefined,
+          invoiceId: row.invoice_id || undefined, invoiceNumber: row.invoice_number || undefined,
+          customerName: String(row.customer_name || ''), customerPhone: String(row.customer_phone || ''),
+          customerEmail: String(row.customer_email || ''), amount: Number(row.amount || 0),
+          paymentPlan: 'Full Payment', paymentMode: String(row.payment_mode || 'Bank Transfer') as PaymentMode,
+          status: mapPaymentStatus(row.status), transactionRef: row.transaction_reference || undefined,
+          date: row.paid_at ? new Date(row.paid_at).toISOString().slice(0,10) : '',
+          notes: String(row.metadata?.notes || ''), recordedBy: row.recorded_by || 'Admin',
+          totalBillAmount: undefined, balanceRemaining: undefined,
+        }));
+        setBookings((previous) => [...dbBookings, ...previous.filter((item) => !uuidPattern.test(item.id))]);
+        setQuotations((previous) => [...dbQuotations, ...previous.filter((item) => !uuidPattern.test(item.id))]);
+        setInvoices((previous) => [...dbInvoices, ...previous.filter((item) => !uuidPattern.test(item.id))]);
+        setPayments((previous) => [...dbPayments, ...previous.filter((item) => !uuidPattern.test(item.id))]);
+      })
+      .catch((error) => {
+        if (isCurrent()) console.error('Admin workflow hydration failed:', error instanceof Error ? error.message : 'Unknown error');
+      });
+    return () => { active = false; };
+  }, [currentUser?.id, currentUser?.role]);
+
   const [settings, setSettings] = useState<AppSettings>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.SETTINGS);
