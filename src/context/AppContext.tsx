@@ -311,7 +311,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
-  const [providers] = useState<ServiceProvider[]>(INITIAL_PROVIDERS);
+  const [providers, setProviders] = useState<ServiceProvider[]>(INITIAL_PROVIDERS);
   const [properties, setProperties] = useState<PropertyListing[]>([]);
   const [propertyLoadStatus, setPropertyLoadStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   const [propertyLoadAttempt, setPropertyLoadAttempt] = useState(0);
