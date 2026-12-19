@@ -66,8 +66,12 @@ async function convertLead(client: PoolClient, leadId: string, input: LeadConver
   if (!name || !phone || !location || !requiredService) return { kind: 'incomplete_lead' as const };
 
   const serviceResult = await client.query<{ id: string; name: string; category: string | null }>(
-    `SELECT id, name, category FROM services
-     WHERE is_active = true AND lower(name) = lower($1)
+    `SELECT item->>'id' AS id, item->>'name' AS name, item->>'category' AS category
+     FROM site_content content_row
+     CROSS JOIN LATERAL jsonb_array_elements(content_row.content->'services') AS item
+     WHERE content_row.content_key = 'public_bundle'
+       AND content_row.is_public = true
+       AND lower(item->>'name') = lower($1)
      LIMIT 1`,
     [input.serviceName],
   );
@@ -80,6 +84,7 @@ async function convertLead(client: PoolClient, leadId: string, input: LeadConver
   const metadata = {
     leadId: lead.id,
     serviceCategory: input.serviceCategory,
+    serviceId: service.id,
     budgetEstimate: lead.budget || '',
     budgetIsIndicative: true,
     urgency: 'Standard',
@@ -87,13 +92,13 @@ async function convertLead(client: PoolClient, leadId: string, input: LeadConver
 
   const bookingResult = await client.query(
     `INSERT INTO bookings
-      (id, booking_number, service_id, service_name, status, location, customer_name,
+      (id, booking_number, service_name, status, location, customer_name,
        customer_email, customer_phone, description, payment_status, source, metadata)
-     VALUES ($1, $2, $3, $4, 'Pending', $5, $6, $7, $8, $9, 'Pending', 'lead_conversion', $10::jsonb)
+     VALUES ($1, $2, $3, 'Pending', $4, $5, $6, $7, $8, 'Pending', 'lead_conversion', $9::jsonb)
      RETURNING id, booking_number, service_id, service_name, status, location,
        customer_name, customer_email, customer_phone, description, price,
        payment_status, source, metadata, created_at, updated_at`,
-    [bookingId, bookingNumber, service.id, service.name, location, name, lead.email || null, phone, description, JSON.stringify(metadata)],
+    [bookingId, bookingNumber, service.name, location, name, lead.email || null, phone, description, JSON.stringify(metadata)],
   );
 
   await client.query(
