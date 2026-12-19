@@ -1297,7 +1297,7 @@ Precision engineering
                       </label>
                       <select
                         value={b.assignedProviderId || ''}
-                        onChange={(e) => assignProviderToBooking(b.id, e.target.value)}
+                        onChange={async (e) => {\n                          try { await assignProviderToBooking(b.id, e.target.value); }\n                          catch (error) { window.alert(error instanceof Error ? error.message : 'Unable to assign provider.'); }\n                        }}
                         className="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                       >
                         <option value="">Unassigned</option>
