@@ -1012,15 +1012,77 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updatePaymentStatus = (id: string, status: PaymentStatus, transactionRef?: string) => {
+    const payment = payments.find((record) => record.id === id);
+    if (!payment) throw new Error('Payment record not found. Refresh the payment list and try again.');
+
+    const wasSuccessful = payment.status === 'Paid' || payment.status === 'Partially Paid';
+    const isSuccessful = status === 'Paid' || status === 'Partially Paid';
+
+    if (wasSuccessful && !isSuccessful) {
+      throw new Error('A recorded successful payment cannot be downgraded. Use the refund workflow so balances and audit history remain consistent.');
+    }
+
+    if (!wasSuccessful && isSuccessful) {
+      if (!Number.isFinite(payment.amount) || payment.amount <= 0) {
+        throw new Error('Payment amount must be a positive valid number.');
+      }
+
+      const linkedInvoice = payment.invoiceId
+        ? invoices.find((invoice) => invoice.id === payment.invoiceId)
+        : undefined;
+      if (payment.invoiceId && !linkedInvoice) {
+        throw new Error('The linked invoice could not be found.');
+      }
+      if (linkedInvoice) {
+        const outstanding = Math.max(0, linkedInvoice.grandTotal - (linkedInvoice.paidAmount || 0));
+        if (!Number.isFinite(linkedInvoice.grandTotal) || linkedInvoice.grandTotal <= 0 || payment.amount > outstanding + 0.01) {
+          throw new Error('Payment exceeds the outstanding invoice balance or the invoice total is invalid.');
+        }
+      }
+
+      if (payment.bookingId && !bookings.some((booking) => booking.id === payment.bookingId)) {
+        throw new Error('The linked booking could not be found.');
+      }
+
+      if (payment.bookingId) {
+        setBookings((prev) => prev.map((booking) => {
+          if (booking.id !== payment.bookingId) return booking;
+          const paidAmount = (booking.paidAmount || 0) + payment.amount;
+          const billTotal = payment.totalBillAmount || 0;
+          return {
+            ...booking,
+            paidAmount,
+            paymentStatus: billTotal > 0 && paidAmount >= billTotal ? 'Paid' : 'Partially Paid',
+            paymentMode: payment.paymentMode,
+            paymentPlan: payment.paymentPlan,
+          };
+        }));
+      }
+
+      if (linkedInvoice) {
+        setInvoices((prev) => prev.map((invoice) => {
+          if (invoice.id !== payment.invoiceId) return invoice;
+          const paidAmount = (invoice.paidAmount || 0) + payment.amount;
+          return {
+            ...invoice,
+            paidAmount,
+            paymentStatus: paidAmount >= invoice.grandTotal ? 'Paid' : 'Partially Paid',
+            paymentMode: payment.paymentMode,
+            paymentDate: payment.date,
+          };
+        }));
+      }
+    }
+
     setPayments((prev) =>
-      prev.map((p) => {
-        if (p.id !== id) return p;
-        return {
-          ...p,
-          status,
-          transactionRef: transactionRef !== undefined ? transactionRef : p.transactionRef,
-        };
-      })
+      prev.map((record) => record.id === id
+        ? {
+            ...record,
+            status,
+            transactionRef: transactionRef !== undefined ? transactionRef : record.transactionRef,
+          }
+        : record
+      )
     );
   };
 
