@@ -191,15 +191,15 @@ interface AppContextType {
   updateBookingStatus: (id: string, status: BookingStatus, notes?: string, progress?: number) => void;
   assignProviderToBooking: (bookingId: string, providerId: string) => void;
 
-  addQuotation: (quotation: Omit<Quotation, 'id' | 'quotationNumber' | 'date'>) => Quotation;
-  approveQuotation: (id: string) => void;
+  addQuotation: (quotation: Omit<Quotation, 'id' | 'quotationNumber' | 'date'>) => Promise<Quotation>;
+  approveQuotation: (id: string) => Promise<void>;
   rejectQuotation: (id: string) => void;
 
   createInvoiceFromBookingOrQuote: (
     bookingId?: string,
     quotationId?: string,
     customData?: Partial<GSTInvoice>
-  ) => GSTInvoice;
+  ) => Promise<GSTInvoice>;
   updateInvoicePayment: (
     invoiceId: string,
     status: GSTInvoice['paymentStatus'],
@@ -1300,64 +1300,77 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Quotation Management
-  const addQuotation = (
+  const addQuotation = async (
     quoteData: Omit<Quotation, 'id' | 'quotationNumber' | 'date'>
-  ): Quotation => {
-    const nextNum = 100 + quotations.length + 1;
-    const newQuote: Quotation = {
-      ...quoteData,
-      id: `quot-${Date.now()}`,
-      quotationNumber: `KK-QT-2026-${String(nextNum).padStart(3, '0')}`,
-      date: new Date().toISOString().split('T')[0],
-    };
-
-    setQuotations((prev) => [newQuote, ...prev]);
-
-    if (quoteData.bookingId) {
-      setBookings((prev) =>
-        prev.map((b) =>
-          b.id === quoteData.bookingId
-            ? { ...b, quotationId: newQuote.id, status: 'Quote Sent', progressPercentage: 25 }
-            : b
-        )
-      );
+  ): Promise<Quotation> => {
+    const isDatabaseBooking = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(quoteData.bookingId);
+    if (isDatabaseBooking) {
+      if (currentUser?.role !== 'admin' && currentUser?.role !== 'provider') throw new Error('Only an authenticated admin or assigned provider can create a quotation.');
+      const response = await fetch('/api/workflows/quotations', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(quoteData),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.quotation) throw new Error(payload?.error || 'Unable to save quotation.');
+      const row = payload.quotation;
+      const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+      const savedQuote: Quotation = {
+        ...quoteData, id: String(row.id), quotationNumber: String(row.quote_number),
+        date: row.created_at ? new Date(row.created_at).toISOString().slice(0,10) : new Date().toISOString().slice(0,10),
+        validUntil: row.valid_until ? new Date(row.valid_until).toISOString().slice(0,10) : quoteData.validUntil,
+        customerName: String(metadata.customerName || quoteData.customerName),
+        customerPhone: String(metadata.customerPhone || quoteData.customerPhone),
+        customerEmail: String(metadata.customerEmail || quoteData.customerEmail),
+        customerAddress: String(metadata.customerAddress || quoteData.customerAddress),
+        items: Array.isArray(metadata.items) ? metadata.items : quoteData.items,
+        subtotal: Number(row.subtotal || quoteData.subtotal), grandTotal: Number(row.total || quoteData.grandTotal),
+        status: row.status === 'Sent' ? 'Sent' : 'Draft',
+      };
+      setQuotations((previous) => [savedQuote, ...previous.filter((item) => item.id !== savedQuote.id)]);
+      if (savedQuote.status === 'Sent') setBookings((previous) => previous.map((booking) => booking.id === savedQuote.bookingId
+        ? { ...booking, quotationId: savedQuote.id, status: 'Quote Sent', progressPercentage: 25 } : booking));
+      return savedQuote;
     }
-
+    const nextNum = 100 + quotations.length + 1;
+    const newQuote: Quotation = { ...quoteData, id: `quot-${Date.now()}`,
+      quotationNumber: `KK-QT-2026-${String(nextNum).padStart(3, '0')}`,
+      date: new Date().toISOString().split('T')[0] };
+    setQuotations((prev) => [newQuote, ...prev]);
+    if (quoteData.bookingId) setBookings((prev) => prev.map((b) => b.id === quoteData.bookingId
+      ? { ...b, quotationId: newQuote.id, status: 'Quote Sent', progressPercentage: 25 } : b));
     return newQuote;
   };
 
-  const approveQuotation = (id: string) => {
+  const approveQuotation = async (id: string): Promise<void> => {
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      const response = await fetch(`/api/workflows/quotations/${encodeURIComponent(id)}/approve`, {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error || 'Unable to approve quotation.');
+      setQuotations((previous) => previous.map((item) => item.id === id ? { ...item, status: 'Approved' } : item));
+      const quote = quotations.find((item) => item.id === id);
+      if (quote?.bookingId) setBookings((previous) => previous.map((booking) => booking.id === quote.bookingId
+        ? { ...booking, status: 'Accepted', progressPercentage: 40,
+          statusNotes: 'Customer approved the quotation. Ready to schedule fabrication & execution.' } : booking));
+      return;
+    }
     const quote = quotations.find((item) => item.id === id);
     if (!quote) throw new Error('Quotation not found. Refresh the quotation list and try again.');
-    if (quote.status !== 'Sent') {
-      throw new Error('Only a sent quotation can be approved. Draft, rejected, expired or already approved quotations cannot be approved.');
-    }
+    if (quote.status !== 'Sent') throw new Error('Only a sent quotation can be approved.');
     const today = new Date().toISOString().slice(0, 10);
     const validUntilDate = quote.validUntil && /^\d{4}-\d{2}-\d{2}$/.test(quote.validUntil)
-      ? new Date(`${quote.validUntil}T00:00:00Z`)
-      : null;
-    if (!validUntilDate || !Number.isFinite(validUntilDate.getTime()) ||
-        validUntilDate.toISOString().slice(0, 10) !== quote.validUntil || quote.validUntil < today) {
+      ? new Date(`${quote.validUntil}T00:00:00Z`) : null;
+    if (!validUntilDate || !Number.isFinite(validUntilDate.getTime())
+      || validUntilDate.toISOString().slice(0, 10) !== quote.validUntil || quote.validUntil < today) {
       setQuotations((prev) => prev.map((item) => item.id === id ? { ...item, status: 'Expired' } : item));
       throw new Error('This quotation has expired and cannot be approved.');
     }
-    if (!Number.isFinite(quote.grandTotal) || quote.grandTotal <= 0 ||
-        !Array.isArray(quote.items) || quote.items.length === 0) {
+    if (!Number.isFinite(quote.grandTotal) || quote.grandTotal <= 0 || !Array.isArray(quote.items) || !quote.items.length)
       throw new Error('Quotation cannot be approved until it has valid priced items and a positive total.');
-    }
-
-    setQuotations((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: 'Approved' } : item))
-    );
-
-    if (quote.bookingId) {
-      updateBookingStatus(
-        quote.bookingId,
-        'Accepted',
-        'Customer approved the quotation. Ready to schedule fabrication & execution.',
-        40
-      );
-    }
+    setQuotations((prev) => prev.map((item) => item.id === id ? { ...item, status: 'Approved' } : item));
+    if (quote.bookingId) updateBookingStatus(quote.bookingId, 'Accepted',
+      'Customer approved the quotation. Ready to schedule fabrication & execution.', 40);
   };
 
   const rejectQuotation = (id: string) => {
