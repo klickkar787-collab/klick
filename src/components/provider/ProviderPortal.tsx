@@ -117,7 +117,7 @@ export const ProviderPortal: React.FC = () => {
       type: 'labour',
     },
   ]);
-  const [discountVal, setDiscountVal] = useState(0);
+  const [discountVal, setDiscountVal] = useState(0);\n  const [quoteSaving, setQuoteSaving] = useState(false);\n  const [quoteSaveError, setQuoteSaveError] = useState('');
 
   // Strict vendor data isolation: only jobs assigned to this specific vendor
   const myAssignedJobs = bookings.filter((b) => {
@@ -169,42 +169,47 @@ export const ProviderPortal: React.FC = () => {
     );
   };
 
-  const handleSaveQuotation = (e: React.FormEvent) => {
+  const handleSaveQuotation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedBookingForQuote) return;
-
-    const subtotal = quoteItems.reduce((acc, it) => acc + it.amount, 0);
-    const taxableAfterDiscount = Math.max(0, subtotal - discountVal);
-    const gstBreak = calculateGSTBreakdown(taxableAfterDiscount, '09', 18);
-
-    const newQuote = addQuotation({
-      bookingId: selectedBookingForQuote.id,
-      validUntil: new Date(Date.now() + 86400000 * 15).toISOString().split('T')[0],
-      customerName: selectedBookingForQuote.customerName,
-      customerPhone: selectedBookingForQuote.customerPhone,
-      customerEmail: selectedBookingForQuote.customerEmail,
-      customerAddress: selectedBookingForQuote.customerAddress,
-      serviceCategory: selectedBookingForQuote.serviceCategory,
-      items: quoteItems,
-      subtotal,
-      discount: discountVal,
-      gstRate: 18,
-      gstType: gstBreak.type,
-      cgstAmount: gstBreak.cgstAmount,
-      sgstAmount: gstBreak.sgstAmount,
-      igstAmount: gstBreak.igstAmount,
-      grandTotal: gstBreak.grandTotal,
-      terms: [
-        '50% Advance with order confirmation, balance on delivery.',
-        '100% genuine factory grade materials.',
-        'Site inspection and measurements verified by vendor.',
-      ],
-      status: 'Sent',
-      providerNotes: `Quotation prepared by ${currentUser.name}`,
-    });
-
-    setSelectedBookingForQuote(null);
-    setSelectedQuotation(newQuote);
+    if (!selectedBookingForQuote || quoteSaving) return;
+    setQuoteSaving(true);
+    setQuoteSaveError('');
+    try {
+      const subtotal = quoteItems.reduce((acc, it) => acc + it.amount, 0);
+      const taxableAfterDiscount = Math.max(0, subtotal - discountVal);
+      const gstBreak = calculateGSTBreakdown(taxableAfterDiscount, '09', 18);
+      const newQuote = await addQuotation({
+        bookingId: selectedBookingForQuote.id,
+        validUntil: new Date(Date.now() + 86400000 * 15).toISOString().split('T')[0],
+        customerName: selectedBookingForQuote.customerName,
+        customerPhone: selectedBookingForQuote.customerPhone,
+        customerEmail: selectedBookingForQuote.customerEmail,
+        customerAddress: selectedBookingForQuote.customerAddress,
+        serviceCategory: selectedBookingForQuote.serviceCategory,
+        items: quoteItems,
+        subtotal,
+        discount: discountVal,
+        gstRate: 18,
+        gstType: gstBreak.type,
+        cgstAmount: gstBreak.cgstAmount,
+        sgstAmount: gstBreak.sgstAmount,
+        igstAmount: gstBreak.igstAmount,
+        grandTotal: gstBreak.grandTotal,
+        terms: [
+          '50% Advance with order confirmation, balance on delivery.',
+          '100% genuine factory grade materials.',
+          'Site inspection and measurements verified by vendor.',
+        ],
+        status: 'Sent',
+        providerNotes: `Quotation prepared by ${currentUser.name}`,
+      });
+      setSelectedBookingForQuote(null);
+      setSelectedQuotation(newQuote);
+    } catch (error) {
+      setQuoteSaveError(error instanceof Error ? error.message : 'Unable to save quotation.');
+    } finally {
+      setQuoteSaving(false);
+    }
   };
 
   const handleSaveStatus = (e: React.FormEvent) => {
@@ -476,7 +481,7 @@ export const ProviderPortal: React.FC = () => {
               Project: {selectedBookingForQuote.serviceName} ({selectedBookingForQuote.bookingNumber})
             </p>
 
-            <form onSubmit={handleSaveQuotation} className="space-y-4">
+            <form onSubmit={handleSaveQuotation} className="space-y-4">\n              {quoteSaveError && <p role="alert" className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">{quoteSaveError}</p>}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700 uppercase">Quotation Line Items</span>
