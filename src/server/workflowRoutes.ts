@@ -497,16 +497,28 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     let client:PoolClient|undefined;
     try{
       client=await pool.connect();await client.query('BEGIN');
-      const prior=await client.query(`SELECT id,receipt_number,status FROM payment_records WHERE idempotency_key=$1`,[key]);
-      if (prior.rows[0]) {
-        const priorFull = await client.query(`SELECT id, receipt_number, status, invoice_id, amount FROM payment_records WHERE idempotency_key=$1`, [key]);
+      const priorFull = await client.query(
+        `SELECT p.id,p.receipt_number,p.status,p.invoice_id,p.amount,i.payment_status,
+          (SELECT COALESCE(SUM(pr.amount),0) FROM payment_records pr WHERE pr.invoice_id=i.id AND pr.status IN ('Paid','Partially Paid')) AS invoice_paid_amount,
+          i.booking_id,
+          (SELECT COALESCE(SUM(pr.amount),0) FROM payment_records pr WHERE pr.booking_id=i.booking_id AND pr.status IN ('Paid','Partially Paid')) AS booking_paid_amount,
+          (SELECT COALESCE(SUM(bi.total),0) FROM invoices bi WHERE bi.booking_id=i.booking_id) AS booking_billed_amount
+         FROM payment_records p JOIN invoices i ON i.id=p.invoice_id WHERE p.idempotency_key=$1`, [key]);
+      if (priorFull.rows[0]) {
         const existing = priorFull.rows[0];
         if (existing.invoice_id !== invoiceId || Number(existing.amount) !== paid) {
           await client.query('ROLLBACK');
           return res.status(409).json({ error: 'Idempotency key was already used for a different payment.' });
         }
+        const bookingPaymentStatus = Number(existing.booking_paid_amount) + 0.01 >= Number(existing.booking_billed_amount)
+          ? 'Paid' : Number(existing.booking_paid_amount) > 0 ? 'Partially Paid' : 'Unpaid';
         await client.query('COMMIT');
-        return res.status(200).json({ payment: existing, duplicate: true });
+        return res.status(200).json({
+          payment: existing, duplicate: true, invoicePaymentStatus: existing.payment_status,
+          invoicePaidAmount: Number(existing.invoice_paid_amount),
+          bookingPaidAmount: Number(existing.booking_paid_amount),
+          bookingPaymentStatus,
+        });
       }
       const inv=await client.query(`SELECT id,invoice_number,booking_id,total,payment_status,metadata FROM invoices WHERE id=$1 FOR UPDATE`,[invoiceId]);
       const invoice=inv.rows[0];
@@ -527,16 +539,26 @@ export function createWorkflowRouter(pool: Pool | null): Router {
          RETURNING id,receipt_number,booking_id,invoice_id,amount,currency,payment_mode,status,transaction_reference,paid_at,metadata`,
         [id,receiptNumber,invoice.booking_id,invoiceId,paid,mode,transactionRef||null,key,res.locals.authUser.id,JSON.stringify(metadata)]);
       await client.query(`UPDATE invoices SET payment_status=$2,updated_at=now() WHERE id=$1`,[invoiceId,status]);
+      let bookingPaidAmount = 0;
+      let bookingPaymentStatus = status;
       if(invoice.booking_id){
-        const totalPaid=await client.query(`SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records WHERE booking_id=$1 AND status IN ('Paid','Partially Paid')`,[invoice.booking_id]);
+        const totals=await client.query(
+          `SELECT
+            (SELECT COALESCE(SUM(amount),0) FROM payment_records WHERE booking_id=$1 AND status IN ('Paid','Partially Paid')) AS paid,
+            (SELECT COALESCE(SUM(total),0) FROM invoices WHERE booking_id=$1) AS billed`,
+          [invoice.booking_id]);
+        bookingPaidAmount = Number(totals.rows[0].paid);
+        const bookingBilled = Number(totals.rows[0].billed);
+        bookingPaymentStatus = bookingBilled > 0 && bookingPaidAmount + 0.01 >= bookingBilled
+          ? 'Paid' : bookingPaidAmount > 0 ? 'Partially Paid' : 'Unpaid';
         await client.query(`UPDATE bookings SET payment_status=$2,updated_at=now() WHERE id=$1`,
-          [invoice.booking_id,Number(totalPaid.rows[0].paid)+0.01>=total?'Paid':'Partially Paid']);
+          [invoice.booking_id,bookingPaymentStatus]);
       }
       await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
         VALUES ($1,'payment.recorded','payment_record',$2,$3::jsonb)`,
         [res.locals.authUser.id,id,JSON.stringify({invoiceId,amount:paid,receiptNumber,status})]);
       await client.query('COMMIT');
-      return res.status(201).json({payment:payment.rows[0],invoicePaymentStatus:status});
+      return res.status(201).json({payment:payment.rows[0],invoicePaymentStatus:status,invoicePaidAmount:newPaid,bookingPaidAmount,bookingPaymentStatus});
     }catch(error){
       if(client)await client.query('ROLLBACK').catch(()=>undefined);
       console.error('Payment recording failed:',error instanceof Error?error.message:'Unknown error');
