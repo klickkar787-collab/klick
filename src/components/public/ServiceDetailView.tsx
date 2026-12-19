@@ -506,13 +506,13 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey })
           <div className="lg:col-span-5 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xl space-y-6 sticky top-28">
             <div className="border-b border-slate-100 pb-4">
               <span className="text-xs font-mono font-bold text-blue-700 uppercase tracking-wider block">
-                Instant Customer Booking
+                Request a Site Visit
               </span>
               <h3 className="text-xl font-bold text-slate-900 mt-1">
                 Schedule a Site Visit in Noida & NCR
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                Our site engineer will inspect within 24 hours with laser meters.
+                Share your project details and our team will contact you to confirm a suitable inspection slot.
               </p>
             </div>
 
@@ -536,7 +536,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey })
               className="w-full bg-blue-600 hover:bg-blue-700 text-white font-extrabold py-3.5 rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <Calendar className="w-4 h-4" />
-              <span>Book Site Visit & Quotation</span>
+              <span>Request Site Visit & Quotation</span>
             </button>
 
             <div className="text-center text-[11px] text-slate-500 space-y-1">
