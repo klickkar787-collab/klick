@@ -134,6 +134,46 @@ async function settleVerifiedCashfreePayment(pool: Pool, orderId: string, verifi
   } finally { client.release(); }
 }
 
+
+/** Serialize checkout creation per invoice across all app instances. */
+export async function acquireInvoiceCheckoutLock(pool: Pool, invoiceId: string): Promise<(() => Promise<void>) | null> {
+  const client = await pool.connect();
+  let locked = false;
+  try {
+    const result = await client.query(
+      "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked",
+      [`klickkar:cashfree-checkout:${invoiceId}`],
+    );
+    locked = result.rows[0]?.locked === true;
+    if (!locked) {
+      client.release();
+      return null;
+    }
+    let released = false;
+    return async () => {
+      if (released) return;
+      released = true;
+      try {
+        await client.query(
+          "SELECT pg_advisory_unlock(hashtextextended($1, 0))",
+          [`klickkar:cashfree-checkout:${invoiceId}`],
+        );
+      } finally {
+        client.release();
+      }
+    };
+  } catch (error) {
+    if (locked) {
+      await client.query(
+        "SELECT pg_advisory_unlock(hashtextextended($1, 0))",
+        [`klickkar:cashfree-checkout:${invoiceId}`],
+      ).catch(() => undefined);
+    }
+    client.release();
+    throw error;
+  }
+}
+
 export function createCashfreeRouter(pool: Pool | null): Router {
   const router = Router();
   if (!pool) {
@@ -150,7 +190,12 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     const config = cashfreeConfig();
     if (!config) return res.status(503).json({ error: 'Online checkout is not enabled for this environment yet.' });
 
+    let releaseCheckoutLock: (() => Promise<void>) | null = null;
     try {
+      releaseCheckoutLock = await acquireInvoiceCheckoutLock(pool, invoiceId);
+      if (!releaseCheckoutLock) {
+        return res.status(409).json({ error: 'A checkout for this invoice is already being prepared. Please retry shortly.' });
+      }
       const invoiceResult = await pool.query(
         `SELECT i.id,i.invoice_number,i.booking_id,i.total,i.customer_user_id,i.status,i.payment_status,
           COALESCE(i.metadata->>'customerPhone',b.customer_phone,u.phone,'') AS customer_phone
@@ -239,6 +284,8 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     } catch (error) {
       console.error('Cashfree order creation failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(502).json({ error: 'Could not start online checkout. No payment was recorded as successful.' });
+    } finally {
+      await releaseCheckoutLock?.().catch(() => undefined);
     }
   });
 
