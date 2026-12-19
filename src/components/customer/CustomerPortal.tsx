@@ -34,6 +34,7 @@ export const CustomerPortal: React.FC = () => {
     openAuthModal,
     setSelectedInvoice,
     setSelectedQuotation,
+    openPaymentModal,
     setIsBookingModalOpen,
   } = useApp();
 
@@ -457,6 +458,15 @@ export const CustomerPortal: React.FC = () => {
                     <div className="text-lg font-black text-blue-700">{formatINR(inv.grandTotal)}</div>
                   </div>
 
+                  {inv.paymentStatus !== 'Paid' && inv.paymentStatus !== 'Cancelled' && (
+                    <button
+                      onClick={() => openPaymentModal({ invoice: inv })}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <CreditCard className="w-4 h-4" />
+                      <span>Pay Online / Offline</span>
+                    </button>
+                  )}
                   <button
                     onClick={() => setSelectedInvoice(inv)}
                     className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
