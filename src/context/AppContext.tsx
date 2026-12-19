@@ -355,6 +355,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!requestIsActive()) return;
       const databaseLeads: TelegramLead[] = payload.enquiries.map((row: any) => ({
         id: row.id,
+        source: row.source === 'ai_chat' ? 'ai_chat' : 'property_marketplace',
         telegramChatId: '',
         name: row.name || 'Website enquiry',
         phone: row.phone || '',
