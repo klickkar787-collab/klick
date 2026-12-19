@@ -142,6 +142,14 @@ test('CMS bundle rejects invalid nested service prices and unsafe image URLs', (
   const unsafeImage = structuredClone(validCmsBundle);
   unsafeImage.services[0].imageUrl = 'javascript:alert(1)';
   assert.equal(isBundle(unsafeImage), false);
+
+  const credentialedLogo = structuredClone(validCmsBundle);
+  credentialedLogo.siteContent.clients![0].logoUrl = 'https://user:password@example.test/logo.png';
+  assert.equal(isBundle(credentialedLogo), false);
+
+  const credentialedWebsite = structuredClone(validCmsBundle);
+  credentialedWebsite.siteContent.clients![0].websiteUrl = 'https://user:password@example.test/';
+  assert.equal(isBundle(credentialedWebsite), false);
 });
 
 test('CMS bundle rejects invalid offers and malformed public trust content', () => {
