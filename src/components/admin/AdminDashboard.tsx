@@ -166,13 +166,13 @@ export const AdminDashboard: React.FC = () => {
   // Invoice Generator Modal
   const [showCreateInvoiceModal, setShowCreateInvoiceModal] = useState(false);
   const [newInvCustomer, setNewInvCustomer] = useState('');
-  const [newInvPhone, setNewInvPhone] = useState('+91 ');
-  const [newInvAddress, setNewInvAddress] = useState('Noida, Uttar Pradesh');
+  const [newInvPhone, setNewInvPhone] = useState('');
+  const [newInvAddress, setNewInvAddress] = useState('');
   const [newInvGstin, setNewInvGstin] = useState('');
   const [newInvPlaceOfSupply, setNewInvPlaceOfSupply] = useState('09-Uttar Pradesh');
-  const [newInvDesc, setNewInvDesc] = useState('Prefabrication Porta Cabin Structure Fabrication');
+  const [newInvDesc, setNewInvDesc] = useState('');
   const [newInvHsn, setNewInvHsn] = useState('7308');
-  const [newInvAmount, setNewInvAmount] = useState<number>(180000);
+  const [newInvAmount, setNewInvAmount] = useState<number>(0);
 
   // Lead chat reply state
   const [activeLeadForReply, setActiveLeadForReply] = useState<TelegramLead | null>(null);
@@ -460,6 +460,10 @@ export const AdminDashboard: React.FC = () => {
 
   const handleCreateCustomInvoice = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!newInvCustomer.trim() || !newInvAddress.trim() || !newInvDesc.trim() || !Number.isFinite(newInvAmount) || newInvAmount <= 0) {
+      window.alert('Please enter the customer name, billing address, item description and a valid amount before creating the invoice.');
+      return;
+    }
     const stateCode = newInvPlaceOfSupply.split('-')[0] || '09';
     const gstBreak = calculateGSTBreakdown(newInvAmount, stateCode, 18);
 
@@ -484,7 +488,7 @@ export const AdminDashboard: React.FC = () => {
     ];
 
     const newInv = createInvoiceFromBookingOrQuote(undefined, undefined, {
-      customerName: newInvCustomer || 'Corporate Client',
+      customerName: newInvCustomer.trim(),
       customerPhone: newInvPhone,
       customerAddress: newInvAddress,
       customerGstin: newInvGstin,
@@ -1228,8 +1232,12 @@ export const AdminDashboard: React.FC = () => {
 
                       <button
                         onClick={() => {
-                          const inv = createInvoiceFromBookingOrQuote(b.id);
-                          setSelectedInvoice(inv);
+                          try {
+                            const inv = createInvoiceFromBookingOrQuote(b.id);
+                            setSelectedInvoice(inv);
+                          } catch (error) {
+                            window.alert(error instanceof Error ? error.message : 'Invoice could not be created. Check booking details.');
+                          }
                         }}
                         className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer shadow-xs"
                       >
@@ -1438,8 +1446,12 @@ export const AdminDashboard: React.FC = () => {
 
                   <button
                     onClick={() => {
-                      const inv = createInvoiceFromBookingOrQuote(undefined, q.id);
-                      setSelectedInvoice(inv);
+                      try {
+                        const inv = createInvoiceFromBookingOrQuote(undefined, q.id);
+                        setSelectedInvoice(inv);
+                      } catch (error) {
+                        window.alert(error instanceof Error ? error.message : 'Invoice could not be created. Check quotation details.');
+                      }
                     }}
                     className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1"
                   >
