@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseLeadConversionInput, parsePaymentInput, parseQuoteInput } from '../src/server/workflowRoutes.ts';
+import express from 'express';
+import type { Pool } from 'pg';
+import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput } from '../src/server/workflowRoutes.ts';
+import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 test('accepts a configured service mapping', () => {
   assert.deepEqual(
@@ -76,4 +79,77 @@ test('payment parser accepts only confirmed invoice payments with idempotency ke
   assert.equal(parsePaymentInput({ ...input, amount: -10 }), null);
   assert.equal(parsePaymentInput({ ...input, idempotencyKey: 'bad-key' }), null);
   assert.equal(parsePaymentInput({ ...input, paymentMode: 'Pay Now (Online)' }), null);
+});
+
+
+test('customer workflow snapshot returns only rows scoped to the authenticated customer account', async () => {
+  const customerId = '323e4567-e89b-42d3-a456-426614174002';
+  const workflowQueries: Array<{ sql: string; params?: unknown[] }> = [];
+  const customerRow = {
+    id: customerId,
+    email: 'customer@example.test',
+    full_name: 'Test Customer',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string, params?: unknown[]) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [customerRow], rowCount: 1 };
+      workflowQueries.push({ sql, params });
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/workflows/snapshot`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 200);
+    const payload = await response.json() as Record<string, unknown>;
+    assert.deepEqual(payload, { bookings: [], quotations: [], invoices: [], payments: [], providers: [] });
+    assert.equal(workflowQueries.length, 4);
+    assert.ok(workflowQueries.every(({ params }) => params?.[0] === customerId));
+    assert.ok(workflowQueries[0].sql.includes('WHERE b.customer_user_id=$1'));
+    assert.ok(workflowQueries[1].sql.includes('WHERE q.customer_user_id=$1'));
+    assert.ok(workflowQueries[2].sql.includes('WHERE i.customer_user_id=$1'));
+    assert.ok(workflowQueries[3].sql.includes('i.customer_user_id=$1'));
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('workflow snapshot rejects unauthenticated customer requests before querying customer records', async () => {
+  let workflowQueries = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [], rowCount: 0 };
+      workflowQueries += 1;
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/workflows/snapshot`);
+    assert.equal(response.status, 401);
+    assert.equal(workflowQueries, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
 });
