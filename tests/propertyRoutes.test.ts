@@ -256,6 +256,44 @@ test('AI lead capture serializes duplicate phone checks inside its transaction',
 });
 
 
+
+test('AI lead capture rejects incomplete customer details before opening a database transaction', async () => {
+  let connectCalls = 0;
+  const pool = {
+    connect: async () => {
+      connectCalls += 1;
+      throw new Error('Database should not be reached for invalid lead details');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const invalidLeads = [
+      { phone: '9876543210', serviceRequired: 'Industrial property', location: 'Noida' },
+      { name: 'Test Buyer', phone: '12345', serviceRequired: 'Industrial property', location: 'Noida' },
+      { name: 'Test Buyer', phone: '9876543210', location: 'Noida' },
+      { name: 'Test Buyer', phone: '9876543210', serviceRequired: 'Industrial property' },
+    ];
+    for (const lead of invalidLeads) {
+      const response = await fetch(`${baseUrl}/api/properties/ai-leads`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify({ lead }),
+      });
+      assert.equal(response.status, 400);
+    }
+    assert.equal(connectCalls, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('admin property enquiry pagination uses a stable tuple cursor and returns hasMore metadata', async () => {
   const enquiryQueryCalls: Array<{ sql: string; values?: unknown[] }> = [];
   const adminUser = {
