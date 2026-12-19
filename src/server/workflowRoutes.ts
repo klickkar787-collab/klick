@@ -142,6 +142,12 @@ async function createQuotation(client: PoolClient, input: NonNullable<ReturnType
   return { kind: 'created' as const, quotation: result.rows[0] };
 }
 
+const PROVIDER_BOOKING_STATUSES = new Set(['Scheduled', 'In Progress', 'Completed', 'Awaiting Information']);
+
+export function canProviderSetBookingStatus(status: string): boolean {
+  return PROVIDER_BOOKING_STATUSES.has(status);
+}
+
 export async function hasPendingCashfreeCheckout(client: PoolClient, invoiceId: string): Promise<boolean> {
   const result = await client.query(
     `SELECT id FROM payment_records
@@ -342,6 +348,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     }
     if (res.locals.authUser.role !== 'admin' && res.locals.authUser.role !== 'provider') {
       return res.status(403).json({error:'Only admins or assigned providers can update booking status.'});
+    }
+    if (res.locals.authUser.role === 'provider' && !canProviderSetBookingStatus(status)) {
+      return res.status(403).json({error:'Providers can only update operational booking stages.'});
     }
     let client:PoolClient|undefined;
     try {
