@@ -1090,18 +1090,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     quotationId?: string,
     customData?: Partial<GSTInvoice>
   ): GSTInvoice => {
+    const quote = quotationId ? quotations.find((q) => q.id === quotationId) : undefined;
+    const booking = bookingId ? bookings.find((b) => b.id === bookingId) : undefined;
+
+    if (quotationId && !quote) throw new Error('Quotation not found. Refresh the quotation list and try again.');
+    if (bookingId && !booking) throw new Error('Booking not found. Refresh the booking list and try again.');
+
+    const baseCustomerName = customData?.customerName?.trim() || quote?.customerName?.trim() || booking?.customerName?.trim() || '';
+    const baseCustomerPhone = customData?.customerPhone?.trim() || quote?.customerPhone?.trim() || booking?.customerPhone?.trim() || '';
+    const baseCustomerEmail = customData?.customerEmail?.trim() || quote?.customerEmail?.trim() || booking?.customerEmail?.trim() || '';
+    const baseCustomerAddress = customData?.customerAddress?.trim() || quote?.customerAddress?.trim() || booking?.customerAddress?.trim() || '';
+
+    if (!baseCustomerName || !baseCustomerAddress) {
+      throw new Error('Invoice not created: enter the customer name and billing address first.');
+    }
+
     const nextNum = 100 + invoices.length + 1;
     const invNumber = `KK-INV-2026-${String(nextNum).padStart(3, '0')}`;
     const today = new Date().toISOString().split('T')[0];
     const due = new Date(Date.now() + 15 * 86400000).toISOString().split('T')[0];
-
-    const quote = quotationId ? quotations.find((q) => q.id === quotationId) : undefined;
-    const booking = bookingId ? bookings.find((b) => b.id === bookingId) : undefined;
-
-    const baseCustomerName = customData?.customerName || quote?.customerName || booking?.customerName || 'Valued Client';
-    const baseCustomerPhone = customData?.customerPhone || quote?.customerPhone || booking?.customerPhone || '+91 96546 10640';
-    const baseCustomerEmail = customData?.customerEmail || quote?.customerEmail || booking?.customerEmail || 'billing@klickkar.com';
-    const baseCustomerAddress = customData?.customerAddress || quote?.customerAddress || booking?.customerAddress || 'Noida, Uttar Pradesh, 201301';
     const placeOfSupply = customData?.placeOfSupply || '09-Uttar Pradesh';
     const stateCode = placeOfSupply.split('-')[0] || '09';
 
@@ -1135,7 +1142,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       });
     } else if (items.length === 0 && booking) {
-      const amount = booking.budgetEstimate || 45000;
+      const amount = Number(booking.budgetEstimate) || 0;
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error('Invoice not created: add an approved quotation or a valid booking amount first.');
+      }
       const gstBreak = calculateGSTBreakdown(amount, stateCode, 18);
       items = [
         {
@@ -1156,6 +1166,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           total: gstBreak.grandTotal,
         },
       ];
+    }
+
+    if (items.length === 0) {
+      throw new Error('Invoice not created: add at least one priced line item or create it from a quotation.');
+    }
+    const invalidItem = items.some((item) =>
+      !item.description?.trim() ||
+      !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0 ||
+      !Number.isFinite(Number(item.taxableValue)) || Number(item.taxableValue) < 0 ||
+      !Number.isFinite(Number(item.cgstAmount)) ||
+      !Number.isFinite(Number(item.sgstAmount)) ||
+      !Number.isFinite(Number(item.igstAmount)) ||
+      !Number.isFinite(Number(item.total)) || Number(item.total) <= 0
+    );
+    if (invalidItem) {
+      throw new Error('Invoice not created: every line item must have a description, valid quantity and calculated amount.');
     }
 
     items.forEach((item) => {
