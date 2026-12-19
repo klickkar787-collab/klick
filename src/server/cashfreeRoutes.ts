@@ -163,6 +163,30 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       if (invoice.status !== 'Issued' || invoice.payment_status === 'Paid') {
         return res.status(409).json({ error: 'Only an issued invoice with an outstanding balance can be paid online.' });
       }
+      const pendingResult = await pool.query(
+        `SELECT id,metadata FROM payment_records
+         WHERE invoice_id=$1 AND payment_mode='Cashfree' AND status='Pending'
+         ORDER BY created_at DESC LIMIT 1`, [invoiceId]);
+      const pendingPayment = pendingResult.rows[0];
+      if (pendingPayment) {
+        const pendingOrderId = String(pendingPayment.metadata?.cashfreeOrderId || '');
+        const pendingSessionId = String(pendingPayment.metadata?.cashfreePaymentSessionId || '');
+        if (pendingOrderId && pendingSessionId) {
+          const existingOrder = await cashfreeFetch(config, `/orders/${encodeURIComponent(pendingOrderId)}`, { method: 'GET' });
+          if (existingOrder.order_status === 'PAID') {
+            await settleVerifiedCashfreePayment(pool, pendingOrderId, existingOrder);
+            return res.status(409).json({ error: 'This invoice payment has already completed. Refresh your invoice to see the verified status.' });
+          }
+          if (existingOrder.order_status === 'ACTIVE') {
+            return res.status(200).json({
+              orderId: pendingOrderId, paymentSessionId: pendingSessionId,
+              environment: config.environment, reused: true,
+            });
+          }
+          await pool.query(`UPDATE payment_records SET status='Failed',updated_at=now() WHERE id=$1 AND status='Pending'`,
+            [pendingPayment.id]);
+        }
+      }
       const paidResult = await pool.query(
         `SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records
          WHERE invoice_id=$1 AND status IN ('Paid','Partially Paid')`, [invoiceId]);
@@ -185,7 +209,11 @@ export function createCashfreeRouter(pool: Pool | null): Router {
             customer_email: String(user.email || ''),
             customer_name: String(user.name || 'KlickKar Customer').slice(0, 100),
           },
-          order_meta: { return_url: `${baseUrl}/?cashfree_order_id={order_id}` },
+          order_expiry_time: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+          order_meta: {
+            return_url: `${baseUrl}/?cashfree_order_id={order_id}`,
+            notify_url: `${baseUrl}/api/cashfree/webhook`,
+          },
           order_note: `KlickKar invoice ${String(invoice.invoice_number)}`,
         }),
       });
@@ -200,7 +228,10 @@ export function createCashfreeRouter(pool: Pool | null): Router {
            idempotency_key,metadata)
          VALUES ($1,$2,$3,$4,$5,$6,'INR','Cashfree','Pending',$7,$8::jsonb)`,
         [paymentId, receiptNumber, invoice.booking_id, invoiceId, user.id, outstanding,
-          `cashfree:${orderId}`, JSON.stringify({ cashfreeOrderId: orderId, invoiceNumber: invoice.invoice_number, gateway: 'Cashfree' })]);
+          `cashfree:${orderId}`, JSON.stringify({
+            cashfreeOrderId: orderId, cashfreePaymentSessionId: order.payment_session_id,
+            invoiceNumber: invoice.invoice_number, gateway: 'Cashfree',
+          })]);
       return res.status(201).json({
         orderId, paymentSessionId: order.payment_session_id,
         environment: config.environment,
