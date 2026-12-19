@@ -237,29 +237,30 @@ export function createWorkflowRouter(pool: Pool | null): Router {
   router.post('/quotations', requireAuthenticated(pool), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     const input = parseQuoteInput(req.body);
-      if (res.locals.authUser.role !== 'admin' && res.locals.authUser.role !== 'provider') {
-        await client.query('ROLLBACK');
-        return res.status(403).json({error:'Only admins or assigned providers can create quotations.'});
-      }
-      const result = await createQuotation(client,input,res.locals.authUser.id,res.locals.authUser.role);
+    if (!input) return res.status(400).json({ error: 'Invalid quotation details. Check booking, dates, items, quantities, discount and GST.' });
+    if (res.locals.authUser.role !== 'admin' && res.locals.authUser.role !== 'provider') {
+      return res.status(403).json({ error: 'Only admins or providers can create quotations.' });
+    }
     let client: PoolClient | undefined;
     try {
-      client = await pool.connect(); await client.query('BEGIN');
-      if (res.locals.authUser.role !== 'admin' && res.locals.authUser.role !== 'provider') {\n        await client.query('ROLLBACK'); return res.status(403).json({error:'Only admins or assigned providers can create quotations.'});\n      }\n      const result = await createQuotation(client,input,res.locals.authUser.id,res.locals.authUser.role);
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const result = await createQuotation(client, input, res.locals.authUser.id, res.locals.authUser.role);
       if (result.kind !== 'created') {
         await client.query('ROLLBACK');
-        if (result.kind === 'booking_not_found') return res.status(404).json({error:'Booking not found.'});
-        if (result.kind === 'not_assigned') return res.status(403).json({error:'This booking is not assigned to your provider account.'});
-        return res.status(400).json({error:'Booking needs customer name, phone and billing location before a quotation can be created.'});
-      }
+        if (result.kind === 'booking_not_found') return res.status(404).json({ error: 'Booking not found.' });
+        if (result.kind === 'not_assigned') return res.status(403).json({ error: 'This booking is not assigned to your provider account.' });
+        return res.status(400).json({ error: 'Booking needs customer name, phone and billing location before a quotation can be created.' });
       }
       await client.query('COMMIT');
-      return res.status(201).json({ quotation:result.quotation });
+      return res.status(201).json({ quotation: result.quotation });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
       console.error('Quotation creation failed:', error instanceof Error ? error.message : 'Unknown error');
-      return res.status(503).json({ error:'Unable to save quotation. Please retry.' });
-    } finally { client?.release(); }
+      return res.status(503).json({ error: 'Unable to save quotation. Please retry.' });
+    } finally {
+      client?.release();
+    }
   });
 
   router.post('/quotations/:id/approve', admin, async (req: Request, res: Response) => {
