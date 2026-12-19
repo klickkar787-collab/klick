@@ -112,6 +112,7 @@ export const AdminDashboard: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [leadStatusFilter, setLeadStatusFilter] = useState('All');
   const [leadSourceFilter, setLeadSourceFilter] = useState('All');
+  const [isExportingLeads, setIsExportingLeads] = useState(false);
 
   // Service Management Modal States
   const [showServiceModal, setShowServiceModal] = useState(false);
@@ -283,6 +284,8 @@ export const AdminDashboard: React.FC = () => {
   });
 
   const exportFilteredLeads = async () => {
+    if (isExportingLeads) return;
+    setIsExportingLeads(true);
     const params = new URLSearchParams({ source: leadSourceFilter, status: leadStatusFilter, search: searchTerm.trim() });
     try {
       const response = await fetch(`/api/properties/enquiries/admin/export.csv?${params.toString()}`, {
@@ -299,7 +302,11 @@ export const AdminDashboard: React.FC = () => {
       anchor.download = `klickkar-enquiries-${new Date().toISOString().slice(0, 10)}.csv`;
       document.body.appendChild(anchor); anchor.click(); anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (error) { window.alert(error instanceof Error ? error.message : 'Unable to export enquiries.'); }
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to export enquiries.');
+    } finally {
+      setIsExportingLeads(false);
+    }
   };
 
   // Handlers for Services
@@ -1463,8 +1470,8 @@ export const AdminDashboard: React.FC = () => {
               <p className="text-[11px] text-slate-500">{filteredLeads.length} of {leads.length} loaded enquiries match</p>
               <p className="text-[10px] text-slate-400">CSV exports all database enquiries matching the selected filters, including older pages.</p>
             </div>
-            <button type="button" onClick={exportFilteredLeads} disabled={filteredLeads.length === 0} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
-              <Download className="w-3.5 h-3.5" /> Export all matching CSV
+            <button type="button" onClick={exportFilteredLeads} disabled={isExportingLeads} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
+              <Download className="w-3.5 h-3.5" /> {isExportingLeads ? "Preparing CSV..." : "Export all matching CSV"}
             </button>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
