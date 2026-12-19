@@ -524,3 +524,93 @@ test('admin property delete rolls back when the audit record cannot be written',
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('public contact form saves a contact_form lead and message transactionally', async () => {
+  const statements: string[] = [];
+  let released = false;
+  const createdAt = new Date('2026-12-19T12:00:00.000Z');
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push(sql.trim());
+      if (sql.includes('INSERT INTO leads')) {
+        assert.deepEqual(values, ['Test Contact', '9876543210', 'Prefabrication', 'Sector 62, Noida', 'Not specified']);
+        return { rows: [{ id: '423e4567-e89b-42d3-a456-426614174003', created_at: createdAt }], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO lead_messages')) {
+        assert.deepEqual(values, ['423e4567-e89b-42d3-a456-426614174003', 'Need a site visit.']);
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { released = true; },
+  };
+  const pool = { connect: async () => client } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start contact form test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/contact-leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ lead: {
+        name: 'Test Contact',
+        phone: '+91 98765 43210',
+        serviceRequired: 'Prefabrication',
+        location: 'Sector 62, Noida',
+        budget: 'Not specified',
+        message: 'Need a site visit.',
+      } }),
+    });
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), {
+      success: true,
+      leadId: '423e4567-e89b-42d3-a456-426614174003',
+      createdAt: createdAt.toISOString(),
+    });
+    const beginIndex = statements.indexOf('BEGIN');
+    const leadIndex = statements.findIndex((sql) => sql.includes('INSERT INTO leads'));
+    const messageIndex = statements.findIndex((sql) => sql.includes('INSERT INTO lead_messages'));
+    const commitIndex = statements.indexOf('COMMIT');
+    assert.ok(beginIndex >= 0 && leadIndex > beginIndex && messageIndex > leadIndex && commitIndex > messageIndex);
+    assert.match(statements[leadIndex], /'contact_form'/);
+    assert.equal(released, true);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('public contact form rejects invalid phone and cross-origin submissions before database writes', async () => {
+  let connectCalls = 0;
+  const pool = { connect: async () => { connectCalls += 1; throw new Error('Database should not be reached'); } } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start contact form test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const lead = { name: 'Test Contact', phone: '12345', serviceRequired: 'Prefabrication', location: 'Noida' };
+  try {
+    const invalid = await fetch(`${baseUrl}/api/properties/contact-leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ lead }),
+    });
+    assert.equal(invalid.status, 400);
+    const crossOrigin = await fetch(`${baseUrl}/api/properties/contact-leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://attacker.example' },
+      body: JSON.stringify({ lead: { ...lead, phone: '9876543210' } }),
+    });
+    assert.equal(crossOrigin.status, 403);
+    assert.equal(connectCalls, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
