@@ -75,4 +75,5 @@ test('payment parser accepts only confirmed invoice payments with idempotency ke
   assert.equal(parsePaymentInput({ ...input, status: 'Pending' }), null);
   assert.equal(parsePaymentInput({ ...input, amount: -10 }), null);
   assert.equal(parsePaymentInput({ ...input, idempotencyKey: 'bad-key' }), null);
+  assert.equal(parsePaymentInput({ ...input, paymentMode: 'Pay Now (Online)' }), null);
 });
