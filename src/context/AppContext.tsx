@@ -1233,6 +1233,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (quote && quote.status !== 'Approved') {
       throw new Error('Invoice not created: only an approved quotation can be converted into an invoice.');
     }
+    if (quote && invoices.some((invoice) => invoice.quotationId === quote.id)) {
+      throw new Error('Invoice not created: this quotation already has an invoice. Open the existing invoice instead of creating a duplicate.');
+    }
     if (booking && !quote) {
       throw new Error('Invoice not created: a booking budget is indicative, not an approved price. Create and approve an itemized quotation first.');
     }
