@@ -28,16 +28,15 @@ test('trims service mapping and enforces bounded field lengths', () => {
   assert.equal(parseLeadConversionInput({ serviceName: 'x'.repeat(181), serviceCategory: 'Automation' }), null);
 });
 
-
 test('quotation parser recalculates totals and GST from bounded item inputs', () => {
   const quote = parseQuoteInput({
     bookingId: '123e4567-e89b-42d3-a456-426614174000',
     validUntil: '2099-01-01',
     serviceCategory: 'Fabrication',
+    placeOfSupply: '09-Uttar Pradesh',
     items: [{ description: 'Fabrication work', hsnSac: '7308', quantity: 2, unit: 'unit', unitPrice: 100, type: 'labour' }],
     discount: 20,
     gstRate: 18,
-    gstType: 'CGST_SGST',
     terms: ['Payment as agreed'],
     status: 'Sent',
   });
@@ -53,8 +52,9 @@ test('quotation parser rejects invalid dates, totals, and malformed items', () =
     bookingId: '123e4567-e89b-42d3-a456-426614174000',
     validUntil: '2099-01-01',
     serviceCategory: 'Fabrication',
+    placeOfSupply: '09-Uttar Pradesh',
     items: [{ description: 'Fabrication work', hsnSac: '7308', quantity: 2, unit: 'unit', unitPrice: 100, type: 'labour' }],
-    discount: 0, gstRate: 18, gstType: 'CGST_SGST', terms: [],
+    discount: 0, gstRate: 18, terms: [],
   };
   assert.equal(parseQuoteInput({ ...base, validUntil: '2099-02-30' }), null);
   assert.equal(parseQuoteInput({ ...base, discount: 300 }), null);
