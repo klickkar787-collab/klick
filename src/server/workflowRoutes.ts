@@ -154,6 +154,10 @@ export function canProviderSetBookingStatus(status: string): boolean {
   return PROVIDER_BOOKING_STATUSES.has(status);
 }
 
+export function canAssignProviderToBooking(status: string): boolean {
+  return !['Completed', 'Cancelled', 'Rejected'].includes(status);
+}
+
 export async function lockPaymentIdempotencyKey(client: PoolClient, idempotencyKey: string, transactionReference = ''): Promise<void> {
   // Serialize requests sharing an idempotency key, even when they target different invoices.
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [idempotencyKey]);
@@ -325,6 +329,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       client=await pool.connect(); await client.query('BEGIN');
       const booking=await client.query(`SELECT id,status,metadata FROM bookings WHERE id=$1 FOR UPDATE`,[req.params.id]);
       if(!booking.rows[0]){await client.query('ROLLBACK');return res.status(404).json({error:'Booking not found.'});}
+      if(!canAssignProviderToBooking(booking.rows[0].status)){
+        await client.query('ROLLBACK');return res.status(409).json({error:'Providers cannot be assigned to completed, cancelled or rejected bookings.'});
+      }
       let provider: any = null;
       if(providerId){
         const result=await client.query(`SELECT id,display_name FROM service_providers WHERE id=$1 AND status='active' LIMIT 1`,[providerId]);
