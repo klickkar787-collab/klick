@@ -297,6 +297,29 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     } finally { client?.release(); }
   });
 
+  router.post('/quotations/:id/reject', admin, async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({error:'Request origin could not be verified.'});
+    if (!UUID.test(req.params.id)) return res.status(400).json({error:'Invalid quotation ID.'});
+    let client:PoolClient|undefined;
+    try {
+      client=await pool.connect(); await client.query('BEGIN');
+      const quote=await client.query(`SELECT id,booking_id,status FROM quotations WHERE id=$1 FOR UPDATE`,[req.params.id]);
+      if(!quote.rows[0]){await client.query('ROLLBACK');return res.status(404).json({error:'Quotation not found.'});}
+      if(!['Draft','Sent'].includes(quote.rows[0].status)){
+        await client.query('ROLLBACK');return res.status(409).json({error:'Only draft or sent quotations can be rejected.'});
+      }
+      await client.query(`UPDATE quotations SET status='Rejected',updated_at=now() WHERE id=$1`,[req.params.id]);
+      await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+        VALUES ($1,'quotation.rejected','quotation',$2,'{}'::jsonb)`,[res.locals.authUser.id,req.params.id]);
+      await client.query('COMMIT');
+      return res.json({success:true,quotationId:req.params.id,status:'Rejected'});
+    }catch(error){
+      if(client)await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Quotation rejection failed:',error instanceof Error?error.message:'Unknown error');
+      return res.status(503).json({error:'Unable to reject quotation.'});
+    }finally{client?.release();}
+  });
+
   router.post('/invoices/from-quotation/:id', admin, async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({error:'Request origin could not be verified.'});
     if (!UUID.test(req.params.id)) return res.status(400).json({error:'Invalid quotation ID.'});
