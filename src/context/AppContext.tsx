@@ -967,8 +967,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setPayments((prev) => [newRecord, ...prev]);
 
-    // Synchronize linked booking
-    if (paymentData.bookingId) {
+    // Only successful payments may change booking balances.
+    if (isSettledPayment && paymentData.bookingId) {
       setBookings((prev) =>
         prev.map((b) => {
           if (b.id !== paymentData.bookingId) return b;
@@ -989,8 +989,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
     }
 
-    // Synchronize linked invoice
-    if (paymentData.invoiceId) {
+    // Only successful payments may change invoice balances.
+    if (isSettledPayment && paymentData.invoiceId) {
       setInvoices((prev) =>
         prev.map((inv) => {
           if (inv.id !== paymentData.invoiceId) return inv;
