@@ -48,6 +48,7 @@ export type PaymentPlanType =
 export interface PaymentRecord {
   id: string;
   receiptNumber: string; // e.g. "KK-REC-2026-001"
+  idempotencyKey?: string;
   bookingId?: string;
   bookingNumber?: string;
   quotationId?: string;
