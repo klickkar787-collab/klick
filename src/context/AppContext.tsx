@@ -1363,29 +1363,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const lead = leads.find((l) => l.id === leadId);
     if (!lead) throw new Error('Lead not found');
 
-    const cleanBudget = parseInt(lead.budget.replace(/[^0-9]/g, ''), 10) || 50000;
+    const budgetDigits = lead.budget.replace(/[^0-9]/g, '');
+    const parsedBudget = budgetDigits ? Number.parseInt(budgetDigits, 10) : Number.NaN;
 
     const matchedService = services.find(
       (s) =>
         s.name.toLowerCase().includes(lead.serviceRequired.toLowerCase()) ||
         s.category.toLowerCase().includes(lead.serviceRequired.toLowerCase())
-    ) || services[0];
+    );
+    if (!matchedService) {
+      throw new Error('No matching service is configured for this lead. Map the lead to a service before converting it.');
+    }
 
     const newBooking = addBooking({
       customerName: lead.name,
       customerPhone: lead.phone,
-      customerEmail: `${lead.name.toLowerCase().replace(/\s+/g, '.')}@client.klickkar.com`,
-      customerAddress: `${lead.location}, Uttar Pradesh`,
+      customerEmail: '',
+      customerAddress: lead.location,
       serviceId: matchedService.id,
       serviceName: matchedService.name,
       serviceCategory: matchedService.category,
-      serviceArea: lead.location.includes('Noida') ? 'Noida' : 'Delhi NCR',
-      preferredDate: new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0],
-      preferredTimeSlot: '11:00 AM - 02:00 PM',
-      description: `Converted from Lead (${lead.id}). Service: ${lead.serviceRequired}. Budget: ${lead.budget}`,
-      budgetEstimate: cleanBudget,
+      serviceArea: lead.location.toLowerCase().includes('noida') ? 'Noida' : '',
+      preferredDate: '',
+      preferredTimeSlot: '',
+      description: `Converted from Lead (${lead.id}). Service: ${lead.serviceRequired}. Budget supplied: ${lead.budget}`,
+      ...(Number.isSafeInteger(parsedBudget) && parsedBudget > 0 ? { budgetEstimate: parsedBudget } : {}),
       urgency: 'Standard',
-    });
+    });;
 
     setLeads((prev) =>
       prev.map((l) =>
