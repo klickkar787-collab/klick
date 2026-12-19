@@ -113,6 +113,21 @@ export const AdminDashboard: React.FC = () => {
   const [leadStatusFilter, setLeadStatusFilter] = useState('All');
   const [leadSourceFilter, setLeadSourceFilter] = useState('All');
   const [isExportingLeads, setIsExportingLeads] = useState(false);
+  const [convertingLeadId, setConvertingLeadId] = useState<string | null>(null);
+  const [leadConversionMessage, setLeadConversionMessage] = useState('');
+
+  const handleLeadConversion = async (leadId: string) => {
+    setConvertingLeadId(leadId);
+    setLeadConversionMessage('');
+    try {
+      const booking = await convertLeadToBooking(leadId);
+      setLeadConversionMessage(`Booking ${booking.bookingNumber} created successfully.`);
+    } catch (error) {
+      setLeadConversionMessage(error instanceof Error ? error.message : 'Unable to convert this lead.');
+    } finally {
+      setConvertingLeadId(null);
+    }
+  };
 
   // Service Management Modal States
   const [showServiceModal, setShowServiceModal] = useState(false);
@@ -1628,18 +1643,35 @@ export const AdminDashboard: React.FC = () => {
                     {activeLeadForReply.telegramChatId ? (
                       <div className="text-right">
                         <button
-                          onClick={() => convertLeadToBooking(activeLeadForReply.id)}
+                          onClick={() => void handleLeadConversion(activeLeadForReply.id)}
+                          disabled={convertingLeadId === activeLeadForReply.id}
                           title="Creates a local admin preview only; it does not create an official database booking."
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-1.5 rounded-xl cursor-pointer"
+                          className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs px-3 py-1.5 rounded-xl cursor-pointer"
                         >
-                          Create Booking Preview
+                          {convertingLeadId === activeLeadForReply.id ? 'Creating…' : 'Create Booking Preview'}
                         </button>
                         <p className="mt-1 text-[10px] text-slate-500">Local preview only — not an official or customer-confirmed booking.</p>
                       </div>
+                    ) : /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(activeLeadForReply.id) ? (
+                      <div className="text-right">
+                        <button
+                          onClick={() => void handleLeadConversion(activeLeadForReply.id)}
+                          disabled={convertingLeadId === activeLeadForReply.id || activeLeadForReply.status === 'Converted' || Boolean(activeLeadForReply.linkedBookingId)}
+                          title="Creates an official database-backed booking and links it to this lead."
+                          className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs px-3 py-1.5 rounded-xl cursor-pointer"
+                        >
+                          {convertingLeadId === activeLeadForReply.id ? 'Creating…' : 'Create Official Booking'}
+                        </button>
+                        <p className="mt-1 text-[10px] text-slate-500">Saved to the database with duplicate-conversion protection.</p>
+                      </div>
                     ) : (
-                      <span className="text-[10px] text-slate-500 text-right max-w-36">Booking conversion requires the database-backed booking workflow.</span>
+                      <span className="text-[10px] text-slate-500 text-right max-w-36">This preview lead cannot create an official database booking.</span>
                     )}
                   </div>
+
+                  {leadConversionMessage && (
+                    <p role="status" className="mt-2 text-xs text-slate-600">{leadConversionMessage}</p>
+                  )}
 
                   {/* Messages Feed */}
                   <div className="flex-1 overflow-y-auto space-y-3 p-2 my-3">
