@@ -22,6 +22,11 @@ const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(securityHeaders);
+
+// Lightweight liveness endpoint for Render health checks; intentionally exposes no service internals.
+app.get('/healthz', (_req: Request, res: Response) => {
+  return res.status(200).json({ status: 'ok' });
+});
 const port = parseInt(process.env.PORT || '3000', 10);
 
 const chatAttempts = new Map<string, { count: number; resetAt: number }>();
