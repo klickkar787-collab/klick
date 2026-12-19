@@ -504,11 +504,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   useEffect(() => {
-    if (currentUser?.role !== 'admin' && currentUser?.role !== 'provider') return;
+    if (currentUser?.role !== 'admin' && currentUser?.role !== 'provider' && currentUser?.role !== 'customer') return;
     const requestAdminId = currentUser.id;
+    const requestRole = currentUser.role;
     let active = true;
-    const isCurrent = () => active && currentUser?.id === requestAdminId
-      && (currentUser?.role === 'admin' || currentUser?.role === 'provider');
+    const isCurrent = () => active && currentUser?.id === requestAdminId && currentUser?.role === requestRole;
     void fetch('/api/workflows/snapshot', { credentials: 'same-origin', cache: 'no-store' })
       .then(async (response) => {
         const payload = await response.json().catch(() => null);
@@ -609,11 +609,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           status: row.status === 'active' ? 'Active' : 'Offline',
           panNumber: String(row.profile?.panNumber || ''),
         })) : [];
-        if (dbProviders.length) setProviders(dbProviders);
-        setBookings((previous) => [...dbBookings, ...previous.filter((item) => !uuidPattern.test(item.id))]);
-        setQuotations((previous) => [...dbQuotations, ...previous.filter((item) => !uuidPattern.test(item.id))]);
-        setInvoices((previous) => [...dbInvoices, ...previous.filter((item) => !uuidPattern.test(item.id))]);
-        setPayments((previous) => [...dbPayments, ...previous.filter((item) => !uuidPattern.test(item.id))]);
+        if (requestRole === 'customer') {
+          // Customer snapshots are already scoped server-side by customer_user_id.
+          // Replace browser cache data so unrelated local preview records cannot appear in the portal.
+          setBookings(dbBookings);
+          setQuotations(dbQuotations);
+          setInvoices(dbInvoices);
+          setPayments(dbPayments);
+        } else {
+          if (dbProviders.length) setProviders(dbProviders);
+          setBookings((previous) => [...dbBookings, ...previous.filter((item) => !uuidPattern.test(item.id))]);
+          setQuotations((previous) => [...dbQuotations, ...previous.filter((item) => !uuidPattern.test(item.id))]);
+          setInvoices((previous) => [...dbInvoices, ...previous.filter((item) => !uuidPattern.test(item.id))]);
+          setPayments((previous) => [...dbPayments, ...previous.filter((item) => !uuidPattern.test(item.id))]);
+        }
       })
       .catch((error) => {
         if (isCurrent()) console.error('Admin workflow hydration failed:', error instanceof Error ? error.message : 'Unknown error');
