@@ -49,7 +49,7 @@ export function parseQuoteInput(value: unknown) {
   const gstRate = amount(value.gstRate);
   const discount = amount(value.discount ?? 0);
   if (!validUntil || validUntil < new Date().toISOString().slice(0, 10)
-    || !serviceCategory || !/^\\d{2}-.+/.test(placeOfSupply) || gstRate === null || gstRate > 28 || discount === null
+    || !serviceCategory || !/^\d{2}-.+/.test(placeOfSupply) || gstRate === null || gstRate > 28 || discount === null
     || !Array.isArray(value.items) || value.items.length < 1 || value.items.length > 100
     || !Array.isArray(value.terms) || value.terms.length > 40
     || !value.terms.every((v: unknown) => typeof v === 'string' && v.length <= 1000)) return null;
