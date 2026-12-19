@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
+
+const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production' ? '__Host-klickkar_session' : 'klickkar_session';
 import { createAuthRouter } from '../src/server/authRoutes.ts';
 
 async function withAuthServer(run: (baseUrl: string) => Promise<void>, clientHost = '127.0.0.1', pool: Pool | null = null) {
@@ -153,7 +155,7 @@ test('auth session lookup safely rejects a malformed encoded session cookie', as
 
   await withAuthServer(async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/auth/me`, {
-      headers: { Cookie: 'klickkar_session=%E0%A4%A' },
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=%E0%A4%A` },
     });
     assert.equal(response.status, 401);
     assert.deepEqual(await response.json(), { error: 'Not authenticated.' });
