@@ -37,7 +37,7 @@ import { OFFICIAL_COMPANY_DETAILS } from '../data/companyDetails';
 import { calculateGSTBreakdown, numberToIndianWords } from '../utils/gstHelper';
 import { sanitizeLocalPreviewLeads } from '../utils/leadPreview';
 import { resolveAssignableProvider } from '../utils/providerAssignment';
-import { assertLeadCanConvert } from '../utils/leadConversion';
+import { acquireLeadConversionLock, assertLeadCanConvert } from '../utils/leadConversion';
 
 const INITIAL_AI_SESSIONS: AIChatSession[] = [
   {
@@ -1581,7 +1581,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Lock synchronously before creating the booking so rapid repeated clicks
     // cannot run twice against the same pre-render React state.
-    convertedLeadIdsRef.current.add(leadId);
+    const releaseConversionLock = acquireLeadConversionLock(convertedLeadIdsRef.current, leadId);
+    if (!releaseConversionLock) {
+      throw new Error('This lead is already being converted or has been converted. Open the linked booking instead.');
+    }
     let newBooking: Booking;
     try {
       newBooking = addBooking({
@@ -1600,7 +1603,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       urgency: 'Standard',
       });
     } catch (error) {
-      convertedLeadIdsRef.current.delete(leadId);
+      releaseConversionLock();
       throw error;
     }
 
