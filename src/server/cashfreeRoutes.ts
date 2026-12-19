@@ -33,6 +33,10 @@ function cashfreeConfig() {
   };
 }
 
+export function cashfreeWebhookShouldRetrySettlement(kind: string): boolean {
+  return kind !== 'paid' && kind !== 'already_paid';
+}
+
 export function verifyCashfreeWebhookSignature(signature: string, timestamp: string, rawBody: Buffer, secret: string): boolean {
   if (!signature || !timestamp || !rawBody.length || !secret || !/^\d{10,16}$/.test(timestamp)) return false;
   try {
@@ -350,7 +354,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       const verifiedOrder = await cashfreeFetch(config, `/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
       const result = await settleVerifiedCashfreePayment(pool, orderId, verifiedOrder,
         typeof cfPaymentId === 'string' ? cfPaymentId : undefined);
-      if (result.kind === 'not_found' || result.kind === 'amount_mismatch' || result.kind === 'balance_mismatch') {
+      if (cashfreeWebhookShouldRetrySettlement(result.kind)) {
         console.error('Cashfree webhook could not settle verified order:', result.kind);
         return res.status(409).json({ received: false });
       }
