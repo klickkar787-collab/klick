@@ -631,11 +631,11 @@ test('admin enquiry CSV export validates filters and returns a no-store CSV for 
 
     const response = await fetch(`${baseUrl}/api/properties/enquiries/admin/export.csv?source=Property%20For%20Sale&status=All`, { headers });
     assert.equal(response.status, 200);
-    assert.match(response.headers.get('content-type') || '', /text\\/csv/);
+    assert.match(response.headers.get('content-type') || '', /text\/csv/);
     assert.match(response.headers.get('cache-control') || '', /no-store/);
     assert.match(response.headers.get('content-disposition') || '', /attachment; filename="klickkar-enquiries-/);
     const csv = await response.text();
-    assert.ok(csv.startsWith('\\uFEFF'));
+    assert.ok(csv.startsWith('\uFEFF'));
     assert.match(csv, /"Name","Phone","Enquiry Type","Requirement","Location","Budget","Status","Created At"/);
   });
 });
