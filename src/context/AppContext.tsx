@@ -504,7 +504,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   useEffect(() => {
-    if (currentUser?.role !== 'admin') return;
+    if (currentUser?.role !== 'admin' && currentUser?.role !== 'provider') return;
     const requestAdminId = currentUser.id;
     let active = true;
     const isCurrent = () => active && activeAdminUserIdRef.current === requestAdminId;
