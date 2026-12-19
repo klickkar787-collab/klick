@@ -245,6 +245,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const activeAdminUserIdRef = useRef<string | null>(null);
+  // Prevent a delayed session-hydration or account-list response from restoring stale auth state.
+  const authStateVersionRef = useRef(0);
   activeAdminUserIdRef.current = currentUser?.role === 'admin' ? currentUser.id : null;
   const [role, setRoleState] = useState<UserRole>('customer');
 
@@ -555,10 +557,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem(STORAGE_KEYS.USERS);
     localStorage.removeItem(STORAGE_KEYS.ROLE);
     let active = true;
-    fetch('/api/auth/me', { credentials: 'same-origin' })
+    const authVersion = authStateVersionRef.current;
+    fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
       .then(async (response) => response.ok ? response.json() : null)
       .then((payload) => {
-        if (!active || !payload?.user) return;
+        if (!active || authVersion !== authStateVersionRef.current || !payload?.user) return;
         const serverUser = payload.user as Omit<UserAccount, 'password'>;
         const user: UserAccount = { ...serverUser, password: '' };
         setCurrentUser(user);
@@ -568,7 +571,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           fetch('/api/admin/users', { credentials: 'same-origin' })
             .then(async (response) => response.ok ? response.json() : null)
             .then((data) => {
-              if (active && Array.isArray(data?.users)) {
+              if (active && authVersion === authStateVersionRef.current && Array.isArray(data?.users)) {
                 setUsers(data.users.map((item: Omit<UserAccount, 'password'>) => ({ ...item, password: '' })));
               }
             })
@@ -682,6 +685,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Auth Operations: server-issued HttpOnly session cookie is the source of truth.
   const login = async (email: string, password: string, requiredRole?: UserRole) => {
+    const authVersion = ++authStateVersionRef.current;
     try {
       const response = await fetch('/api/auth/login', {
         method: 'POST',
@@ -693,6 +697,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!response.ok || !payload?.user) {
         return { success: false, message: payload?.error || 'Authentication failed. Please verify your credentials.' };
       }
+      if (authVersion !== authStateVersionRef.current) return { success: false, message: 'Authentication state changed. Please try again.' };
       const serverUser = payload.user as Omit<UserAccount, 'password'>;
       const user: UserAccount = { ...serverUser, password: '' };
       setUsers((previous) => [user, ...previous.filter((item) => item.id !== user.id)]);
@@ -701,7 +706,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (user.role === 'admin') {
         const usersResponse = await fetch('/api/admin/users', { credentials: 'same-origin' });
         const usersPayload = await usersResponse.json().catch(() => ({}));
-        if (usersResponse.ok && Array.isArray(usersPayload?.users)) {
+        if (authVersion === authStateVersionRef.current && usersResponse.ok && Array.isArray(usersPayload?.users)) {
           setUsers(usersPayload.users.map((item: Omit<UserAccount, 'password'>) => ({ ...item, password: '' })));
         }
       }
@@ -712,6 +717,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const logout = async () => {
+    ++authStateVersionRef.current;
     let response: Response;
     try {
       response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
@@ -738,6 +744,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     companyName?: string;
     gstin?: string;
   }) => {
+    const authVersion = ++authStateVersionRef.current;
     try {
       const response = await fetch('/api/auth/register', {
         method: 'POST',
@@ -749,6 +756,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!response.ok || !payload?.user) {
         return { success: false, message: payload?.error || 'Registration failed.' };
       }
+      if (authVersion !== authStateVersionRef.current) return { success: false, message: 'Authentication state changed. Please try again.' };
       const serverUser = payload.user as Omit<UserAccount, 'password'>;
       const user: UserAccount = { ...serverUser, password: '' };
       setUsers((previous) => [user, ...previous.filter((item) => item.id !== user.id)]);
