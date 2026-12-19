@@ -1385,13 +1385,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // GST Invoicing
-  const createInvoiceFromBookingOrQuote = (
+  const createInvoiceFromBookingOrQuote = async (
     bookingId?: string,
     quotationId?: string,
     customData?: Partial<GSTInvoice>
   ): GSTInvoice => {
     const quote = quotationId ? quotations.find((q) => q.id === quotationId) : undefined;
     const booking = bookingId ? bookings.find((b) => b.id === bookingId) : undefined;
+
+    if (quotationId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(quotationId)) {
+      if (!customData?.placeOfSupply) throw new Error('Select the actual GST place of supply before creating the invoice.');
+      const response = await fetch(`/api/workflows/invoices/from-quotation/${encodeURIComponent(quotationId)}`, {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ placeOfSupply: customData.placeOfSupply }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.invoice) throw new Error(payload?.error || 'Unable to create invoice.');
+      const row = payload.invoice;
+      const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+      const placeOfSupply = String(metadata.placeOfSupply || customData.placeOfSupply);
+      const savedInvoice: GSTInvoice = {
+        id: String(row.id), invoiceNumber: String(row.invoice_number),
+        invoiceDate: row.issued_at ? new Date(row.issued_at).toISOString().slice(0,10) : new Date().toISOString().slice(0,10),
+        dueDate: row.due_at ? new Date(row.due_at).toISOString().slice(0,10) : '',
+        bookingId: row.booking_id || undefined, quotationId: row.quotation_id || undefined,
+        placeOfSupply, stateCode: placeOfSupply.slice(0,2), reverseCharge: 'No',
+        customerName: String(metadata.customerName || quote?.customerName || ''),
+        customerPhone: String(metadata.customerPhone || quote?.customerPhone || ''),
+        customerEmail: String(metadata.customerEmail || quote?.customerEmail || ''),
+        customerAddress: String(metadata.customerAddress || quote?.customerAddress || ''),
+        customerGstin: metadata.customerGstin || undefined, customerPan: metadata.customerPan || undefined,
+        items: Array.isArray(metadata.invoiceItems) ? metadata.invoiceItems : [],
+        taxableAmount: Number(row.subtotal || 0), totalCgst: Number(metadata.cgstAmount || 0),
+        totalSgst: Number(metadata.sgstAmount || 0), totalIgst: Number(metadata.igstAmount || 0),
+        grandTotal: Number(row.total || 0), amountInWords: numberToIndianWords(Number(row.total || 0)),
+        paymentStatus: 'Unpaid', notes: String(row.notes || ''), paidAmount: 0,
+      };
+      setInvoices((previous) => [savedInvoice, ...previous.filter((item) => item.id !== savedInvoice.id)]);
+      if (savedInvoice.bookingId) setBookings((previous) => previous.map((item) => item.id === savedInvoice.bookingId
+        ? { ...item, invoiceId: savedInvoice.id } : item));
+      return savedInvoice;
+    }
 
     if (quotationId && !quote) throw new Error('Quotation not found. Refresh the quotation list and try again.');
     if (bookingId && !booking) throw new Error('Booking not found. Refresh the booking list and try again.');
