@@ -925,6 +925,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const recordPayment = (
     paymentData: Omit<PaymentRecord, 'id' | 'receiptNumber'>
   ): PaymentRecord => {
+    if (!Number.isFinite(paymentData.amount) || paymentData.amount <= 0) {
+      throw new Error('Payment amount must be a positive valid number.');
+    }
+    if (
+      paymentData.totalBillAmount !== undefined &&
+      (!Number.isFinite(paymentData.totalBillAmount) || paymentData.totalBillAmount <= 0)
+    ) {
+      throw new Error('Bill total must be a positive valid number.');
+    }
+
+    const isSettledPayment =
+      paymentData.status === 'Paid' || paymentData.status === 'Partially Paid';
+
+    if (paymentData.bookingId && !bookings.some((booking) => booking.id === paymentData.bookingId)) {
+      throw new Error('The linked booking could not be found.');
+    }
+
+    const linkedInvoice = paymentData.invoiceId
+      ? invoices.find((invoice) => invoice.id === paymentData.invoiceId)
+      : undefined;
+    if (paymentData.invoiceId && !linkedInvoice) {
+      throw new Error('The linked invoice could not be found.');
+    }
+    if (isSettledPayment && linkedInvoice) {
+      if (!Number.isFinite(linkedInvoice.grandTotal) || linkedInvoice.grandTotal <= 0) {
+        throw new Error('The linked invoice has an invalid total.');
+      }
+      const outstanding = Math.max(0, linkedInvoice.grandTotal - (linkedInvoice.paidAmount || 0));
+      if (paymentData.amount > outstanding + 0.01) {
+        throw new Error('Payment exceeds the outstanding invoice balance.');
+      }
+    }
+
     const nextNum = 100 + payments.length + 1;
     const newRecord: PaymentRecord = {
       ...paymentData,
