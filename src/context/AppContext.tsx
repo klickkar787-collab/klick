@@ -1124,8 +1124,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const invNumber = `KK-INV-2026-${String(nextNum).padStart(3, '0')}`;
     const today = new Date().toISOString().split('T')[0];
     const due = new Date(Date.now() + 15 * 86400000).toISOString().split('T')[0];
-    const placeOfSupply = customData?.placeOfSupply || '09-Uttar Pradesh';
-    const stateCode = placeOfSupply.split('-')[0] || '09';
+    const placeOfSupply = customData?.placeOfSupply?.trim() || '';
+    if (!/^\\d{2}-.+/.test(placeOfSupply)) {
+      throw new Error('Invoice not created: select the actual place of supply before GST is calculated. No state will be assumed.');
+    }
+    const stateCode = placeOfSupply.slice(0, 2);
 
     let taxable = 0;
     let totalCgst = 0;
