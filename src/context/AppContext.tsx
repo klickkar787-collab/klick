@@ -193,7 +193,7 @@ interface AppContextType {
 
   addQuotation: (quotation: Omit<Quotation, 'id' | 'quotationNumber' | 'date'>) => Promise<Quotation>;
   approveQuotation: (id: string) => Promise<void>;
-  rejectQuotation: (id: string) => void;
+  rejectQuotation: (id: string) => Promise<void>;
 
   createInvoiceFromBookingOrQuote: (
     bookingId?: string,
@@ -1409,15 +1409,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       'Customer approved the quotation. Ready to schedule fabrication & execution.', 40);
   };
 
-  const rejectQuotation = (id: string) => {
+  const rejectQuotation = async (id: string): Promise<void> => {
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      const response = await fetch(`/api/workflows/quotations/${encodeURIComponent(id)}/reject`, {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error || 'Unable to reject quotation.');
+      setQuotations((previous) => previous.map((item) => item.id === id ? { ...item, status: 'Rejected' } : item));
+      return;
+    }
     const quote = quotations.find((item) => item.id === id);
     if (!quote) throw new Error('Quotation not found. Refresh the quotation list and try again.');
-    if (quote.status !== 'Draft' && quote.status !== 'Sent') {
-      throw new Error('Only a draft or sent quotation can be rejected.');
-    }
-    setQuotations((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: 'Rejected' } : item))
-    );
+    if (quote.status !== 'Draft' && quote.status !== 'Sent') throw new Error('Only a draft or sent quotation can be rejected.');
+    setQuotations((prev) => prev.map((item) => item.id === id ? { ...item, status: 'Rejected' } : item));
   };
 
   // GST Invoicing
