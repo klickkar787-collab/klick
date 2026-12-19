@@ -1311,7 +1311,7 @@ export const AdminDashboard: React.FC = () => {
                       </label>
                       <select
                         value={b.status}
-                        onChange={(e) => updateBookingStatus(b.id, e.target.value as BookingStatus)}
+                        onChange={async (e) => {\n                          try { await updateBookingStatus(b.id, e.target.value as BookingStatus); }\n                          catch (error) { window.alert(error instanceof Error ? error.message : 'Unable to update booking status.'); }\n                        }}
                         className="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                       >
                         <option value="Requested">Requested</option>
