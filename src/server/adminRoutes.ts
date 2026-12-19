@@ -181,6 +181,12 @@ export function createAdminRouter(pool: Pool | null): Router {
         if (status !== 'active') {
           await client.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
         }
+        if (result.rows[0].role === 'provider') {
+          await client.query(
+            `UPDATE service_providers SET status=$2,updated_at=now() WHERE user_id=$1`,
+            [id, status === 'active' ? 'active' : 'inactive'],
+          );
+        }
         await client.query(
           `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
            VALUES ($1, 'user.status_changed', 'user', $2, $3)`,
