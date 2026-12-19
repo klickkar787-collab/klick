@@ -42,6 +42,12 @@ function hasOnlyKeys(value: Record<string, unknown>, allowedKeys: string[]): boo
   return Object.keys(value).every((key) => allowedKeys.includes(key));
 }
 
+function hasUniqueIds(items: unknown[]): boolean {
+  const ids = items.map((item) => isRecord(item) ? item.id : undefined);
+  return ids.every((id): id is string => typeof id === 'string')
+    && new Set(ids).size === ids.length;
+}
+
 function isDateOnly(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
@@ -139,16 +145,18 @@ export function isBundle(value: unknown): value is Record<string, unknown> {
   if (!Object.keys(siteContent).every((key) => siteTextFields.includes(key) || optionalSiteFields.includes(key))) return false;
   if (!siteTextFields.every((key) => isText(siteContent[key], 4000, true))) return false;
   if (siteContent.testimonials !== undefined
-    && (!Array.isArray(siteContent.testimonials) || siteContent.testimonials.length > 100 || !siteContent.testimonials.every(isTestimonial))) return false;
+    && (!Array.isArray(siteContent.testimonials) || siteContent.testimonials.length > 100 || !siteContent.testimonials.every(isTestimonial) || !hasUniqueIds(siteContent.testimonials))) return false;
   if (siteContent.clients !== undefined
-    && (!Array.isArray(siteContent.clients) || siteContent.clients.length > 100 || !siteContent.clients.every(isClient))) return false;
+    && (!Array.isArray(siteContent.clients) || siteContent.clients.length > 100 || !siteContent.clients.every(isClient) || !hasUniqueIds(siteContent.clients))) return false;
 
   return Array.isArray(value.services)
     && value.services.length <= 200
     && value.services.every(isService)
+    && hasUniqueIds(value.services)
     && Array.isArray(value.offers)
     && value.offers.length <= 100
     && value.offers.every(isOffer)
+    && hasUniqueIds(value.offers)
     && Object.keys(value).every((key) => ['services', 'offers', 'siteContent'].includes(key));
 }
 
