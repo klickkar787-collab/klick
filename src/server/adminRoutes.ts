@@ -113,6 +113,16 @@ export function createAdminRouter(pool: Pool | null): Router {
           await client.query('ROLLBACK');
           return res.status(409).json({ error: 'An account with this email already exists.' });
         }
+        if (role === 'provider') {
+          await client.query(
+            `INSERT INTO service_providers (user_id, display_name, phone, email, status)
+             VALUES ($1,$2,$3,$4,'active')
+             ON CONFLICT (user_id) DO UPDATE
+             SET display_name=EXCLUDED.display_name, phone=EXCLUDED.phone, email=EXCLUDED.email,
+                 status='active', updated_at=now()`,
+            [createdUser.id, name, phone || null, email],
+          );
+        }
         await client.query(
           `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
            VALUES ($1, 'user.created', 'user', $2, $3)`,
