@@ -474,7 +474,7 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
-  const handleCreateCustomInvoice = (e: React.FormEvent) => {
+  const handleCreateCustomInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!/^\\d{2}-.+/.test(newInvPlaceOfSupply)) {
       window.alert('Please select the actual place of supply before calculating GST. No state will be assumed.');
@@ -483,7 +483,7 @@ export const AdminDashboard: React.FC = () => {
 
     if (pendingInvoiceQuotationId) {
       try {
-        const invoice = createInvoiceFromBookingOrQuote(undefined, pendingInvoiceQuotationId, {
+        const invoice = await createInvoiceFromBookingOrQuote(undefined, pendingInvoiceQuotationId, {
           placeOfSupply: newInvPlaceOfSupply,
           paymentStatus: 'Unpaid',
         });
@@ -524,7 +524,7 @@ export const AdminDashboard: React.FC = () => {
     ];
 
     try {
-      const newInv = createInvoiceFromBookingOrQuote(undefined, undefined, {
+      const newInv = await createInvoiceFromBookingOrQuote(undefined, undefined, {
         customerName: newInvCustomer.trim(),
         customerPhone: newInvPhone,
         customerAddress: newInvAddress,
@@ -1270,9 +1270,9 @@ export const AdminDashboard: React.FC = () => {
                       </button>
 
                       <button
-                        onClick={() => {
+                        onClick={async () => {
                           try {
-                            const inv = createInvoiceFromBookingOrQuote(b.id);
+                            const inv = await createInvoiceFromBookingOrQuote(b.id);
                             setSelectedInvoice(inv);
                           } catch (error) {
                             window.alert(error instanceof Error ? error.message : 'Invoice could not be created. Check booking details.');
