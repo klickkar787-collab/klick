@@ -76,17 +76,17 @@ export const LoginModal: React.FC = () => {
       const result = await login(email, password, targetRole);
 
       if (result.success && result.user) {
-      setSuccessMessage(`Welcome back, ${result.user.name}!`);
-      setTimeout(() => {
-        setIsAuthModalOpen(false);
-        if (result.user?.role === 'admin') {
-          setActiveNav('portal');
-        } else if (result.user?.role === 'provider') {
-          setActiveNav('portal');
-        } else {
-          setActiveNav('customer-portal');
-        }
-      }, 400);
+        setSuccessMessage(`Welcome back, ${result.user.name}!`);
+        setTimeout(() => {
+          setIsAuthModalOpen(false);
+          if (result.user?.role === 'admin') {
+            setActiveNav('portal');
+          } else if (result.user?.role === 'provider') {
+            setActiveNav('portal');
+          } else {
+            setActiveNav('customer-portal');
+          }
+        }, 400);
       } else {
         setErrorMessage(result.message || 'Authentication failed. Please verify your credentials.');
       }
@@ -117,21 +117,21 @@ export const LoginModal: React.FC = () => {
     setIsSubmitting(true);
     try {
       const result = await registerCustomer({
-      name: regName,
-      email,
-      password,
-      phone: regPhone,
-      companyName: regCompany,
-      gstin: regGstin,
-      address: regAddress,
-    });
+        name: regName,
+        email,
+        password,
+        phone: regPhone,
+        companyName: regCompany,
+        gstin: regGstin,
+        address: regAddress,
+      });
 
       if (result.success) {
-      setSuccessMessage('Customer account created successfully! Logging you in...');
-      setTimeout(() => {
-        setIsAuthModalOpen(false);
-        setActiveNav('customer-portal');
-      }, 500);
+        setSuccessMessage('Customer account created successfully! Logging you in...');
+        setTimeout(() => {
+          setIsAuthModalOpen(false);
+          setActiveNav('customer-portal');
+        }, 500);
       } else {
         setErrorMessage(result.message || 'Registration failed.');
       }
