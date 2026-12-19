@@ -6,6 +6,11 @@ import { requireAuthenticated } from './authRoutes.ts';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Cash on Site', 'Bank Transfer (NEFT/RTGS)'];
 
+/** Serialize booking-level paid/billed totals across payments on different invoices. */
+export async function lockBookingForPaymentReconciliation(client: PoolClient, bookingId: string): Promise<void> {
+  await client.query('SELECT id FROM bookings WHERE id=$1 FOR UPDATE', [bookingId]);
+}
+
 function sameOrigin(req: Request): boolean {
   const origin = req.get('origin');
   const host = req.get('host');
@@ -720,6 +725,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       let bookingPaidAmount = 0;
       let bookingPaymentStatus = status;
       if(invoice.booking_id){
+        await lockBookingForPaymentReconciliation(client, invoice.booking_id);
         const totals=await client.query(
           `SELECT
             (SELECT COALESCE(SUM(amount),0) FROM payment_records WHERE booking_id=$1 AND status IN ('Paid','Partially Paid')) AS paid,
