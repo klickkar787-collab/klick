@@ -189,7 +189,7 @@ interface AppContextType {
     }
   ) => Booking;
   updateBookingStatus: (id: string, status: BookingStatus, notes?: string, progress?: number) => Promise<void>;
-  assignProviderToBooking: (bookingId: string, providerId: string) => void;
+  assignProviderToBooking: (bookingId: string, providerId: string) => Promise<void>;
 
   addQuotation: (quotation: Omit<Quotation, 'id' | 'quotationNumber' | 'date'>) => Promise<Quotation>;
   approveQuotation: (id: string) => Promise<void>;
@@ -1326,36 +1326,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } : booking));
   };
 
-  const assignProviderToBooking = (bookingId: string, providerId: string) => {
-    if (!bookingId.trim()) {
-      throw new Error('Select a valid booking before changing its provider assignment.');
-    }
-
-    const provider = providerId
-      ? resolveAssignableProvider(providerId, providers, users)
-      : undefined;
-    if (providerId && !provider) {
-      throw new Error('The selected provider could not be found. Refresh the provider list and try again.');
-    }
+  const assignProviderToBooking = async (bookingId: string, providerId: string): Promise<void> => {
+    if (!bookingId.trim()) throw new Error('Select a valid booking before changing its provider assignment.');
+    const provider = providerId ? resolveAssignableProvider(providerId, providers, users) : undefined;
+    if (providerId && !provider) throw new Error('The selected provider could not be found. Refresh the provider list and try again.');
     const bookingExists = bookings.some((booking) => booking.id === bookingId);
-    if (!bookingExists) {
-      throw new Error('The selected booking could not be found. Refresh the booking list and try again.');
+    if (!bookingExists) throw new Error('The selected booking could not be found. Refresh the booking list and try again.');
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bookingId)) {
+      if (providerId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(providerId)) {
+        throw new Error('This provider is not linked to a database account. Create or refresh the provider account first.');
+      }
+      const response = await fetch(`/api/workflows/bookings/${encodeURIComponent(bookingId)}/assign-provider`, {
+        method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ providerId: provider?.id || null }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.success) throw new Error(payload?.error || 'Unable to assign provider.');
+      setBookings((previous) => previous.map((booking) => booking.id === bookingId ? {
+        ...booking, assignedProviderId: payload.providerId || undefined,
+        assignedProviderName: payload.providerName || undefined,
+        status: payload.status || booking.status, statusNotes: payload.statusNotes || '',
+      } : booking));
+      return;
     }
-
-    setBookings((prev) =>
-      prev.map((b) => {
-        if (b.id !== bookingId) return b;
-        return {
-          ...b,
-          assignedProviderId: provider?.id,
-          assignedProviderName: provider?.name,
-          status: provider && b.status === 'Requested' ? 'Under Review' : b.status,
-          statusNotes: provider
-            ? `Provider ${provider.name} assigned to this booking.`
-            : 'Provider assignment cleared.',
-        };
-      })
-    );
+    setBookings((prev) => prev.map((booking) => booking.id === bookingId ? {
+      ...booking, assignedProviderId: provider?.id, assignedProviderName: provider?.name,
+      status: provider && booking.status === 'Requested' ? 'Under Review' : booking.status,
+      statusNotes: provider ? `Provider ${provider.name} assigned to this booking.` : 'Provider assignment cleared.',
+    } : booking));
   };
 
   // Quotation Management
