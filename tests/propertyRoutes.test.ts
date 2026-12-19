@@ -254,3 +254,105 @@ test('AI lead capture serializes duplicate phone checks inside its transaction',
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('admin property enquiry pagination uses a stable tuple cursor and returns hasMore metadata', async () => {
+  const enquiryQueryCalls: Array<{ sql: string; values?: unknown[] }> = [];
+  const adminUser = {
+    id: '123e4567-e89b-42d3-a456-426614174099',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const rows = [
+    { id: '123e4567-e89b-42d3-a456-426614174003', created_at: new Date('2026-12-18T03:00:00.000Z'), chat_history: [] },
+    { id: '123e4567-e89b-42d3-a456-426614174002', created_at: new Date('2026-12-18T02:00:00.000Z'), chat_history: [] },
+    { id: '123e4567-e89b-42d3-a456-426614174001', created_at: new Date('2026-12-18T01:00:00.000Z'), chat_history: [] },
+  ];
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [adminUser], rowCount: 1 };
+      enquiryQueryCalls.push({ sql, values });
+      return { rows, rowCount: rows.length };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/admin?limit=2&beforeCreatedAt=2026-12-18T04%3A00%3A00.000Z&beforeId=123e4567-e89b-42d3-a456-426614174099`, {
+      headers: { Cookie: 'klickkar_session=test-session' },
+    });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+    const body = await response.json() as {
+      enquiries: Array<{ id: string }>;
+      hasMore: boolean;
+      nextCursor: { createdAt: string; id: string } | null;
+    };
+    assert.deepEqual(body.enquiries.map((item) => item.id), rows.slice(0, 2).map((item) => item.id));
+    assert.equal(body.hasMore, true);
+    assert.deepEqual(body.nextCursor, { createdAt: rows[1].created_at.toISOString(), id: rows[1].id });
+    assert.equal(enquiryQueryCalls.length, 1);
+    assert.match(enquiryQueryCalls[0].sql, /\(l\.created_at, l\.id\) < \(\$2::timestamptz, \$3\)/);
+    assert.match(enquiryQueryCalls[0].sql, /ORDER BY l\.created_at DESC, l\.id DESC/);
+    assert.deepEqual(enquiryQueryCalls[0].values, [
+      3,
+      '2026-12-18T04:00:00.000Z',
+      '123e4567-e89b-42d3-a456-426614174099',
+    ]);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('admin property enquiry pagination rejects incomplete cursors before querying leads', async () => {
+  let enquiryQueries = 0;
+  const adminUser = {
+    id: '123e4567-e89b-42d3-a456-426614174099',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [adminUser], rowCount: 1 };
+      enquiryQueries += 1;
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/admin?beforeCreatedAt=2026-12-18T04%3A00%3A00.000Z`, {
+      headers: { Cookie: 'klickkar_session=test-session' },
+    });
+    assert.equal(response.status, 400);
+    assert.equal(enquiryQueries, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
