@@ -19,7 +19,7 @@ export const ContactSection: React.FC = () => {
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('+91 ');
-  const [service, setService] = useState('Prefabrication (Porta Cabin)');
+  const [service, setService] = useState('Prefabrication (Porta Cabin / Container Office)');
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
@@ -27,7 +27,7 @@ export const ContactSection: React.FC = () => {
     e.preventDefault();
     addTelegramLead({
       name: name || 'Contact Form Inquiry',
-      phone: phone || '+91 96546 10640',
+      phone,
       serviceRequired: service,
       location: 'Noida / Delhi NCR',
       budget: 'Standard',
@@ -153,10 +153,10 @@ export const ContactSection: React.FC = () => {
               <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-6 text-center space-y-3">
                 <CheckCircle className="w-10 h-10 text-emerald-600 mx-auto" />
                 <h4 className="font-bold text-emerald-900 text-base">
-                  Thank You! Your Message is Dispatched
+                  Enquiry Added to Website Preview
                 </h4>
                 <p className="text-xs text-emerald-700">
-                  Our project team has recorded your inquiry. An engineer will reach out to{' '}
+                  This form currently records an in-site preview only. It does not send an email, Telegram notification, or callback request.
                   <strong className="font-mono">{phone}</strong> shortly.
                 </p>
                 <button
