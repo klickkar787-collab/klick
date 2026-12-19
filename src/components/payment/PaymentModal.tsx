@@ -38,24 +38,21 @@ export const PaymentModal: React.FC = () => {
   } = useApp();
 
   const [paymentPlan, setPaymentPlan] = useState<PaymentPlanType>('Advance Payment');
-  const [paymentMode, setPaymentMode] = useState<PaymentMode>('Pay Now (Online)');
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>('Bank Transfer');
   const [customAmount, setCustomAmount] = useState<string>('');
   const [transactionRef, setTransactionRef] = useState<string>('');
   const [bankName, setBankName] = useState<string>('Kotak Mahindra Bank');
   const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const [paymentError, setPaymentError] = useState('');
 
   if (!activePaymentModal || !activePaymentModal.isOpen) return null;
 
   const { booking, invoice, quotation } = activePaymentModal;
 
   // Determine total bill and balance
-  const totalAmount = invoice
-    ? invoice.grandTotal
-    : quotation
-    ? quotation.grandTotal
-    : booking?.budgetEstimate || 50000;
+  const totalAmount = invoice?.grandTotal || 0;
 
   const alreadyPaid = booking?.paidAmount || invoice?.paidAmount || 0;
   const balanceDue = Math.max(0, totalAmount - alreadyPaid);
@@ -82,29 +79,33 @@ export const PaymentModal: React.FC = () => {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  const handlePaySubmit = (e: React.FormEvent) => {
+  const handlePaySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPaymentError('');
+    if (currentUser?.role !== 'admin') {
+      setPaymentError('Payment gateway is not connected. Only an admin can record a payment after independently confirming that funds were received.');
+      return;
+    }
+    if (!invoice) {
+      setPaymentError('Create an official invoice before recording payment. Booking budgets and quotations are not payable totals.');
+      return;
+    }
+    if (paymentMode === 'Pay Now (Online)') {
+      setPaymentError('Online payment gateway is not connected. No payment has been charged.');
+      return;
+    }
+    if (paymentMode !== 'Cash on Site' && !transactionRef.trim()) {
+      setPaymentError('Enter the actual bank / UPI transaction reference. Do not use a generated placeholder.');
+      return;
+    }
     setIsProcessing(true);
-
-    setTimeout(() => {
-      setIsProcessing(false);
-
-      const generatedRef =
-        transactionRef.trim() ||
-        (paymentMode === 'Pay Now (Online)'
-          ? `PG-${Date.now().toString().slice(-8)}`
-          : paymentMode === 'UPI'
-          ? `UPI-${Math.floor(100000000000 + Math.random() * 900000000000)}`
-          : paymentMode === 'Cash on Site'
-          ? `CASH-ON-SITE`
-          : `KKBK-${Math.floor(10000000 + Math.random() * 90000000)}`);
-
-      const newReceipt = recordPayment({
-        bookingId: booking?.id,
+    try {
+      const newReceipt = await recordPayment({
+        bookingId: invoice.bookingId || booking?.id,
         bookingNumber: booking?.bookingNumber,
-        invoiceId: invoice?.id,
-        invoiceNumber: invoice?.invoiceNumber,
-        quotationId: quotation?.id,
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        quotationId: invoice.quotationId || quotation?.id,
         customerName,
         customerPhone,
         customerEmail,
@@ -112,29 +113,21 @@ export const PaymentModal: React.FC = () => {
         paymentPlan,
         paymentMode,
         status: 'Paid',
-        transactionRef: generatedRef,
-        bankName:
-          paymentMode === 'Cash on Site'
-            ? 'Handover to Noida Site Engineer'
-            : paymentMode === 'UPI'
-            ? 'Kotak Mahindra Bank (UPI)'
-            : bankName,
+        transactionRef: transactionRef.trim(),
+        bankName: paymentMode === 'Cash on Site' ? 'Cash on Site' : bankName,
         date: new Date().toISOString().split('T')[0],
         notes: paymentNotes || `${paymentPlan} of ${formatINR(effectiveAmount)} received via ${paymentMode}`,
-        recordedBy: currentUser ? `${currentUser.name} (${currentUser.role})` : 'Online Portal',
+        recordedBy: currentUser ? `${currentUser.name} (${currentUser.role})` : 'Admin',
         totalBillAmount: totalAmount,
         balanceRemaining: Math.max(0, balanceDue - Number(effectiveAmount)),
       });
-
-      confetti({
-        particleCount: 70,
-        spread: 60,
-        origin: { y: 0.6 },
-      });
-
       closePaymentModal();
       setActiveReceipt(newReceipt);
-    }, 600);
+    } catch (error) {
+      setPaymentError(error instanceof Error ? error.message : 'Payment could not be recorded.');
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   return (
@@ -268,7 +261,7 @@ export const PaymentModal: React.FC = () => {
             <label className="font-bold text-slate-900 block mb-2">Select Payment Method:</label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
-                { id: 'Pay Now (Online)' as PaymentMode, label: 'Pay Now (Online)', icon: CreditCard },
+                { id: 'Pay Now (Online)' as PaymentMode, label: 'Online (not connected)', icon: CreditCard, disabled: true },
                 { id: 'UPI' as PaymentMode, label: 'UPI / QR Code', icon: QrCode },
                 { id: 'Bank Transfer' as PaymentMode, label: 'NEFT / RTGS', icon: Landmark },
                 { id: 'Cash on Site' as PaymentMode, label: 'Cash on Site', icon: Banknote },
@@ -282,7 +275,7 @@ export const PaymentModal: React.FC = () => {
                     key={m.id}
                     type="button"
                     disabled={isDisabled}
-                    onClick={() => setPaymentMode(m.id)}
+                    onClick={() => !m.disabled && setPaymentMode(m.id)}
                     className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all ${
                       isSelected
                         ? 'border-blue-600 bg-blue-50 text-blue-800 font-bold ring-1 ring-blue-500'
@@ -306,7 +299,7 @@ export const PaymentModal: React.FC = () => {
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
               <div className="flex items-center gap-2 text-slate-900 font-bold">
                 <CreditCard className="w-4 h-4 text-blue-600" />
-                <span>Instant Online Gateway Simulation</span>
+                <span>Online gateway not connected</span>
               </div>
               <p className="text-[11px] text-slate-600">
                 You will be charged <strong>{formatINR(effectiveAmount)}</strong> securely through our payment gateway. Supports all Indian Credit/Debit cards, NetBanking (SBI, HDFC, ICICI, Kotak, Axis), and instant UPI intents.
@@ -504,18 +497,24 @@ export const PaymentModal: React.FC = () => {
           </div>
 
           {/* Submit Button */}
+          {paymentError && <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">{paymentError}</p>}
+          {(!invoice || currentUser?.role !== 'admin') && (
+            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
+              {!invoice ? 'An official invoice is required before payment can be recorded.' : 'Only an admin can record an offline payment after confirming receipt. Online gateway integration is pending.'}
+            </p>
+          )}
           <div className="pt-2">
             <button
               type="submit"
-              disabled={isProcessing}
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 px-6 rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
+              disabled={isProcessing || !invoice || currentUser?.role !== 'admin' || paymentMode === 'Pay Now (Online)' || effectiveAmount <= 0}
+              className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-3.5 px-6 rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
             >
               {isProcessing ? (
-                <span>Generating Receipt...</span>
+                <span>Saving Confirmed Payment...</span>
               ) : (
                 <>
                   <CheckCircle2 className="w-5 h-5 text-white" />
-                  <span>Confirm Payment of {formatINR(effectiveAmount)} & View Receipt</span>
+                  <span>Record Confirmed Payment of {formatINR(effectiveAmount)} & View Receipt</span>
                 </>
               )}
             </button>
