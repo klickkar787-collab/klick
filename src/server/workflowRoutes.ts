@@ -253,6 +253,40 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     } finally { client?.release(); }
   });
 
+  router.patch('/bookings/:id/assign-provider', admin, async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({error:'Request origin could not be verified.'});
+    if (!UUID.test(req.params.id)) return res.status(400).json({error:'Invalid booking ID.'});
+    const providerId = req.body?.providerId === null || req.body?.providerId === '' ? null : text(req.body?.providerId,64);
+    if (providerId && !UUID.test(providerId)) return res.status(400).json({error:'Invalid provider ID.'});
+    let client:PoolClient|undefined;
+    try {
+      client=await pool.connect(); await client.query('BEGIN');
+      const booking=await client.query(`SELECT id,status,metadata FROM bookings WHERE id=$1 FOR UPDATE`,[req.params.id]);
+      if(!booking.rows[0]){await client.query('ROLLBACK');return res.status(404).json({error:'Booking not found.'});}
+      let provider: any = null;
+      if(providerId){
+        const result=await client.query(`SELECT id,display_name FROM service_providers WHERE id=$1 AND status='active' LIMIT 1`,[providerId]);
+        provider=result.rows[0];
+        if(!provider){await client.query('ROLLBACK');return res.status(404).json({error:'Active provider not found.'});}
+      }
+      const nextStatus=provider && booking.rows[0].status==='Pending' ? 'Under Review' : booking.rows[0].status;
+      const metadata=record(booking.rows[0].metadata)?booking.rows[0].metadata:{};
+      const statusNotes=provider ? `Provider ${provider.display_name} assigned to this booking.` : 'Provider assignment cleared.';
+      await client.query(`UPDATE bookings SET assigned_provider_id=$2,status=$3,metadata=$4::jsonb,updated_at=now() WHERE id=$1`,
+        [req.params.id,provider?.id || null,nextStatus,JSON.stringify({...metadata,statusNotes})]);
+      await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+        VALUES ($1,'booking.provider_assigned','booking',$2,$3::jsonb)`,
+        [res.locals.authUser.id,req.params.id,JSON.stringify({providerId:provider?.id || null,providerName:provider?.display_name || null})]);
+      await client.query('COMMIT');
+      return res.json({success:true,bookingId:req.params.id,providerId:provider?.id || null,
+        providerName:provider?.display_name || null,status:nextStatus==='Pending'?'Requested':nextStatus,statusNotes});
+    }catch(error){
+      if(client)await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Provider assignment failed:',error instanceof Error?error.message:'Unknown error');
+      return res.status(503).json({error:'Unable to assign provider.'});
+    }finally{client?.release();}
+  });
+
   router.patch('/bookings/:id/status', requireAuthenticated(pool), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({error:'Request origin could not be verified.'});
     if (!UUID.test(req.params.id)) return res.status(400).json({error:'Invalid booking ID.'});
