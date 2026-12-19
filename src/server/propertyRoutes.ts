@@ -437,7 +437,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       await client.query('BEGIN');
       const lead = await client.query(
         `UPDATE leads SET status = $2, updated_at = now()
-         WHERE id = $1 AND source IN ('property_marketplace', 'ai_chat')
+         WHERE id = $1 AND source IN ('property_marketplace', 'ai_chat', 'contact_form')
          RETURNING id, status`,
         [req.params.id, status],
       );
@@ -475,7 +475,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
         `UPDATE leads
          SET status = CASE WHEN status = 'New' THEN 'Contacted' ELSE status END,
              updated_at = now()
-         WHERE id = $1 AND source IN ('property_marketplace', 'ai_chat')
+         WHERE id = $1 AND source IN ('property_marketplace', 'ai_chat', 'contact_form')
          RETURNING id, status`,
         [req.params.id],
       );
