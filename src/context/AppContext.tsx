@@ -1555,6 +1555,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const convertLeadToBooking = (leadId: string): Booking => {
     const lead = leads.find((l) => l.id === leadId);
     if (!lead) throw new Error('Lead not found');
+    if (lead.status === 'Converted' || lead.linkedBookingId) {
+      throw new Error('This lead has already been converted to a booking. Open the linked booking instead of creating another.');
+    }
 
     const budgetMatch = lead.budget.trim().match(/^(?:₹|rs\.?\s*)?([\d,]+(?:\.\d+)?)$/i);
     const parsedBudget = budgetMatch ? Number(budgetMatch[1].replace(/,/g, '')) : Number.NaN;
