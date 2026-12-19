@@ -165,6 +165,7 @@ export const AdminDashboard: React.FC = () => {
 
   // Invoice Generator Modal
   const [showCreateInvoiceModal, setShowCreateInvoiceModal] = useState(false);
+  const [pendingInvoiceQuotationId, setPendingInvoiceQuotationId] = useState<string | null>(null);
   const [newInvCustomer, setNewInvCustomer] = useState('');
   const [newInvPhone, setNewInvPhone] = useState('');
   const [newInvAddress, setNewInvAddress] = useState('');
@@ -460,12 +461,28 @@ export const AdminDashboard: React.FC = () => {
 
   const handleCreateCustomInvoice = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newInvCustomer.trim() || !newInvAddress.trim() || !newInvDesc.trim() || !Number.isFinite(newInvAmount) || newInvAmount <= 0) {
-      window.alert('Please enter the customer name, billing address, item description and a valid amount before creating the invoice.');
-      return;
-    }
     if (!/^\\d{2}-.+/.test(newInvPlaceOfSupply)) {
       window.alert('Please select the actual place of supply before calculating GST. No state will be assumed.');
+      return;
+    }
+
+    if (pendingInvoiceQuotationId) {
+      try {
+        const invoice = createInvoiceFromBookingOrQuote(undefined, pendingInvoiceQuotationId, {
+          placeOfSupply: newInvPlaceOfSupply,
+          paymentStatus: 'Unpaid',
+        });
+        setShowCreateInvoiceModal(false);
+        setPendingInvoiceQuotationId(null);
+        setSelectedInvoice(invoice);
+      } catch (error) {
+        window.alert(error instanceof Error ? error.message : 'Invoice could not be created from this quotation.');
+      }
+      return;
+    }
+
+    if (!newInvCustomer.trim() || !newInvAddress.trim() || !newInvDesc.trim() || !Number.isFinite(newInvAmount) || newInvAmount <= 0) {
+      window.alert('Please enter the customer name, billing address, item description and a valid amount before creating the invoice.');
       return;
     }
     const stateCode = newInvPlaceOfSupply.slice(0, 2);
@@ -491,18 +508,21 @@ export const AdminDashboard: React.FC = () => {
       },
     ];
 
-    const newInv = createInvoiceFromBookingOrQuote(undefined, undefined, {
-      customerName: newInvCustomer.trim(),
-      customerPhone: newInvPhone,
-      customerAddress: newInvAddress,
-      customerGstin: newInvGstin,
-      placeOfSupply: newInvPlaceOfSupply,
-      items,
-      paymentStatus: 'Unpaid',
-    });
-
-    setShowCreateInvoiceModal(false);
-    setSelectedInvoice(newInv);
+    try {
+      const newInv = createInvoiceFromBookingOrQuote(undefined, undefined, {
+        customerName: newInvCustomer.trim(),
+        customerPhone: newInvPhone,
+        customerAddress: newInvAddress,
+        customerGstin: newInvGstin,
+        placeOfSupply: newInvPlaceOfSupply,
+        items,
+        paymentStatus: 'Unpaid',
+      });
+      setShowCreateInvoiceModal(false);
+      setSelectedInvoice(newInv);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Invoice could not be created. Please verify the details.');
+    }
   };
 
   const handleSendLeadReply = (e: React.FormEvent) => {
@@ -1450,12 +1470,9 @@ export const AdminDashboard: React.FC = () => {
 
                   <button
                     onClick={() => {
-                      try {
-                        const inv = createInvoiceFromBookingOrQuote(undefined, q.id);
-                        setSelectedInvoice(inv);
-                      } catch (error) {
-                        window.alert(error instanceof Error ? error.message : 'Invoice could not be created. Check quotation details.');
-                      }
+                      setPendingInvoiceQuotationId(q.id);
+                      setNewInvPlaceOfSupply('');
+                      setShowCreateInvoiceModal(true);
                     }}
                     className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1"
                   >
@@ -2315,12 +2332,13 @@ export const AdminDashboard: React.FC = () => {
       {showCreateInvoiceModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
-            <h3 className="text-lg font-bold text-slate-900">Generate Official GST Tax Invoice</h3>
+            <h3 className="text-lg font-bold text-slate-900">{pendingInvoiceQuotationId ? 'Convert Approved Quotation to GST Invoice' : 'Generate Official GST Tax Invoice'}</h3>
             <p className="text-xs text-slate-500">
               Under Mitaksh Infra (OPC) Private Limited • GSTIN: {settings.gstin}
             </p>
 
             <form onSubmit={handleCreateCustomInvoice} className="space-y-3 text-xs">
+              {!pendingInvoiceQuotationId && (
               <div>
                 <label className="block font-bold text-slate-700 uppercase mb-1">Customer / Firm Name *</label>
                 <input
@@ -2354,6 +2372,8 @@ export const AdminDashboard: React.FC = () => {
                   />
                 </div>
               </div>
+
+              )}
 
               <div>
                 <label className="block font-bold text-slate-700 uppercase mb-1">Place of Supply *</label>
