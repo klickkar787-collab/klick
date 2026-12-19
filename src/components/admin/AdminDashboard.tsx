@@ -111,6 +111,7 @@ export const AdminDashboard: React.FC = () => {
   const [invoiceFilter, setInvoiceFilter] = useState<string>('All');
   const [searchTerm, setSearchTerm] = useState('');
   const [leadStatusFilter, setLeadStatusFilter] = useState('All');
+  const [leadSourceFilter, setLeadSourceFilter] = useState('All');
 
   // Service Management Modal States
   const [showServiceModal, setShowServiceModal] = useState(false);
@@ -272,8 +273,32 @@ export const AdminDashboard: React.FC = () => {
     const matchesSearch = !query || [lead.name, lead.phone, lead.serviceRequired, lead.location]
       .some((value) => String(value || '').toLowerCase().includes(query));
     const matchesStatus = leadStatusFilter === 'All' || lead.status === leadStatusFilter;
-    return matchesSearch && matchesStatus;
+    const matchesSource = leadSourceFilter === 'All' || (leadSourceFilter === 'Property For Sale' && lead.source === 'property_marketplace');
+    return matchesSearch && matchesStatus && matchesSource;
   });
+
+  const exportFilteredLeads = () => {
+    const csvCell = (value: unknown) => {
+      let text = String(value ?? '');
+      if (/^\\s*[=+\\-@]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const columns = ['Name', 'Phone', 'Enquiry Type', 'Requirement', 'Location', 'Budget', 'Status', 'Created At'];
+    const rows = filteredLeads.map((lead) => [
+      lead.name, lead.phone, lead.source === 'property_marketplace' ? 'Property For Sale' : lead.source || 'Other',
+      lead.serviceRequired, lead.location, lead.budget, lead.status, lead.createdAt,
+    ]);
+    const csv = [columns, ...rows].map((row) => row.map(csvCell).join(',')).join('\\r\\n');
+    const blob = new Blob(['\\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `klickkar-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
 
   // Handlers for Services
   const openNewServiceModal = () => {
@@ -1394,7 +1419,7 @@ export const AdminDashboard: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <input
               type="search"
               value={searchTerm}
@@ -1403,6 +1428,15 @@ export const AdminDashboard: React.FC = () => {
               aria-label="Search leads"
               className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
             />
+            <select
+              value={leadSourceFilter}
+              onChange={(event) => setLeadSourceFilter(event.target.value)}
+              aria-label="Filter leads by enquiry type"
+              className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs"
+            >
+              <option value="All">All enquiry types</option>
+              <option value="Property For Sale">Property For Sale enquiries</option>
+            </select>
             <select
               value={leadStatusFilter}
               onChange={(event) => setLeadStatusFilter(event.target.value)}
@@ -1414,7 +1448,12 @@ export const AdminDashboard: React.FC = () => {
               ))}
             </select>
           </div>
-          <p className="text-[11px] text-slate-500">{filteredLeads.length} of {leads.length} leads</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-slate-500">{filteredLeads.length} of {leads.length} leads</p>
+            <button type="button" onClick={exportFilteredLeads} disabled={filteredLeads.length === 0} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
+              <Download className="w-3.5 h-3.5" /> Export filtered CSV
+            </button>
+          </div>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Leads List */}
             <div className="lg:col-span-1 space-y-3">
