@@ -33,6 +33,11 @@ function cashfreeConfig() {
   };
 }
 
+/** Serialize booking-level paid/billed totals across payments on different invoices. */
+export async function lockBookingForCashfreeReconciliation(client: PoolClient, bookingId: string): Promise<void> {
+  await client.query('SELECT id FROM bookings WHERE id=$1 FOR UPDATE', [bookingId]);
+}
+
 export function cashfreeWebhookShouldRetrySettlement(kind: string): boolean {
   return kind !== 'paid' && kind !== 'already_paid';
 }
@@ -115,6 +120,7 @@ async function settleVerifiedCashfreePayment(pool: Pool, orderId: string, verifi
     let bookingPaidAmount = 0;
     let bookingPaymentStatus = invoiceStatus;
     if (payment.booking_id) {
+      await lockBookingForCashfreeReconciliation(client, payment.booking_id);
       const totals = await client.query(
         `SELECT
           (SELECT COALESCE(SUM(amount),0) FROM payment_records WHERE booking_id=$1 AND status IN ('Paid','Partially Paid')) AS paid,
