@@ -146,7 +146,7 @@ export const ContactSection: React.FC = () => {
               Send a Direct Message to Noida Site Manager
             </h3>
             <p className="text-xs text-slate-500 mb-6">
-              Inquiries are immediately reviewed by our structural engineers. Expect a callback within 30 minutes.
+              Submit this form to add an enquiry preview on this website. Team notifications are not currently connected.
             </p>
 
             {submitted ? (
@@ -157,7 +157,6 @@ export const ContactSection: React.FC = () => {
                 </h4>
                 <p className="text-xs text-emerald-700">
                   This form currently records an in-site preview only. It does not send an email, Telegram notification, or callback request.
-                  <strong className="font-mono">{phone}</strong> shortly.
                 </p>
                 <button
                   onClick={() => setSubmitted(false)}
