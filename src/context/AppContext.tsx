@@ -1018,12 +1018,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const assignProviderToBooking = (bookingId: string, providerId: string) => {
-    if (!bookingId.trim() || !providerId.trim()) {
-      throw new Error('Select a booking and a valid provider before assigning work.');
+    if (!bookingId.trim()) {
+      throw new Error('Select a valid booking before changing its provider assignment.');
     }
 
-    const provider = providers.find((p) => p.id === providerId) || users.find((u) => u.id === providerId);
-    if (!provider) {
+    const provider = providerId
+      ? providers.find((p) => p.id === providerId) || users.find((u) => u.id === providerId)
+      : undefined;
+    if (providerId && !provider) {
       throw new Error('The selected provider could not be found. Refresh the provider list and try again.');
     }
     const bookingExists = bookings.some((booking) => booking.id === bookingId);
@@ -1036,10 +1038,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (b.id !== bookingId) return b;
         return {
           ...b,
-          assignedProviderId: providerId,
-          assignedProviderName: provider.name,
-          status: b.status === 'Requested' ? 'Under Review' : b.status,
-          statusNotes: `Provider ${provider.name} assigned to this booking.`,
+          assignedProviderId: provider?.id,
+          assignedProviderName: provider?.name,
+          status: provider && b.status === 'Requested' ? 'Under Review' : b.status,
+          statusNotes: provider
+            ? `Provider ${provider.name} assigned to this booking.`
+            : 'Provider assignment cleared.',
         };
       })
     );
