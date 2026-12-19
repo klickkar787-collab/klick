@@ -334,7 +334,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
         : '';
       const result = await pool.query(
         `SELECT l.id, l.name, l.phone, l.service_required, l.location, l.budget,
-                l.status, l.created_at,
+                l.status, l.source, l.created_at,
                 COALESCE(
                   json_agg(json_build_object(
                     'sender', CASE WHEN lm.sender_type IN ('user', 'admin', 'bot') THEN lm.sender_type ELSE 'user' END,
