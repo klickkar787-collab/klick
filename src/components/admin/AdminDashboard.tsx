@@ -1401,13 +1401,9 @@ export const AdminDashboard: React.FC = () => {
                   </button>
 
                   {inv.paymentStatus !== 'Paid' && (
-                    <button
-                      onClick={() => updateInvoicePayment(inv.id, 'Paid', 'Bank Transfer (NEFT/RTGS)')}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-2 rounded-xl transition-all cursor-pointer"
-                      title="Mark as Paid"
-                    >
-                      Mark Paid
-                    </button>
+                    <span className="text-xs text-slate-500 px-2 py-2">
+                      Record a successful payment in the Payments tab to update this invoice.
+                    </span>
                   )}
                 </div>
               </div>
