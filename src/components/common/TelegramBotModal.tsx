@@ -1,15 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
-import { ASSETS } from '../../data/companyDetails';
 import {
   Send,
   X,
   Bot,
   User,
-  CheckCircle,
   ExternalLink,
   RotateCcw,
-  Sparkles,
 } from 'lucide-react';
 
 interface ChatMsg {
@@ -31,15 +28,16 @@ export const TelegramBotModal: React.FC = () => {
   });
 
   const [inputVal, setInputVal] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [messages, setMessages] = useState<ChatMsg[]>([
     {
       sender: 'bot',
-      text: `👋 Namaste! Welcome to KlickKar.com enquiry assistant preview. This in-site demo helps collect project details for the local Admin Lead Desk.`,
+      text: `👋 Namaste! Welcome to the KlickKar Enquiry Assistant. Share your project details and we will save your enquiry for the team to review.`,
       time: 'Just now',
     },
     {
       sender: 'bot',
-      text: 'To get started, please tell me: What is your Full Name?',
+      text: 'To get started, please tell me your full name.',
       time: 'Just now',
     },
   ]);
@@ -55,96 +53,55 @@ export const TelegramBotModal: React.FC = () => {
   const getTime = () =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  const handleSend = () => {
-    if (!inputVal.trim()) return;
+  const handleSend = async () => {
+    if (!inputVal.trim() || isSubmitting || step >= 5) return;
     const userText = inputVal.trim();
     setInputVal('');
+    setMessages((prev) => [...prev, { sender: 'user', text: userText, time: getTime() }]);
+    if (step === 4) setIsSubmitting(true);
 
-    setMessages((prev) => [
-      ...prev,
-      { sender: 'user', text: userText, time: getTime() },
-    ]);
-
-    setTimeout(() => {
+    setTimeout(async () => {
       if (step === 0) {
         setFormData((prev) => ({ ...prev, name: userText }));
-        setMessages((prev) => [
-          ...prev,
-          {
-            sender: 'bot',
-            text: `Pleasure to connect with you, ${userText}! 📱 What is your 10-digit WhatsApp or Phone number?`,
-            time: getTime(),
-          },
-        ]);
+        setMessages((prev) => [...prev, { sender: 'bot', text: `Pleasure to connect with you, ${userText}! What is your 10-digit WhatsApp or phone number?`, time: getTime() }]);
         setStep(1);
       } else if (step === 1) {
+        const phone = userText.replace(/[\\s()-]/g, '').replace(/^\\+91/, '');
+        if (!/^[6-9]\\d{9}$/.test(phone)) {
+          setMessages((prev) => [...prev, { sender: 'bot', text: 'Please enter a valid 10-digit Indian mobile number.', time: getTime() }]);
+          return;
+        }
         setFormData((prev) => ({ ...prev, phone: userText }));
-        setMessages((prev) => [
-          ...prev,
-          {
-            sender: 'bot',
-            text: `Got your contact. 🛠️ Which service do you require?\n• Prefabrication (Porta Cabin)\n• Fabrication (Gates/Railings/Sheds)\n• Smart Automation\n• Security / CCTV\n• Renovation / Civil`,
-            time: getTime(),
-          },
-        ]);
+        setMessages((prev) => [...prev, { sender: 'bot', text: `Which service do you require?\\n• Prefabrication (Porta Cabin)\\n• Fabrication (Gates/Railings/Sheds)\\n• Smart Automation\\n• Security / CCTV\\n• Renovation / Civil`, time: getTime() }]);
         setStep(2);
       } else if (step === 2) {
         setFormData((prev) => ({ ...prev, serviceRequired: userText }));
-        setMessages((prev) => [
-          ...prev,
-          {
-            sender: 'bot',
-            text: `📍 What is your site or project location? (e.g. Noida Sector 62, Greater Noida West, Delhi NCR)`,
-            time: getTime(),
-          },
-        ]);
+        setMessages((prev) => [...prev, { sender: 'bot', text: 'What is your site or project location?', time: getTime() }]);
         setStep(3);
       } else if (step === 3) {
         setFormData((prev) => ({ ...prev, location: userText }));
-        setMessages((prev) => [
-          ...prev,
-          {
-            sender: 'bot',
-            text: `💰 What is your approximate planned budget range? (e.g., ₹50,000, ₹2 - 5 Lakhs, or Flexible)`,
-            time: getTime(),
-          },
-        ]);
+        setMessages((prev) => [...prev, { sender: 'bot', text: 'What is your approximate planned budget range? You can also enter “Flexible”.', time: getTime() }]);
         setStep(4);
       } else if (step === 4) {
-        const finalData = {
-          ...formData,
-          budget: userText,
-        };
-        setFormData(finalData);
-
-        // Store this in-site preview lead in the browser's local lead list
-        addTelegramLead({
-          name: finalData.name || 'Anonymous Client',
-          phone: finalData.phone || '+91 96546 10640',
-          serviceRequired: finalData.serviceRequired || 'Engineering Work',
-          location: finalData.location || 'Noida NCR',
-          budget: userText,
-          initialMessage: `Website enquiry assistant preview completed. Interested in ${finalData.serviceRequired}`,
-        });
-
-        setMessages((prev) => [
-          ...prev,
-          {
-            sender: 'bot',
-            text: `🎉 Thank you, ${finalData.name}! Your details have been added to this browser's demo lead list. Live Telegram delivery and cloud lead sync are not configured in this preview.`,
-            time: getTime(),
-          },
-        ]);
-        setStep(5);
-      } else {
-        setMessages((prev) => [
-          ...prev,
-          {
-            sender: 'bot',
-            text: `This note is part of the local preview only. No message has been sent to the engineering team.`,
-            time: getTime(),
-          },
-        ]);
+        const finalData = { ...formData, budget: userText };
+        try {
+          const lead = await addTelegramLead({
+            name: finalData.name,
+            phone: finalData.phone,
+            serviceRequired: finalData.serviceRequired,
+            location: finalData.location,
+            budget: finalData.budget,
+            initialMessage: `Website enquiry assistant submission. Service: ${finalData.serviceRequired}. Customer-provided budget: ${finalData.budget}.`,
+          });
+          setFormData(finalData);
+          setMessages((prev) => [...prev, { sender: 'bot', text: `Thank you, ${finalData.name}! Your enquiry has been saved for the KlickKar team. Reference: KK-ENQ-${lead.id.slice(0, 8).toUpperCase()}. This is not a confirmed booking. No Telegram message was sent.`, time: getTime() }]);
+          setStep(5);
+        } catch (error) {
+          setInputVal(userText);
+          setMessages((prev) => [...prev, { sender: 'bot', text: error instanceof Error ? error.message : 'Unable to save your enquiry. Please try again.', time: getTime() }]);
+        } finally {
+          setIsSubmitting(false);
+        }
       }
     }, 600);
   };
@@ -180,12 +137,12 @@ export const TelegramBotModal: React.FC = () => {
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-base">KlickKar Enquiry Assistant</h3>
                 <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full font-mono">
-                  Website Preview
+                  Website Form
                 </span>
               </div>
               <p className="text-xs text-sky-100 flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
-                <span>In-site demo • Local lead preview</span>
+                <span>Website enquiry • Saved on submit</span>
               </p>
             </div>
           </div>
@@ -211,7 +168,7 @@ export const TelegramBotModal: React.FC = () => {
         <div className="flex-1 bg-slate-950/60 p-4 overflow-y-auto space-y-3 font-sans">
           <div className="text-center my-1">
             <span className="text-[10px] bg-slate-800 text-slate-400 px-3 py-1 rounded-full border border-slate-700">
-              Website preview • Messages are not sent to Telegram
+              Website enquiry • No Telegram message is sent
             </span>
           </div>
 
@@ -297,13 +254,13 @@ export const TelegramBotModal: React.FC = () => {
                 ? 'Enter site location (e.g. Noida Sector 62)...'
                 : step === 4
                 ? 'Enter budget range (e.g. ₹2.5 Lakhs)...'
-                : 'Send another message...'
+                : 'Enquiry saved. Reset to start again...'
             }
             className="flex-1 bg-slate-800 text-white text-xs sm:text-sm border border-slate-700 rounded-xl px-4 py-2.5 focus:outline-hidden focus:border-[#229ED9] placeholder:text-slate-500"
           />
           <button
             onClick={handleSend}
-            disabled={!inputVal.trim()}
+            disabled={!inputVal.trim() || isSubmitting || step >= 5}
             className="bg-[#229ED9] hover:bg-[#1E88E5] disabled:opacity-40 text-white p-2.5 rounded-xl transition-all cursor-pointer shadow-sm"
           >
             <Send className="w-4 h-4" />
@@ -313,7 +270,7 @@ export const TelegramBotModal: React.FC = () => {
         {/* Preview status and optional public Telegram link */}
         <div className="bg-slate-950 px-4 py-2 text-[11px] text-slate-400 flex items-center justify-between border-t border-slate-800">
           <span>
-            <span>Demo only — no Telegram API connection</span>
+            <span>Enquiries are saved to the admin lead desk; Telegram delivery is not connected.</span>
           </span>
           <a
             href={`https://t.me/${settings.telegram.botUsername}`}
