@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import express from 'express';
-import { acquireInvoiceCheckoutLock, createCashfreeRouter, verifyCashfreeWebhookSignature } from '../src/server/cashfreeRoutes.ts';
+import { acquireInvoiceCheckoutLock, cashfreeWebhookShouldRetrySettlement, createCashfreeRouter, verifyCashfreeWebhookSignature } from '../src/server/cashfreeRoutes.ts';
 
 test('Cashfree webhook signature verifies timestamp plus exact raw body', () => {
   const secret = 'sandbox-test-secret';
@@ -71,4 +71,12 @@ test('invoice checkout lock returns null and releases session when another check
   const lock = await acquireInvoiceCheckoutLock(pool, 'invoice-456');
   assert.equal(lock, null);
   assert.equal(released, true);
+});
+
+test('Cashfree webhook settlement retries every non-settled or invalid gateway result', () => {
+  for (const kind of ['not_paid', 'invalid_amount', 'not_found', 'amount_mismatch', 'balance_mismatch', 'unexpected']) {
+    assert.equal(cashfreeWebhookShouldRetrySettlement(kind), true, kind);
+  }
+  assert.equal(cashfreeWebhookShouldRetrySettlement('paid'), false);
+  assert.equal(cashfreeWebhookShouldRetrySettlement('already_paid'), false);
 });
