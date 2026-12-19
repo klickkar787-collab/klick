@@ -601,6 +601,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           notes: String(row.metadata?.notes || ''), recordedBy: row.recorded_by || 'Admin',
           totalBillAmount: undefined, balanceRemaining: undefined,
         }));
+        const dbProviders: ServiceProvider[] = Array.isArray(payload.providers) ? payload.providers.map((row: any) => ({
+          id: String(row.id), name: String(row.display_name || ''),
+          phone: String(row.phone || ''), email: String(row.email || ''),
+          specialization: Array.isArray(row.specialties) ? row.specialties.map(String) : [],
+          rating: 0, completedJobs: 0, activeJobs: 0, experienceYears: 0,
+          status: row.status === 'active' ? 'Active' : 'Offline',
+          panNumber: String(row.profile?.panNumber || ''),
+        })) : [];
+        if (dbProviders.length) setProviders(dbProviders);
         setBookings((previous) => [...dbBookings, ...previous.filter((item) => !uuidPattern.test(item.id))]);
         setQuotations((previous) => [...dbQuotations, ...previous.filter((item) => !uuidPattern.test(item.id))]);
         setInvoices((previous) => [...dbInvoices, ...previous.filter((item) => !uuidPattern.test(item.id))]);
