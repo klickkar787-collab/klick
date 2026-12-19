@@ -45,8 +45,8 @@ function isChatRateLimited(req: Request): boolean {
   return current.count > CHAT_RATE_MAX_ATTEMPTS;
 }
 
-// Bounded payload size supports the documented AI chat history limits (up to 20 x 2,000-char messages).
-app.use(express.json({ limit: '64kb' }));
+// Bounded payload size supports up to 20 x 2,000 UTF-16-code-unit chat messages, including JSON escaping overhead.
+app.use(express.json({ limit: '320kb' }));
 app.use('/api/auth', createAuthRouter(pool));
 app.use('/api/admin', createAdminRouter(pool));
 app.use('/api/cms', createCmsRouter(pool));
