@@ -1465,14 +1465,17 @@ export const AdminDashboard: React.FC = () => {
                   </button>
 
                   <button
+                    type="button"
+                    disabled={q.status !== 'Approved'}
+                    title={q.status !== 'Approved' ? 'Only approved quotations can be converted into invoices.' : 'Convert this approved quotation into a GST invoice.'}
                     onClick={() => {
                       setPendingInvoiceQuotationId(q.id);
                       setNewInvPlaceOfSupply('');
                       setShowCreateInvoiceModal(true);
                     }}
-                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1"
+                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed disabled:hover:bg-slate-200"
                   >
-                    <span>Convert to Invoice</span>
+                    <span>{q.status === 'Approved' ? 'Convert to Invoice' : 'Awaiting Approval'}</span>
                   </button>
                 </div>
               </div>
