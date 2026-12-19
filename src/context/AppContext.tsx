@@ -586,7 +586,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             grandTotal: Number(row.total || 0), amountInWords: String(metadata.amountInWords || ''),
             paymentStatus: mapPaymentStatus(row.payment_status), paymentMode: metadata.paymentMode || undefined,
             paymentDate: metadata.paymentDate || undefined, notes: String(row.notes || ''),
-            paidAmount: Number(metadata.paidAmount || 0),
+            paidAmount: Number(row.paid_amount ?? metadata.paidAmount ?? 0),
           };
         });
         const dbPayments: PaymentRecord[] = payload.payments.map((row: any) => ({
