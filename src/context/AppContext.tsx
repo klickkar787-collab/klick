@@ -1110,6 +1110,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (quotationId && !quote) throw new Error('Quotation not found. Refresh the quotation list and try again.');
     if (bookingId && !booking) throw new Error('Booking not found. Refresh the booking list and try again.');
+    if (quote && quote.status !== 'Approved') {
+      throw new Error('Invoice not created: only an approved quotation can be converted into an invoice.');
+    }
+    if (booking && !quote) {
+      throw new Error('Invoice not created: a booking budget is indicative, not an approved price. Create and approve an itemized quotation first.');
+    }
 
     const baseCustomerName = customData?.customerName?.trim() || quote?.customerName?.trim() || booking?.customerName?.trim() || '';
     const baseCustomerPhone = customData?.customerPhone?.trim() || quote?.customerPhone?.trim() || booking?.customerPhone?.trim() || '';
