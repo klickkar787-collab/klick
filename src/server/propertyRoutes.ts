@@ -444,7 +444,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
 
     const csvCell = (value: unknown) => {
       let text = value instanceof Date ? value.toISOString() : String(value ?? '');
-      if (/^\\s*[=+\\-@]/.test(text)) text = `'${text}`;
+      if (/^\s*[=+\-@]/.test(text)) text = `'${text}`;
       return `"${text.replace(/"/g, '""')}"`;
     };
     try {
@@ -458,7 +458,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       const rows = result.rows.map((lead) => [lead.name, lead.phone,
         lead.source === 'property_marketplace' ? 'Property For Sale' : lead.source === 'contact_form' ? 'Website Contact Form' : lead.source === 'ai_chat' ? 'AI Chat' : lead.source || 'Other',
         lead.service_required, lead.location, lead.budget, lead.status, lead.created_at]);
-      const csv = [columns, ...rows].map((row) => row.map(csvCell).join(',')).join('\\r\\n');
+      const csv = [columns, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
       try {
         await pool.query(`INSERT INTO audit_log (actor_user_id, action, entity_type, metadata) VALUES ($1, 'lead.exported', 'lead', $2::jsonb)`,
           [res.locals.authUser.id, JSON.stringify({ source, status, searchApplied: Boolean(search), rowCount: rows.length })]);
@@ -466,7 +466,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="klickkar-enquiries-${new Date().toISOString().slice(0, 10)}.csv"`);
-      return res.send('\\uFEFF' + csv);
+      return res.send('\uFEFF' + csv);
     } catch (error) {
       console.error('Admin enquiry export failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to export enquiries.' });
