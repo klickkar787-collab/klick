@@ -274,7 +274,7 @@ export const PaymentModal: React.FC = () => {
                   <button
                     key={m.id}
                     type="button"
-                    disabled={isDisabled}
+                    disabled={isDisabled || Boolean(m.disabled)}
                     onClick={() => !m.disabled && setPaymentMode(m.id)}
                     className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all ${
                       isSelected
@@ -302,11 +302,11 @@ export const PaymentModal: React.FC = () => {
                 <span>Online gateway not connected</span>
               </div>
               <p className="text-[11px] text-slate-600">
-                You will be charged <strong>{formatINR(effectiveAmount)}</strong> securely through our payment gateway. Supports all Indian Credit/Debit cards, NetBanking (SBI, HDFC, ICICI, Kotak, Axis), and instant UPI intents.
+                Online checkout is not configured yet. No charge will be made from this screen; use a verified offline payment and ask an admin to record it after funds are received.
               </p>
               <div className="flex items-center gap-2 pt-1 text-[11px] text-emerald-700 font-semibold">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>256-bit SSL encrypted • Instant official tax receipt generation</span>
+                <span>Online gateway integration pending • No transaction initiated</span>
               </div>
             </div>
           )}
