@@ -234,6 +234,52 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     } finally { client?.release(); }
   });
 
+  router.patch('/bookings/:id/status', requireAuthenticated(pool), async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({error:'Request origin could not be verified.'});
+    if (!UUID.test(req.params.id)) return res.status(400).json({error:'Invalid booking ID.'});
+    const body = record(req.body) ? req.body : {};
+    const allowed = ['Requested','Pending','Under Review','Quote Sent','Accepted','Scheduled','In Progress','Completed','Cancelled','Rejected','Awaiting Information'];
+    const requestedStatus = text(body.status,40);
+    const status = requestedStatus === 'Requested' ? 'Pending' : requestedStatus;
+    const notes = body.notes === undefined ? undefined : text(body.notes,2000);
+    const progress = body.progress === undefined ? undefined : amount(body.progress);
+    if (!allowed.includes(requestedStatus) || (body.notes !== undefined && typeof body.notes !== 'string')
+      || (body.progress !== undefined && (progress === null || progress > 100))) {
+      return res.status(400).json({error:'Invalid booking status, notes or progress value.'});
+    }
+    if (res.locals.authUser.role !== 'admin' && res.locals.authUser.role !== 'provider') {
+      return res.status(403).json({error:'Only admins or assigned providers can update booking status.'});
+    }
+    let client:PoolClient|undefined;
+    try {
+      client=await pool.connect(); await client.query('BEGIN');
+      const result=await client.query(`SELECT id,assigned_provider_id,metadata FROM bookings WHERE id=$1 FOR UPDATE`,[req.params.id]);
+      const booking=result.rows[0];
+      if(!booking){await client.query('ROLLBACK');return res.status(404).json({error:'Booking not found.'});}
+      if(res.locals.authUser.role==='provider'){
+        const assigned=await client.query(`SELECT 1 FROM service_providers WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1`,
+          [booking.assigned_provider_id,res.locals.authUser.id]);
+        if(!assigned.rows[0]){await client.query('ROLLBACK');return res.status(403).json({error:'This booking is not assigned to your provider account.'});}
+      }
+      const metadata=record(booking.metadata)?booking.metadata:{};
+      const nextMetadata={...metadata,
+        ...(notes !== undefined ? {statusNotes:notes} : {}),
+        ...(progress !== undefined ? {progressPercentage:progress} : {})};
+      await client.query(`UPDATE bookings SET status=$2,metadata=$3::jsonb,updated_at=now() WHERE id=$1`,
+        [req.params.id,status,JSON.stringify(nextMetadata)]);
+      await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+        VALUES ($1,'booking.status_updated','booking',$2,$3::jsonb)`,
+        [res.locals.authUser.id,req.params.id,JSON.stringify({status,progress:progress ?? null})]);
+      await client.query('COMMIT');
+      return res.json({success:true,bookingId:req.params.id,status:status==='Pending'?'Requested':status,
+        notes:nextMetadata.statusNotes || '',progressPercentage:nextMetadata.progressPercentage ?? null});
+    }catch(error){
+      if(client)await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Booking status update failed:',error instanceof Error?error.message:'Unknown error');
+      return res.status(503).json({error:'Unable to update booking status.'});
+    }finally{client?.release();}
+  });
+
   router.post('/quotations', requireAuthenticated(pool), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     const input = parseQuoteInput(req.body);
