@@ -46,6 +46,7 @@ export const PaymentModal: React.FC = () => {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [paymentError, setPaymentError] = useState('');
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
 
   if (!activePaymentModal || !activePaymentModal.isOpen) return null;
 
@@ -104,6 +105,7 @@ export const PaymentModal: React.FC = () => {
         bookingId: invoice.bookingId || booking?.id,
         bookingNumber: booking?.bookingNumber,
         invoiceId: invoice.id,
+        idempotencyKey,
         invoiceNumber: invoice.invoiceNumber,
         quotationId: invoice.quotationId || quotation?.id,
         customerName,
@@ -268,7 +270,7 @@ export const PaymentModal: React.FC = () => {
               ].map((m) => {
                 const Icon = m.icon;
                 const isSelected = paymentMode === m.id;
-                const isDisabled = m.id === 'Cash on Site' && !settings.paymentTerms?.allowCashOnSite;
+                const isDisabled = Boolean(m.disabled) || (m.id === 'Cash on Site' && !settings.paymentTerms?.allowCashOnSite);
 
                 return (
                   <button
