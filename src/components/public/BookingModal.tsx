@@ -5,8 +5,6 @@ import confetti from 'canvas-confetti';
 import {
   X,
   FileText,
-  Calendar,
-  Clock,
   MapPin,
   Phone,
   Mail,
@@ -66,7 +64,7 @@ export const BookingModal: React.FC = () => {
         `Urgency requested: ${urgency}`,
         customerEmail.trim() ? `Email: ${customerEmail.trim()}` : '',
         description.trim() ? `Requirement details: ${description.trim()}` : '',
-      ].filter(Boolean).join('\\n');
+      ].filter(Boolean).join('\n');
 
       const lead = await addTelegramLead({
         name: customerName.trim(),
@@ -218,9 +216,10 @@ export const BookingModal: React.FC = () => {
                 <div className="relative">
                   <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="tel"
                     required
-                    placeholder="+91 96546 10640"
+                    placeholder="Enter 10-digit mobile number"
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
                     className="w-full text-sm border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 focus:outline-hidden focus:border-blue-600 font-mono"
