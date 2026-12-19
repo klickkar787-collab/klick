@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canRejectQuotation, canAssignProviderToBooking } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canRejectQuotation, canAssignProviderToBooking, lockBookingForPaymentReconciliation } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 test('accepts a configured service mapping', () => {
@@ -216,4 +216,13 @@ test('customers may reject only sent quotations while admins may reject drafts o
 test('provider assignment is blocked for terminal booking states', () => {
   for (const status of ['Completed', 'Cancelled', 'Rejected']) assert.equal(canAssignProviderToBooking(status), false);
   for (const status of ['Pending', 'Under Review', 'Quote Sent', 'Accepted', 'Scheduled', 'In Progress', 'Awaiting Information']) assert.equal(canAssignProviderToBooking(status), true);
+});
+
+
+test('manual payment reconciliation locks the booking before recalculating aggregate totals', async () => {
+  const calls: Array<{ sql: string; values?: unknown[] }> = [];
+  const client = { query: async (sql: string, values?: unknown[]) => { calls.push({ sql, values }); return { rows: [] }; } } as any;
+  await lockBookingForPaymentReconciliation(client, '123e4567-e89b-42d3-a456-426614174000');
+  assert.match(calls[0].sql, /FROM bookings WHERE id=\$1 FOR UPDATE/);
+  assert.deepEqual(calls[0].values, ['123e4567-e89b-42d3-a456-426614174000']);
 });
