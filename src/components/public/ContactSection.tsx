@@ -154,7 +154,7 @@ export const ContactSection: React.FC = () => {
           {/* Right: Instant Direct Message Form */}
           <div className="lg:col-span-7 bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200">
             <h3 className="text-lg font-bold text-slate-900 mb-2">
-              Send a Direct Message to Noida Site Manager
+              Send a Project Enquiry to KlickKar
             </h3>
             <p className="text-xs text-slate-500 mb-6">
               Submit your details to record a website enquiry for the KlickKar team. No email or Telegram notification is sent yet.
