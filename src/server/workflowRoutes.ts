@@ -309,7 +309,16 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     try{
       client=await pool.connect();await client.query('BEGIN');
       const prior=await client.query(`SELECT id,receipt_number,status FROM payment_records WHERE idempotency_key=$1`,[key]);
-      if(prior.rows[0]){\n        const priorFull=await client.query(\`SELECT id,receipt_number,status,invoice_id,amount FROM payment_records WHERE idempotency_key=$1\`,[key]);\n        const existing=priorFull.rows[0];\n        if(existing.invoice_id!==invoiceId || Number(existing.amount)!==paid){await client.query('ROLLBACK');return res.status(409).json({error:'Idempotency key was already used for a different payment.'});}\n        await client.query('COMMIT');return res.status(200).json({payment:existing,duplicate:true});\n      }
+      if (prior.rows[0]) {
+        const priorFull = await client.query(`SELECT id, receipt_number, status, invoice_id, amount FROM payment_records WHERE idempotency_key=$1`, [key]);
+        const existing = priorFull.rows[0];
+        if (existing.invoice_id !== invoiceId || Number(existing.amount) !== paid) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: 'Idempotency key was already used for a different payment.' });
+        }
+        await client.query('COMMIT');
+        return res.status(200).json({ payment: existing, duplicate: true });
+      }
       const inv=await client.query(`SELECT id,invoice_number,booking_id,total,payment_status,metadata FROM invoices WHERE id=$1 FOR UPDATE`,[invoiceId]);
       const invoice=inv.rows[0];
       if(!invoice){await client.query('ROLLBACK');return res.status(404).json({error:'Invoice not found.'});}
