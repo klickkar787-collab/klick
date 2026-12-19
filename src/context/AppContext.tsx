@@ -1150,15 +1150,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (items.length === 0) {
       throw new Error('Invoice not created: add at least one priced line item or create it from a quotation.');
     }
-    const invalidItem = items.some((item) =>
-      !item.description?.trim() ||
-      !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0 ||
-      !Number.isFinite(Number(item.taxableValue)) || Number(item.taxableValue) < 0 ||
-      !Number.isFinite(Number(item.cgstAmount)) ||
-      !Number.isFinite(Number(item.sgstAmount)) ||
-      !Number.isFinite(Number(item.igstAmount)) ||
-      !Number.isFinite(Number(item.total)) || Number(item.total) <= 0
-    );
+    const invalidItem = items.some((item) => {
+      const taxableValue = Number(item.taxableValue);
+      const cgstAmount = Number(item.cgstAmount);
+      const sgstAmount = Number(item.sgstAmount);
+      const igstAmount = Number(item.igstAmount);
+      const total = Number(item.total);
+      const gstAmounts = [cgstAmount, sgstAmount, igstAmount];
+      const calculatedTotal = taxableValue + cgstAmount + sgstAmount + igstAmount;
+      return !item.description?.trim() ||
+        !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0 ||
+        !Number.isFinite(taxableValue) || taxableValue <= 0 ||
+        !Number.isFinite(Number(item.unitPrice)) || Number(item.unitPrice) < 0 ||
+        !Number.isFinite(Number(item.gstRate)) || Number(item.gstRate) < 0 ||
+        gstAmounts.some((amount) => !Number.isFinite(amount) || amount < 0) ||
+        !Number.isFinite(total) || total <= 0 ||
+        Math.abs(total - calculatedTotal) > 0.02;
+    });
     if (invalidItem) {
       throw new Error('Invoice not created: every line item must have a description, valid quantity and calculated amount.');
     }
