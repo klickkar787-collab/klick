@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { PropertyCategory, PropertyListing } from '../../types';
 import { useApp } from '../../context/AppContext';
 
@@ -28,6 +28,17 @@ export const PropertyPage: React.FC = () => {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!selected && !enquiry) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (enquiry && !submitting) setEnquiry(null);
+      else if (selected) setSelected(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selected, enquiry, submitting]);
 
   const visible = useMemo(() => properties.filter((property) => {
     const matchesCategory = category === 'all' || property.category === category;
@@ -92,7 +103,7 @@ export const PropertyPage: React.FC = () => {
               <button key={item.value} type="button" onClick={() => setCategory(item.value)} className={`shrink-0 px-3 py-2 rounded-full text-xs font-bold border ${category === item.value ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{item.label}</button>
             ))}
           </div>
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by property or location..." className="w-full lg:max-w-xs bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm" />
+          <input aria-label="Search properties by title, category or location" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by property or location..." className="w-full lg:max-w-xs bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm" />
         </div>
 
         {propertyLoadStatus === 'loaded' && <p className="text-xs text-slate-500">Showing {visible.length} published {visible.length === 1 ? 'listing' : 'listings'} for sale.</p>}
@@ -140,7 +151,7 @@ export const PropertyPage: React.FC = () => {
       {selected && (
         <div role="dialog" aria-modal="true" aria-labelledby="property-details-title" className="fixed inset-0 z-[90] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center" onClick={() => setSelected(null)}>
           <div className="bg-white rounded-2xl w-full max-w-3xl p-5 sm:p-7 space-y-4" onClick={(event) => event.stopPropagation()}>
-            <div className="flex justify-between gap-3"><h2 id="property-details-title" className="text-xl font-black">{selected.title}</h2><button type="button" onClick={() => setSelected(null)} className="text-slate-500 font-bold">Close</button></div>
+            <div className="flex justify-between gap-3"><h2 id="property-details-title" className="text-xl font-black">{selected.title}</h2><button type="button" aria-label="Close property details" onClick={() => setSelected(null)} className="text-slate-500 font-bold">Close</button></div>
             {selected.imageUrl && <img src={selected.imageUrl} alt={selected.title} className="w-full max-h-80 object-cover rounded-xl" />}
             {selected.additionalImages?.length > 0 && <div className="grid grid-cols-3 gap-2">{selected.additionalImages.map((url) => <img key={url} src={url} alt="" className="w-full h-24 object-cover rounded-lg" loading="lazy" />)}</div>}
             <p className="text-sm text-slate-600">{selected.description}</p>
@@ -156,15 +167,15 @@ export const PropertyPage: React.FC = () => {
       {enquiry && (
         <div role="dialog" aria-modal="true" aria-labelledby="property-enquiry-title" className="fixed inset-0 z-[95] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center">
           <div className="bg-white rounded-2xl w-full max-w-lg p-5 sm:p-7">
-            <div className="flex justify-between items-center gap-3 mb-4"><h2 id="property-enquiry-title" className="text-lg font-black">Property Enquiry</h2><button type="button" onClick={() => setEnquiry(null)} className="text-slate-500 font-bold">Close</button></div>
+            <div className="flex justify-between items-center gap-3 mb-4"><h2 id="property-enquiry-title" className="text-lg font-black">Property Enquiry</h2><button type="button" aria-label="Close property enquiry" onClick={() => !submitting && setEnquiry(null)} disabled={submitting} className="text-slate-500 font-bold disabled:opacity-50">Close</button></div>
             {success ? <div className="p-5 bg-emerald-50 text-emerald-800 rounded-xl text-sm font-semibold">Thank you. Aapki enquiry website par record ho gayi hai. KlickKar team ise Admin enquiry panel mein review kar sakti hai.</div> : (
               <form onSubmit={submitEnquiry} className="space-y-3">
                 <p className="text-xs text-slate-500">{enquiry.title} · {enquiry.location}</p>
                 <label className="block text-xs font-bold">Name *
-                  <input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
+                  <input required autoComplete="name" maxLength={120} value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
                 </label>
                 <label className="block text-xs font-bold">Mobile number *
-                  <input required inputMode="tel" maxLength={16} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
+                  <input required type="tel" inputMode="tel" autoComplete="tel" maxLength={16} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
                 </label>
                 <label className="block text-xs font-bold">Notes
                   <textarea rows={3} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" placeholder="Site visit / property details..." />
