@@ -918,6 +918,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!response.ok || !payload?.user) throw new Error(payload?.error || 'Unable to create user account.');
     const user: UserAccount = { ...payload.user, password: '' };
     setUsers((previous) => [user, ...previous.filter((item) => item.id !== user.id)]);
+    if (user.role === 'provider') {
+      const snapshotResponse = await fetch('/api/workflows/snapshot', { credentials: 'same-origin', cache: 'no-store' });
+      const snapshot = await snapshotResponse.json().catch(() => null);
+      if (snapshotResponse.ok && Array.isArray(snapshot?.providers)) {
+        const dbProviders: ServiceProvider[] = snapshot.providers.map((row: any) => ({
+          id: String(row.id), name: String(row.display_name || ''),
+          phone: String(row.phone || ''), email: String(row.email || ''),
+          specialization: Array.isArray(row.specialties) ? row.specialties.map(String) : [],
+          rating: 0, completedJobs: 0, activeJobs: 0, experienceYears: 0,
+          status: row.status === 'active' ? 'Active' : 'Offline',
+          panNumber: String(row.profile?.panNumber || ''),
+        }));
+        if (dbProviders.length) setProviders(dbProviders);
+      }
+    }
     return user;
   };
 
