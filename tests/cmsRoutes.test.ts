@@ -97,7 +97,7 @@ const validCmsBundle = {
     aboutDescription: 'Company information',
     footerNotice: 'Terms apply',
     testimonials: [{ id: 't-1', quote: 'Great service', author: 'Customer', rating: 5 }],
-    clients: [{ id: 'c-1', name: 'Client', logoUrl: 'https://example.test/logo.png' }],
+    clients: [{ id: 'c-1', name: 'Client', logoUrl: 'https://example.test/logo.png', websiteUrl: 'https://example.test/' }],
   },
 };
 
