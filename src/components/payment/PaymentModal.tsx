@@ -32,7 +32,6 @@ import confetti from 'canvas-confetti';
 import {
   X,
   CreditCard,
-  QrCode,
   Building,
   Landmark,
   CheckCircle2,
@@ -363,21 +362,17 @@ export const PaymentModal: React.FC = () => {
           {/* 2. UPI / QR Code */}
           {paymentMode === 'UPI' && (
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-4">
-              <div className="flex flex-col sm:flex-row items-center gap-4">
-                {/* Simulated QR Box */}
-                <div className="bg-white p-3 rounded-2xl border-2 border-slate-300 shadow-sm text-center shrink-0">
-                  <div className="w-28 h-28 bg-slate-900 rounded-xl flex items-center justify-center text-white text-[11px] font-mono p-2">
-                    <div className="space-y-1">
-                      <QrCode className="w-12 h-12 mx-auto text-white" />
-                      <div className="text-[9px] text-emerald-400">BHIM UPI QR</div>
-                    </div>
-                  </div>
-                  <span className="text-[10px] text-slate-500 block mt-1">Scan via any UPI App</span>
+              <div className="flex flex-col sm:flex-row items-start gap-4">
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 sm:max-w-44 shrink-0">
+                  <div className="text-xs font-bold text-amber-900">UPI QR unavailable</div>
+                  <p className="text-[11px] text-amber-800 mt-1">
+                    No verified scannable QR is configured here. Use the UPI ID shown and confirm the beneficiary in your UPI app before paying.
+                  </p>
                 </div>
 
                 <div className="space-y-2 flex-1">
                   <div>
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">Official Kotak VPA / UPI ID:</span>
+                    <span className="text-[10px] text-slate-400 font-bold uppercase block">UPI ID:</span>
                     <div className="flex items-center gap-2 mt-0.5">
                       <code className="bg-white px-3 py-1.5 rounded-lg border border-slate-200 font-mono font-bold text-slate-900 text-xs">
                         mitakshinfra@kotak
