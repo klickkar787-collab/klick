@@ -307,21 +307,59 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       }
       const id=randomUUID();
       const invoiceNumber=`KK-INV-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
-      const metadata={...meta,placeOfSupply,invoiceDate:new Date().toISOString().slice(0,10),items:meta.items};
+      const quoteItems = meta.items as Record<string, unknown>[];
+      const subtotal = Number(quote.subtotal);
+      const discount = Number(meta.discount || 0);
+      const gstRate = Number(meta.gstRate || 0);
+      if (!Number.isFinite(subtotal) || subtotal <= 0 || !Number.isFinite(discount) || discount < 0
+        || discount > subtotal || !Number.isFinite(gstRate) || gstRate < 0 || gstRate > 28) {
+        await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation totals are invalid.'});
+      }
+      let discountAllocated = 0;
+      const invoiceItems = quoteItems.map((item, index) => {
+        const quantity = Number(item.quantity), unitPrice = Number(item.unitPrice);
+        const lineBase = Math.round(quantity * unitPrice * 100) / 100;
+        const share = index === quoteItems.length - 1
+          ? Math.round((discount - discountAllocated) * 100) / 100
+          : Math.round((discount * lineBase / subtotal) * 100) / 100;
+        discountAllocated += share;
+        const taxableValue = Math.max(0, Math.round((lineBase - share) * 100) / 100);
+        const tax = Math.round(taxableValue * gstRate) / 100;
+        const intra = meta.gstType === 'CGST_SGST';
+        const cgstAmount = intra ? Math.round(tax / 2 * 100) / 100 : 0;
+        const sgstAmount = intra ? Math.round((tax - cgstAmount) * 100) / 100 : 0;
+        const igstAmount = intra ? 0 : tax;
+        return {
+          id: randomUUID(), description: text(item.description, 500), hsnSac: text(item.hsnSac, 40),
+          quantity, unit: text(item.unit, 40), unitPrice, taxableValue, gstRate,
+          cgstRate: intra ? gstRate / 2 : 0, cgstAmount,
+          sgstRate: intra ? gstRate / 2 : 0, sgstAmount,
+          igstRate: intra ? 0 : gstRate, igstAmount,
+          total: Math.round((taxableValue + cgstAmount + sgstAmount + igstAmount) * 100) / 100,
+        };
+      });
+      const computedTotal = Math.round(invoiceItems.reduce((sum, item) => sum + item.total, 0) * 100) / 100;
+      const roundingDelta = Math.round((Number(quote.total) - computedTotal) * 100) / 100;
+      if (Math.abs(roundingDelta) > 0.02) {
+        await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation line items do not reconcile to the approved total.'});
+      }
+      if (roundingDelta !== 0 && invoiceItems.length) {
+        const last = invoiceItems[invoiceItems.length - 1];
+        if (meta.gstType === 'IGST') last.igstAmount = Math.round((last.igstAmount + roundingDelta) * 100) / 100;
+        else last.sgstAmount = Math.round((last.sgstAmount + roundingDelta) * 100) / 100;
+        last.total = Math.round((last.total + roundingDelta) * 100) / 100;
+      }
+      const metadata={...meta,placeOfSupply,invoiceDate:new Date().toISOString().slice(0,10),items:quoteItems,invoiceItems,paidAmount:0};
       const inv=await client.query(
         `INSERT INTO invoices (id,invoice_number,booking_id,quotation_id,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,notes,created_by,metadata)
          VALUES ($1,$2,$3,$4,'Issued','Unpaid',$5,$6,$7,now(),now()+interval '15 days',$8,$9,$10::jsonb)
          RETURNING id,invoice_number,booking_id,quotation_id,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,metadata`,
         [id,invoiceNumber,quote.booking_id,quote.id,quote.subtotal,quote.tax_amount,quote.total,text(meta.providerNotes,2000),res.locals.authUser.id,JSON.stringify(metadata)]);
-      const items=meta.items as Record<string,unknown>[];
-      for(let i=0;i<items.length;i++){
-        const item=items[i], qty=Number(item.quantity), unitPrice=Number(item.unitPrice);
-        if(!Number.isFinite(qty)||qty<=0||!Number.isFinite(unitPrice)||unitPrice<0){
-          await client.query('ROLLBACK');return res.status(409).json({error:'Quotation contains invalid line items.'});
-        }
+      for(let i=0;i<invoiceItems.length;i++){
+        const item=invoiceItems[i];
         await client.query(`INSERT INTO invoice_items (invoice_id,description,quantity,unit_price,line_total,sort_order)
           VALUES ($1,$2,$3,$4,$5,$6)`,
-          [id,text(item.description,500),qty,unitPrice,Math.round(qty*unitPrice*100)/100,i]);
+          [id,item.description,item.quantity,item.unitPrice,item.total,i]);
       }
       await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
         VALUES ($1,'invoice.created_from_quotation','invoice',$2,$3::jsonb)`,
