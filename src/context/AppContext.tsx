@@ -205,7 +205,7 @@ interface AppContextType {
     notes?: string
   ) => void;
 
-  addTelegramLead: (data: { name: string; phone: string; serviceRequired: string; location: string; budget: string; initialMessage?: string }) => TelegramLead;
+  addTelegramLead: (data: { name: string; phone: string; serviceRequired: string; location: string; budget: string; initialMessage?: string }) => Promise<TelegramLead>;
   replyToTelegramLead: (leadId: string, message: string, sender?: 'admin' | 'bot') => void;
   propertyLeadsHasMore: boolean;
   propertyLeadsLoading: boolean;
@@ -355,7 +355,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!requestIsActive()) return;
       const databaseLeads: TelegramLead[] = payload.enquiries.map((row: any) => ({
         id: row.id,
-        source: row.source === 'ai_chat' ? 'ai_chat' : 'property_marketplace',
+        source: row.source === 'ai_chat' ? 'ai_chat' : row.source === 'contact_form' ? 'contact_form' : 'property_marketplace',
         telegramChatId: '',
         name: row.name || 'Website enquiry',
         phone: row.phone || '',
@@ -1227,17 +1227,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Telegram Leads
-  const addTelegramLead = (data: {
+  const addTelegramLead = async (data: {
     name: string;
     phone: string;
     serviceRequired: string;
     location: string;
     budget: string;
     initialMessage?: string;
-  }): TelegramLead => {
+  }): Promise<TelegramLead> => {
+    const response = await fetch('/api/properties/contact-leads', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        lead: {
+          name: data.name,
+          phone: data.phone,
+          serviceRequired: data.serviceRequired,
+          location: data.location,
+          budget: data.budget,
+          message: data.initialMessage || `Interested in ${data.serviceRequired} at ${data.location}.`,
+        },
+      }),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.success || !payload?.leadId) {
+      throw new Error(payload?.error || 'Unable to submit your enquiry. Please try again.');
+    }
+
     const newLead: TelegramLead = {
-      id: `lead-tg-${Date.now()}`,
-      // This is an in-site preview, not a Telegram account or chat.
+      id: String(payload.leadId),
+      source: 'contact_form',
       telegramChatId: '',
       username: '',
       name: data.name,
@@ -1246,22 +1266,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       location: data.location,
       budget: data.budget,
       status: 'New',
-      createdAt: new Date().toISOString(),
-      chatHistory: [
-        {
-          sender: 'user',
-          message: data.initialMessage || `Interested in ${data.serviceRequired} at ${data.location}. Budget: ${data.budget}`,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-        {
-          sender: 'bot',
-          message: `This enquiry was saved in the local website preview only. No Telegram message or team notification was sent.`,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ],
+      createdAt: payload.createdAt || new Date().toISOString(),
+      chatHistory: [{
+        sender: 'user',
+        message: data.initialMessage || `Interested in ${data.serviceRequired} at ${data.location}.`,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      }],
     };
-
-    setLeads((prev) => [newLead, ...prev]);
+    setLeads((previous) => [newLead, ...previous.filter((lead) => lead.id !== newLead.id)]);
     return newLead;
   };
 
