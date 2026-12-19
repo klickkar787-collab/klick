@@ -297,7 +297,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     const notes = body.notes === undefined ? undefined : text(body.notes,2000);
     const progress = body.progress === undefined ? undefined : amount(body.progress);
     if (!allowed.includes(requestedStatus) || (body.notes !== undefined && typeof body.notes !== 'string')
-      || (body.progress !== undefined && (progress === null || progress > 100))) {
+      || (body.progress !== undefined && (progress === null || progress === undefined || progress > 100))) {
       return res.status(400).json({error:'Invalid booking status, notes or progress value.'});
     }
     if (res.locals.authUser.role !== 'admin' && res.locals.authUser.role !== 'provider') {
