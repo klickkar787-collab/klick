@@ -215,6 +215,7 @@ export interface Booking {
 
 export interface TelegramLead {
   id: string;
+  source?: 'property_marketplace' | 'ai_chat' | 'telegram' | 'local_preview' | string;
   telegramChatId: string;
   username?: string;
   name: string;
