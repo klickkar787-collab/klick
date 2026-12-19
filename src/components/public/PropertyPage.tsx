@@ -157,7 +157,7 @@ export const PropertyPage: React.FC = () => {
         <div className="fixed inset-0 z-[95] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center">
           <div className="bg-white rounded-2xl w-full max-w-lg p-5 sm:p-7">
             <div className="flex justify-between items-center gap-3 mb-4"><h2 className="text-lg font-black">Property Enquiry</h2><button type="button" onClick={() => setEnquiry(null)} className="text-slate-500 font-bold">Close</button></div>
-            {success ? <div className="p-5 bg-emerald-50 text-emerald-800 rounded-xl text-sm font-semibold">Thank you. Aapki enquiry record ho gayi hai. KlickKar team follow-up karegi.</div> : (
+            {success ? <div className="p-5 bg-emerald-50 text-emerald-800 rounded-xl text-sm font-semibold">Thank you. Aapki enquiry website par record ho gayi hai. KlickKar team ise Admin enquiry panel mein review kar sakti hai.</div> : (
               <form onSubmit={submitEnquiry} className="space-y-3">
                 <p className="text-xs text-slate-500">{enquiry.title} · {enquiry.location}</p>
                 <label className="block text-xs font-bold">Name *
