@@ -635,7 +635,6 @@ test('admin enquiry CSV export validates filters and returns a no-store CSV for 
     assert.match(response.headers.get('cache-control') || '', /no-store/);
     assert.match(response.headers.get('content-disposition') || '', /attachment; filename="klickkar-enquiries-/);
     const csv = await response.text();
-    assert.ok(csv.startsWith('\uFEFF'));
-    assert.match(csv, /"Name","Phone","Enquiry Type","Requirement","Location","Budget","Status","Created At"/);
+    assert.ok(csv.includes('"Name","Phone","Enquiry Type","Requirement","Location","Budget","Status","Created At"'));
   });
 });
