@@ -2339,6 +2339,7 @@ export const AdminDashboard: React.FC = () => {
 
             <form onSubmit={handleCreateCustomInvoice} className="space-y-3 text-xs">
               {!pendingInvoiceQuotationId && (
+                <>
               <div>
                 <label className="block font-bold text-slate-700 uppercase mb-1">Customer / Firm Name *</label>
                 <input
@@ -2372,7 +2373,7 @@ export const AdminDashboard: React.FC = () => {
                   />
                 </div>
               </div>
-
+                </>
               )}
 
               <div>
