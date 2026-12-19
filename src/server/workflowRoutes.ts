@@ -138,18 +138,10 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         pool.query(`SELECT b.*, COALESCE((SELECT SUM(p.amount) FROM payment_records p
           WHERE p.booking_id=b.id AND p.status IN ('Paid','Partially Paid')),0) AS paid_amount
           FROM bookings b ORDER BY b.created_at DESC LIMIT 500`),
-        pool.query(`SELECT q.*, COALESCE(jsonb_agg(jsonb_build_object(
-          'id',qi.id,'description',qi.description,'quantity',qi.quantity,
-          'unitPrice',qi.unit_price,'amount',qi.line_total,'type',COALESCE(qi.sort_order,0)
-        ) ORDER BY qi.sort_order) FILTER (WHERE qi.id IS NOT NULL),'[]'::jsonb) AS line_items
-          FROM quotations q LEFT JOIN quotation_items qi ON qi.quotation_id=q.id
-          GROUP BY q.id ORDER BY q.created_at DESC LIMIT 500`),
-        pool.query(`SELECT i.*, COALESCE(jsonb_agg(jsonb_build_object(
-          'id',ii.id,'description',ii.description,'quantity',ii.quantity,
-          'unitPrice',ii.unit_price,'total',ii.line_total
-        ) ORDER BY ii.sort_order) FILTER (WHERE ii.id IS NOT NULL),'[]'::jsonb) AS line_items
-          FROM invoices i LEFT JOIN invoice_items ii ON ii.invoice_id=i.id
-          GROUP BY i.id ORDER BY i.created_at DESC LIMIT 500`),
+        pool.query(`SELECT q.*, COALESCE(q.metadata->'items','[]'::jsonb) AS line_items
+          FROM quotations q ORDER BY q.created_at DESC LIMIT 500`),
+        pool.query(`SELECT i.*, COALESCE(i.metadata->'items','[]'::jsonb) AS line_items
+          FROM invoices i ORDER BY i.created_at DESC LIMIT 500`),
         pool.query(`SELECT p.*, i.invoice_number, b.booking_number,
           COALESCE(i.metadata->>'customerName',b.customer_name,'') AS customer_name,
           COALESCE(i.metadata->>'customerPhone',b.customer_phone,'') AS customer_phone,
