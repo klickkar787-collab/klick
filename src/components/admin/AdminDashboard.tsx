@@ -169,7 +169,7 @@ export const AdminDashboard: React.FC = () => {
   const [newInvPhone, setNewInvPhone] = useState('');
   const [newInvAddress, setNewInvAddress] = useState('');
   const [newInvGstin, setNewInvGstin] = useState('');
-  const [newInvPlaceOfSupply, setNewInvPlaceOfSupply] = useState('09-Uttar Pradesh');
+  const [newInvPlaceOfSupply, setNewInvPlaceOfSupply] = useState('');
   const [newInvDesc, setNewInvDesc] = useState('');
   const [newInvHsn, setNewInvHsn] = useState('7308');
   const [newInvAmount, setNewInvAmount] = useState<number>(0);
@@ -464,7 +464,11 @@ export const AdminDashboard: React.FC = () => {
       window.alert('Please enter the customer name, billing address, item description and a valid amount before creating the invoice.');
       return;
     }
-    const stateCode = newInvPlaceOfSupply.split('-')[0] || '09';
+    if (!/^\\d{2}-.+/.test(newInvPlaceOfSupply)) {
+      window.alert('Please select the actual place of supply before calculating GST. No state will be assumed.');
+      return;
+    }
+    const stateCode = newInvPlaceOfSupply.slice(0, 2);
     const gstBreak = calculateGSTBreakdown(newInvAmount, stateCode, 18);
 
     const items: InvoiceItem[] = [
@@ -2354,10 +2358,12 @@ export const AdminDashboard: React.FC = () => {
               <div>
                 <label className="block font-bold text-slate-700 uppercase mb-1">Place of Supply *</label>
                 <select
+                  required
                   value={newInvPlaceOfSupply}
                   onChange={(e) => setNewInvPlaceOfSupply(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold"
                 >
+                  <option value="">Select actual state / place of supply</option>
                   <option value="09-Uttar Pradesh">09-Uttar Pradesh (Intra-State: CGST 9% + SGST 9%)</option>
                   <option value="07-Delhi">07-Delhi (Inter-State: IGST 18%)</option>
                   <option value="06-Haryana">06-Haryana (Inter-State: IGST 18%)</option>
