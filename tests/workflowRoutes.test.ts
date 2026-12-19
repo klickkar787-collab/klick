@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 test('accepts a configured service mapping', () => {
@@ -152,4 +152,23 @@ test('workflow snapshot rejects unauthenticated customer requests before queryin
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
+});
+
+test('pending Cashfree checkout is detected for an invoice before manual payment recording', async () => {
+  const calls: Array<{ sql: string; values?: unknown[] }> = [];
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      calls.push({ sql, values });
+      return { rows: [{ id: 'pending-payment' }] };
+    },
+  } as any;
+  assert.equal(await hasPendingCashfreeCheckout(client, '123e4567-e89b-42d3-a456-426614174000'), true);
+  assert.match(calls[0].sql, /payment_mode='Cashfree'/);
+  assert.match(calls[0].sql, /status='Pending'/);
+  assert.deepEqual(calls[0].values, ['123e4567-e89b-42d3-a456-426614174000']);
+});
+
+test('manual payment guard allows invoices without pending Cashfree checkout', async () => {
+  const client = { query: async () => ({ rows: [] }) } as any;
+  assert.equal(await hasPendingCashfreeCheckout(client, '123e4567-e89b-42d3-a456-426614174000'), false);
 });
