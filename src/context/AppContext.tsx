@@ -278,6 +278,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const cmsSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const cmsSaveVersion = useRef(0);
   const aiLeadSubmissionRef = useRef<Set<string>>(new Set());
+  // Synchronous guard closes the gap before React state reflects a conversion.
+  const convertedLeadIdsRef = useRef<Set<string>>(new Set());
 
   // Dynamic Services CMS
   const [services, setServices] = useState<ServiceItem[]>(() => {
@@ -1556,6 +1558,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const convertLeadToBooking = (leadId: string): Booking => {
     const lead = leads.find((l) => l.id === leadId);
     if (!lead) throw new Error('Lead not found');
+    if (convertedLeadIdsRef.current.has(leadId)) {
+      throw new Error('This lead is already being converted or has been converted. Open the linked booking instead.');
+    }
     assertLeadCanConvert(lead);
 
     const budgetMatch = lead.budget.trim().match(/^(?:₹|rs\.?\s*)?([\d,]+(?:\.\d+)?)$/i);
@@ -1574,7 +1579,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('No matching service is configured for this lead. Map the lead to a service before converting it.');
     }
 
-    const newBooking = addBooking({
+    // Lock synchronously before creating the booking so rapid repeated clicks
+    // cannot run twice against the same pre-render React state.
+    convertedLeadIdsRef.current.add(leadId);
+    let newBooking: Booking;
+    try {
+      newBooking = addBooking({
       customerName: lead.name,
       customerPhone: lead.phone,
       customerEmail: '',
@@ -1588,7 +1598,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       description: `Converted from Lead (${lead.id}). Service: ${lead.serviceRequired}. Budget supplied: ${lead.budget}`,
       ...(Number.isSafeInteger(parsedBudget) && parsedBudget > 0 ? { budgetEstimate: parsedBudget } : {}),
       urgency: 'Standard',
-    });
+      });
+    } catch (error) {
+      convertedLeadIdsRef.current.delete(leadId);
+      throw error;
+    }
 
     setLeads((prev) =>
       prev.map((l) =>
