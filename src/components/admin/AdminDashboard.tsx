@@ -105,7 +105,7 @@ export const AdminDashboard: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<
     'overview' | 'services' | 'property' | 'content_offers' | 'bookings' | 'invoices' | 'quotations' | 'leads' | 'users_rbac' | 'settings'
-  >('overview');
+  >('property');
 
   const [bookingFilter, setBookingFilter] = useState<string>('All');
   const [invoiceFilter, setInvoiceFilter] = useState<string>('All');
