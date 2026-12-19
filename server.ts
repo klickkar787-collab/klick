@@ -8,6 +8,7 @@ import { createAuthRouter } from './src/server/authRoutes.ts';
 import { createAdminRouter } from './src/server/adminRoutes.ts';
 import { createCmsRouter } from './src/server/cmsRoutes.ts';
 import { createPropertyRouter } from './src/server/propertyRoutes.ts';
+import { createWorkflowRouter } from './src/server/workflowRoutes.ts';
 import { normalizeCapturedLead, type CapturedLead } from './src/server/leadCapture.ts';
 import { securityHeaders } from './src/server/securityHeaders.ts';
 
@@ -54,6 +55,7 @@ app.use('/api/auth', createAuthRouter(pool));
 app.use('/api/admin', createAdminRouter(pool));
 app.use('/api/cms', createCmsRouter(pool));
 app.use('/api/properties', createPropertyRouter(pool));
+app.use('/api/workflows', createWorkflowRouter(pool));
 
 const apiKey = process.env.GEMINI_API_KEY;
 let aiClient: GoogleGenAI | null = null;
