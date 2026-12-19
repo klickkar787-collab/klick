@@ -32,6 +32,14 @@ function dateOnly(value: unknown): string | null {
   const date = new Date(`${value}T00:00:00.000Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : null;
 }
+export function parseLeadConversionInput(value: unknown): { serviceName: string; serviceCategory: string } | null {
+  if (!record(value) || typeof value.serviceName !== 'string' || value.serviceName.length > 180
+    || typeof value.serviceCategory !== 'string' || value.serviceCategory.length > 100) return null;
+  const serviceName = text(value.serviceName, 180);
+  const serviceCategory = text(value.serviceCategory, 100);
+  return serviceName && serviceCategory ? { serviceName, serviceCategory } : null;
+}
+
 type QuoteItemInput = { description: string; hsnSac: string; quantity: number; unit: string; unitPrice: number; type: string };
 function parseQuoteInput(value: unknown) {
   if (!record(value) || !UUID.test(String(value.bookingId || ''))) return null;
@@ -294,14 +302,14 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     const invoiceId=text(body.invoiceId,64), mode=text(body.paymentMode,60);
     const paid=amount(body.amount), transactionRef=text(body.transactionReference,120);
     const key=text(body.idempotencyKey,64);
-    if(!UUID.test(invoiceId)||paid===null||paid<=0||!PAYMENT_MODES.includes(mode)||!UUID.test(key)){
+    if(!UUID.test(invoiceId)||paid===null||paid<=0||!PAYMENT_MODES.includes(mode)||!UUID.test(key)||body.status!=='Paid'){
       return res.status(400).json({error:'Valid invoice, positive amount, payment mode and idempotency key are required.'});
     }
     let client:PoolClient|undefined;
     try{
       client=await pool.connect();await client.query('BEGIN');
       const prior=await client.query(`SELECT id,receipt_number,status FROM payment_records WHERE idempotency_key=$1`,[key]);
-      if(prior.rows[0]){await client.query('COMMIT');return res.status(200).json({payment:prior.rows[0],duplicate:true});}
+      if(prior.rows[0]){\n        const priorFull=await client.query(\`SELECT id,receipt_number,status,invoice_id,amount FROM payment_records WHERE idempotency_key=$1\`,[key]);\n        const existing=priorFull.rows[0];\n        if(existing.invoice_id!==invoiceId || Number(existing.amount)!==paid){await client.query('ROLLBACK');return res.status(409).json({error:'Idempotency key was already used for a different payment.'});}\n        await client.query('COMMIT');return res.status(200).json({payment:existing,duplicate:true});\n      }
       const inv=await client.query(`SELECT id,invoice_number,booking_id,total,payment_status,metadata FROM invoices WHERE id=$1 FOR UPDATE`,[invoiceId]);
       const invoice=inv.rows[0];
       if(!invoice){await client.query('ROLLBACK');return res.status(404).json({error:'Invoice not found.'});}
