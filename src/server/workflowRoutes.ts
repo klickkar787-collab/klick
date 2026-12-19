@@ -45,10 +45,11 @@ export function parseQuoteInput(value: unknown) {
   if (!record(value) || !UUID.test(String(value.bookingId || ''))) return null;
   const validUntil = dateOnly(value.validUntil);
   const serviceCategory = text(value.serviceCategory, 120);
+  const placeOfSupply = text(value.placeOfSupply, 120);
   const gstRate = amount(value.gstRate);
   const discount = amount(value.discount ?? 0);
   if (!validUntil || validUntil < new Date().toISOString().slice(0, 10)
-    || !serviceCategory || gstRate === null || gstRate > 28 || discount === null
+    || !serviceCategory || !/^\\d{2}-.+/.test(placeOfSupply) || gstRate === null || gstRate > 28 || discount === null
     || !Array.isArray(value.items) || value.items.length < 1 || value.items.length > 100
     || !Array.isArray(value.terms) || value.terms.length > 40
     || !value.terms.every((v: unknown) => typeof v === 'string' && v.length <= 1000)) return null;
@@ -66,16 +67,16 @@ export function parseQuoteInput(value: unknown) {
   }
   const subtotal = Math.round(items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0) * 100) / 100;
   if (!Number.isFinite(subtotal) || subtotal <= 0 || discount > subtotal) return null;
-  if (value.gstType !== 'CGST_SGST' && value.gstType !== 'IGST') return null;
+  const gstType = placeOfSupply.slice(0, 2) === '09' ? 'CGST_SGST' : 'IGST';
   const taxable = subtotal - discount;
   const tax = Math.round(taxable * gstRate) / 100;
+  const cgstAmount = gstType === 'CGST_SGST' ? Math.round(tax / 2 * 100) / 100 : 0;
+  const sgstAmount = gstType === 'CGST_SGST' ? Math.round((tax - cgstAmount) * 100) / 100 : 0;
   const status = value.status === 'Sent' ? 'Sent' : 'Draft';
   return {
-    bookingId: String(value.bookingId), validUntil, serviceCategory, gstRate, discount,
-    gstType: value.gstType as 'CGST_SGST' | 'IGST', items, subtotal,
-    cgstAmount: value.gstType === 'CGST_SGST' ? Math.round(tax / 2 * 100) / 100 : 0,
-    sgstAmount: value.gstType === 'CGST_SGST' ? Math.round(tax / 2 * 100) / 100 : 0,
-    igstAmount: value.gstType === 'IGST' ? tax : 0,
+    bookingId: String(value.bookingId), validUntil, serviceCategory, placeOfSupply, gstRate, discount,
+    gstType, items, subtotal, cgstAmount, sgstAmount,
+    igstAmount: gstType === 'IGST' ? tax : 0,
     grandTotal: Math.round((taxable + tax) * 100) / 100,
     terms: (value.terms as string[]).map((v) => v.trim()).filter(Boolean),
     providerNotes: text(value.providerNotes, 2000), status,
