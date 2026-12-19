@@ -1363,13 +1363,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const lead = leads.find((l) => l.id === leadId);
     if (!lead) throw new Error('Lead not found');
 
-    const budgetDigits = lead.budget.replace(/[^0-9]/g, '');
-    const parsedBudget = budgetDigits ? Number.parseInt(budgetDigits, 10) : Number.NaN;
+    const budgetMatch = lead.budget.trim().match(/^(?:₹|rs\.?\s*)?([\d,]+(?:\.\d+)?)$/i);
+    const parsedBudget = budgetMatch ? Number(budgetMatch[1].replace(/,/g, '')) : Number.NaN;
+    const serviceRequirement = lead.serviceRequired.trim().toLowerCase();
+    if (!serviceRequirement) {
+      throw new Error('Add the required service to this lead before converting it.');
+    }
 
     const matchedService = services.find(
       (s) =>
-        s.name.toLowerCase().includes(lead.serviceRequired.toLowerCase()) ||
-        s.category.toLowerCase().includes(lead.serviceRequired.toLowerCase())
+        s.name.toLowerCase().includes(serviceRequirement) ||
+        s.category.toLowerCase().includes(serviceRequirement)
     );
     if (!matchedService) {
       throw new Error('No matching service is configured for this lead. Map the lead to a service before converting it.');
@@ -1389,7 +1393,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       description: `Converted from Lead (${lead.id}). Service: ${lead.serviceRequired}. Budget supplied: ${lead.budget}`,
       ...(Number.isSafeInteger(parsedBudget) && parsedBudget > 0 ? { budgetEstimate: parsedBudget } : {}),
       urgency: 'Standard',
-    });;
+    });
 
     setLeads((prev) =>
       prev.map((l) =>
