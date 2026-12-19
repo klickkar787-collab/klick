@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
+
+const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production' ? '__Host-klickkar_session' : 'klickkar_session';
 import { createPropertyRouter } from '../src/server/propertyRoutes.ts';
 
 const propertyInput = {
@@ -90,7 +92,7 @@ async function withPropertyServer(run: (baseUrl: string, poolState: ReturnType<t
 test('admin property inventory response is not cacheable', async () => {
   await withPropertyServer(async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/properties/admin`, {
-      headers: { Cookie: 'klickkar_session=test-session' },
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
     });
     assert.equal(response.status, 200);
     assert.match(response.headers.get('cache-control') || '', /no-store/);
@@ -104,7 +106,7 @@ test('admin can create a property without a route ID', async () => {
       headers: {
         'Content-Type': 'application/json',
         Origin: baseUrl,
-        Cookie: 'klickkar_session=test-session',
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
       },
       body: JSON.stringify({ property: propertyInput }),
     });
@@ -122,7 +124,7 @@ test('admin property update rejects an invalid UUID before database writes', asy
       headers: {
         'Content-Type': 'application/json',
         Origin: baseUrl,
-        Cookie: 'klickkar_session=test-session',
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
       },
       body: JSON.stringify({ property: propertyInput }),
     });
@@ -138,7 +140,7 @@ test('admin property create rejects a mismatched Origin before database writes',
       headers: {
         'Content-Type': 'application/json',
         Origin: 'https://attacker.example',
-        Cookie: 'klickkar_session=test-session',
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
       },
       body: JSON.stringify({ property: propertyInput }),
     });
@@ -150,7 +152,7 @@ test('admin property create rejects a mismatched Origin before database writes',
 
 test('property create rejects oversized or malformed image and feature arrays', async () => {
   await withPropertyServer(async (baseUrl, poolState) => {
-    const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: 'klickkar_session=test-session' };
+    const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` };
     const tooManyImages = await fetch(`${baseUrl}/api/properties`, { method: 'POST', headers, body: JSON.stringify({ property: { ...propertyInput, additionalImages: Array(11).fill('https://example.com/image.jpg') } }) });
     assert.equal(tooManyImages.status, 400);
     const tooManyFeatures = await fetch(`${baseUrl}/api/properties`, { method: 'POST', headers, body: JSON.stringify({ property: { ...propertyInput, features: Array(31).fill('Feature') } }) });
@@ -163,7 +165,7 @@ test('property create rejects oversized or malformed image and feature arrays', 
 
 test('property create rejects malformed, blank and oversized image or feature entries', async () => {
   await withPropertyServer(async (baseUrl, poolState) => {
-    const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: 'klickkar_session=test-session' };
+    const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` };
     const invalidCases = [
       { ...propertyInput, additionalImages: [42] },
       { ...propertyInput, additionalImages: [''] },
@@ -190,7 +192,7 @@ test('property create rejects non-numeric prices and credential-bearing image UR
       headers: {
         'Content-Type': 'application/json',
         Origin: baseUrl,
-        Cookie: 'klickkar_session=test-session',
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
       },
       body: JSON.stringify({ property: { ...propertyInput, askingPrice: true } }),
     });
@@ -201,7 +203,7 @@ test('property create rejects non-numeric prices and credential-bearing image UR
       headers: {
         'Content-Type': 'application/json',
         Origin: baseUrl,
-        Cookie: 'klickkar_session=test-session',
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
       },
       body: JSON.stringify({
         property: { ...propertyInput, imageUrl: 'https://user:password@example.com/property.jpg' },
@@ -330,7 +332,7 @@ test('admin property enquiry pagination uses a stable tuple cursor and returns h
   const baseUrl = `http://127.0.0.1:${address.port}`;
   try {
     const response = await fetch(`${baseUrl}/api/properties/enquiries/admin?limit=2&beforeCreatedAt=2026-12-18T04%3A00%3A00.000Z&beforeId=123e4567-e89b-42d3-a456-426614174099`, {
-      headers: { Cookie: 'klickkar_session=test-session' },
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
     });
     assert.equal(response.status, 200);
     assert.match(response.headers.get('cache-control') || '', /no-store/);
@@ -386,11 +388,11 @@ test('admin property enquiry pagination rejects incomplete cursors before queryi
   const baseUrl = `http://127.0.0.1:${address.port}`;
   try {
     const response = await fetch(`${baseUrl}/api/properties/enquiries/admin?beforeCreatedAt=2026-12-18T04%3A00%3A00.000Z`, {
-      headers: { Cookie: 'klickkar_session=test-session' },
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
     });
     assert.equal(response.status, 400);
     const nonCanonicalTimestamp = await fetch(`${baseUrl}/api/properties/enquiries/admin?beforeCreatedAt=December%2018%202026&beforeId=123e4567-e89b-42d3-a456-426614174099`, {
-      headers: { Cookie: 'klickkar_session=test-session' },
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
     });
     assert.equal(nonCanonicalTimestamp.status, 400);
     assert.equal(enquiryQueries, 0);
@@ -449,7 +451,7 @@ test('admin property delete audits the deletion in the same committed transactio
   try {
     const response = await fetch(`${baseUrl}/api/properties/${deletedId}`, {
       method: 'DELETE',
-      headers: { Origin: baseUrl, Cookie: 'klickkar_session=test-session' },
+      headers: { Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` },
     });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { success: true });
@@ -510,7 +512,7 @@ test('admin property delete rolls back when the audit record cannot be written',
   try {
     const response = await fetch(`${baseUrl}/api/properties/123e4567-e89b-42d3-a456-426614174010`, {
       method: 'DELETE',
-      headers: { Origin: baseUrl, Cookie: 'klickkar_session=test-session' },
+      headers: { Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` },
     });
     assert.equal(response.status, 503);
     assert.ok(statements.includes('BEGIN'));
