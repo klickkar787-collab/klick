@@ -1512,6 +1512,11 @@ export const AdminDashboard: React.FC = () => {
                       </select>
                     )}
                   </div>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <span className={`text-[9px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${l.source === 'contact_form' ? 'bg-violet-100 text-violet-700' : l.source === 'property_marketplace' ? 'bg-emerald-100 text-emerald-700' : l.source === 'ai_chat' ? 'bg-sky-100 text-sky-700' : 'bg-slate-200 text-slate-600'}`}>
+                      {l.source === 'contact_form' ? 'Website Contact Form' : l.source === 'property_marketplace' ? 'Property For Sale' : l.source === 'ai_chat' ? 'AI Chat' : l.source === 'telegram' ? 'Telegram' : l.source || 'Other'}
+                    </span>
+                  </div>
                   <div className="text-slate-600 text-[11px] mt-1 font-semibold">{l.serviceRequired}</div>
                   <div className="text-slate-500 text-[10px] mt-0.5">{l.location} • Budget: {l.budget}</div>
                 </div>
@@ -1535,6 +1540,9 @@ export const AdminDashboard: React.FC = () => {
                   <div className="flex items-center justify-between pb-3 border-b border-slate-200">
                     <div>
                       <div className="font-bold text-sm text-slate-900">{activeLeadForReply.name}</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">
+                        Source: {activeLeadForReply.source === 'contact_form' ? 'Website Contact Form' : activeLeadForReply.source === 'property_marketplace' ? 'Property For Sale' : activeLeadForReply.source === 'ai_chat' ? 'AI Chat' : activeLeadForReply.source || 'Other'}
+                      </div>
                       <div className="text-xs text-slate-500">
                         Phone: {activeLeadForReply.phone} • {activeLeadForReply.id.startsWith('lead-tg-') ? 'Website preview lead' : activeLeadForReply.telegramChatId ? 'Telegram lead' : 'Website enquiry'}
                       </div>
