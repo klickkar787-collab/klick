@@ -168,6 +168,32 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         ]);
         return res.json({bookings:bookings.rows,quotations:quotations.rows,invoices:[],payments:[],providers:providers.rows});
       }
+      if (res.locals.authUser.role === 'customer') {
+        const customerId = res.locals.authUser.id;
+        const [bookings, quotations, invoices, payments] = await Promise.all([
+          pool.query(`SELECT b.*, sp.display_name AS assigned_provider_name,
+            COALESCE((SELECT SUM(p.amount) FROM payment_records p WHERE p.booking_id=b.id AND p.status IN ('Paid','Partially Paid')),0) AS paid_amount
+            FROM bookings b LEFT JOIN service_providers sp ON sp.id=b.assigned_provider_id
+            WHERE b.customer_user_id=$1 ORDER BY b.created_at DESC LIMIT 300`, [customerId]),
+          pool.query(`SELECT q.*, COALESCE(q.metadata->'items','[]'::jsonb) AS line_items
+            FROM quotations q WHERE q.customer_user_id=$1 ORDER BY q.created_at DESC LIMIT 300`, [customerId]),
+          pool.query(`SELECT i.*,
+            COALESCE(i.metadata->'invoiceItems','[]'::jsonb) AS line_items,
+            COALESCE((SELECT SUM(pr.amount) FROM payment_records pr
+              WHERE pr.invoice_id=i.id AND pr.status IN ('Paid','Partially Paid')),0) AS paid_amount
+            FROM invoices i WHERE i.customer_user_id=$1 ORDER BY i.created_at DESC LIMIT 300`, [customerId]),
+          pool.query(`SELECT p.*, i.invoice_number, b.booking_number,
+            COALESCE(i.metadata->>'customerName',b.customer_name,'') AS customer_name,
+            COALESCE(i.metadata->>'customerPhone',b.customer_phone,'') AS customer_phone,
+            COALESCE(i.metadata->>'customerEmail',b.customer_email,'') AS customer_email
+            FROM payment_records p
+            LEFT JOIN invoices i ON i.id=p.invoice_id
+            LEFT JOIN bookings b ON b.id=p.booking_id
+            WHERE i.customer_user_id=$1 OR (p.customer_user_id=$1 AND p.invoice_id IS NULL)
+            ORDER BY p.created_at DESC LIMIT 300`, [customerId]),
+        ]);
+        return res.json({bookings:bookings.rows,quotations:quotations.rows,invoices:invoices.rows,payments:payments.rows,providers:[]});
+      }
       if (res.locals.authUser.role !== 'admin') return res.status(403).json({error:'Workflow records are restricted to admins and assigned providers.'});
       const [bookings, quotations, invoices, providers, payments] = await Promise.all([
         pool.query(`SELECT b.*, sp.display_name AS assigned_provider_name, COALESCE((SELECT SUM(p.amount) FROM payment_records p
@@ -440,7 +466,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     let client: PoolClient | undefined;
     try {
       client=await pool.connect(); await client.query('BEGIN');
-      const q=await client.query(`SELECT id,booking_id,status,subtotal,tax_amount,total,metadata FROM quotations WHERE id=$1 FOR UPDATE`,[req.params.id]);
+      const q=await client.query(`SELECT id,booking_id,customer_user_id,status,subtotal,tax_amount,total,metadata FROM quotations WHERE id=$1 FOR UPDATE`,[req.params.id]);
       const quote=q.rows[0];
       if(!quote){await client.query('ROLLBACK');return res.status(404).json({error:'Quotation not found.'});}
       if(quote.status!=='Approved'){await client.query('ROLLBACK');return res.status(409).json({error:'Only an approved quotation can become an invoice.'});}
@@ -496,10 +522,10 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       }
       const metadata={...meta,placeOfSupply,invoiceDate:new Date().toISOString().slice(0,10),items:quoteItems,invoiceItems,paidAmount:0};
       const inv=await client.query(
-        `INSERT INTO invoices (id,invoice_number,booking_id,quotation_id,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,notes,created_by,metadata)
-         VALUES ($1,$2,$3,$4,'Issued','Unpaid',$5,$6,$7,now(),now()+interval '15 days',$8,$9,$10::jsonb)
-         RETURNING id,invoice_number,booking_id,quotation_id,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,metadata`,
-        [id,invoiceNumber,quote.booking_id,quote.id,quote.subtotal,quote.tax_amount,quote.total,text(meta.providerNotes,2000),res.locals.authUser.id,JSON.stringify(metadata)]);
+        `INSERT INTO invoices (id,invoice_number,booking_id,quotation_id,customer_user_id,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,notes,created_by,metadata)
+         VALUES ($1,$2,$3,$4,$5,'Issued','Unpaid',$6,$7,$8,now(),now()+interval '15 days',$9,$10,$11::jsonb)
+         RETURNING id,invoice_number,booking_id,quotation_id,customer_user_id,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,metadata`,
+        [id,invoiceNumber,quote.booking_id,quote.id,quote.customer_user_id || null,quote.subtotal,quote.tax_amount,quote.total,text(meta.providerNotes,2000),res.locals.authUser.id,JSON.stringify(metadata)]);
       for(let i=0;i<invoiceItems.length;i++){
         const item=invoiceItems[i];
         await client.query(`INSERT INTO invoice_items (invoice_id,description,quantity,unit_price,line_total,sort_order)
