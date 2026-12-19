@@ -360,3 +360,127 @@ test('admin property enquiry pagination rejects incomplete cursors before queryi
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('admin property delete audits the deletion in the same committed transaction', async () => {
+  const statements: string[] = [];
+  let released = false;
+  const deletedId = '123e4567-e89b-42d3-a456-426614174010';
+  const adminUser = {
+    id: '123e4567-e89b-42d3-a456-426614174099',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push(sql.trim());
+      if (sql.includes('DELETE FROM property_listings')) {
+        assert.deepEqual(values, [deletedId]);
+        return { rows: [{ id: deletedId, title: 'Test Industrial Plot' }], rowCount: 1 };
+      }
+      if (sql.includes("VALUES ($1, 'property.deleted'")) {
+        assert.equal(values?.[0], adminUser.id);
+        assert.equal(values?.[1], deletedId);
+        assert.deepEqual(JSON.parse(String(values?.[2])), { title: 'Test Industrial Plot' });
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { released = true; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions')
+      ? { rows: [adminUser], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/${deletedId}`, {
+      method: 'DELETE',
+      headers: { Origin: baseUrl, Cookie: 'klickkar_session=test-session' },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { success: true });
+    const beginIndex = statements.findIndex((sql) => sql === 'BEGIN');
+    const deleteIndex = statements.findIndex((sql) => sql.includes('DELETE FROM property_listings'));
+    const auditIndex = statements.findIndex((sql) => sql.includes("VALUES ($1, 'property.deleted'"));
+    const commitIndex = statements.findIndex((sql) => sql === 'COMMIT');
+    assert.ok(beginIndex >= 0);
+    assert.ok(deleteIndex > beginIndex);
+    assert.ok(auditIndex > deleteIndex);
+    assert.ok(commitIndex > auditIndex);
+    assert.equal(statements.includes('ROLLBACK'), false);
+    assert.equal(released, true);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('admin property delete rolls back when the audit record cannot be written', async () => {
+  const statements: string[] = [];
+  const adminUser = {
+    id: '123e4567-e89b-42d3-a456-426614174099',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql.trim());
+      if (sql.includes('DELETE FROM property_listings')) {
+        return { rows: [{ id: '123e4567-e89b-42d3-a456-426614174010', title: 'Test Industrial Plot' }], rowCount: 1 };
+      }
+      if (sql.includes("VALUES ($1, 'property.deleted'")) throw new Error('Audit storage unavailable');
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions')
+      ? { rows: [adminUser], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/123e4567-e89b-42d3-a456-426614174010`, {
+      method: 'DELETE',
+      headers: { Origin: baseUrl, Cookie: 'klickkar_session=test-session' },
+    });
+    assert.equal(response.status, 503);
+    assert.ok(statements.includes('BEGIN'));
+    assert.ok(statements.some((sql) => sql.includes('DELETE FROM property_listings')));
+    assert.ok(statements.some((sql) => sql.includes("VALUES ($1, 'property.deleted'")));
+    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.includes('COMMIT'), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
