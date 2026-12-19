@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, canProviderSetBookingStatus } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, canProviderSetBookingStatus, canRejectQuotation } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 test('accepts a configured service mapping', () => {
@@ -180,4 +180,13 @@ test('providers can only set operational booking stages', () => {
   for (const status of ['Requested', 'Pending', 'Under Review', 'Quote Sent', 'Accepted', 'Cancelled', 'Rejected']) {
     assert.equal(canProviderSetBookingStatus(status), false, status);
   }
+});
+
+test('customers may reject only sent quotations while admins may reject drafts or sent quotes', () => {
+  assert.equal(canRejectQuotation('customer', 'Sent'), true);
+  assert.equal(canRejectQuotation('customer', 'Draft'), false);
+  assert.equal(canRejectQuotation('customer', 'Approved'), false);
+  assert.equal(canRejectQuotation('admin', 'Draft'), true);
+  assert.equal(canRejectQuotation('admin', 'Sent'), true);
+  assert.equal(canRejectQuotation('provider', 'Sent'), false);
 });
