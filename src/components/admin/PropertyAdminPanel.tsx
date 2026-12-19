@@ -83,6 +83,7 @@ export const PropertyAdminPanel: React.FC = () => {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     if (!form.title.trim() || !form.location.trim()) {
       setError('Title aur location required hain.');
       return;
@@ -190,7 +191,7 @@ export const PropertyAdminPanel: React.FC = () => {
           <form onSubmit={submit} className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl p-5 sm:p-7 space-y-4 my-4">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black text-slate-900">{editing ? 'Edit Property' : 'Add Property'}</h3>
-              <button type="button" onClick={() => setShowForm(false)} className="text-sm text-slate-500 font-bold">Close</button>
+              <button type="button" onClick={() => setShowForm(false)} disabled={saving} className="text-sm text-slate-500 font-bold disabled:opacity-50 disabled:cursor-not-allowed">Close</button>
             </div>
             {error && <div role="alert" className="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs">{error}</div>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -235,7 +236,7 @@ export const PropertyAdminPanel: React.FC = () => {
               <label className="flex items-center gap-2"><input type="checkbox" checked={form.isPublished} onChange={(e) => setField('isPublished', e.target.checked)} /> Publish on public website</label>
             </div>
             <div className="flex justify-end gap-2 pt-3 border-t">
-              <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">Cancel</button>
+              <button type="button" onClick={() => setShowForm(false)} disabled={saving} className="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">Cancel</button>
               <button type="submit" disabled={saving} className="px-5 py-2 rounded-lg bg-rose-600 text-white text-xs font-bold disabled:opacity-50">{saving ? 'Saving…' : editing ? 'Save Changes' : 'Create Property'}</button>
             </div>
           </form>
