@@ -3,8 +3,8 @@ import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
 
-const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production' ? '__Host-klickkar_session' : 'klickkar_session';
 import { createCmsRouter, isBundle } from '../src/server/cmsRoutes.ts';
+import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 function createPool() {
   let connectCalls = 0;
