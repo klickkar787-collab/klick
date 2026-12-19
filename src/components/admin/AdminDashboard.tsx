@@ -280,7 +280,7 @@ export const AdminDashboard: React.FC = () => {
   const exportFilteredLeads = () => {
     const csvCell = (value: unknown) => {
       let text = String(value ?? '');
-      if (/^\\s*[=+\\-@]/.test(text)) text = `'${text}`;
+      if (/^\s*[=+\-@]/.test(text)) text = `'${text}`;
       return `"${text.replace(/"/g, '""')}"`;
     };
     const columns = ['Name', 'Phone', 'Enquiry Type', 'Requirement', 'Location', 'Budget', 'Status', 'Created At'];
@@ -288,8 +288,8 @@ export const AdminDashboard: React.FC = () => {
       lead.name, lead.phone, lead.source === 'property_marketplace' ? 'Property For Sale' : lead.source || 'Other',
       lead.serviceRequired, lead.location, lead.budget, lead.status, lead.createdAt,
     ]);
-    const csv = [columns, ...rows].map((row) => row.map(csvCell).join(',')).join('\\r\\n');
-    const blob = new Blob(['\\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
+    const csv = [columns, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
