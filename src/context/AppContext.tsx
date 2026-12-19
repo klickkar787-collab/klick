@@ -1097,14 +1097,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         body: JSON.stringify({
           invoiceId: paymentData.invoiceId, amount: paymentData.amount,
           paymentMode: paymentData.paymentMode, transactionReference: paymentData.transactionRef || '',
-          idempotencyKey: crypto.randomUUID(), status: 'Paid',
+          idempotencyKey: paymentData.idempotencyKey || crypto.randomUUID(), status: 'Paid',
         }),
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok || !payload?.payment) throw new Error(payload?.error || 'Unable to record confirmed payment.');
       const row = payload.payment;
       const newRecord: PaymentRecord = {
-        ...paymentData, id: String(row.id), receiptNumber: String(row.receipt_number),
+        ...paymentData, id: String(row.id), receiptNumber: String(row.receipt_number), idempotencyKey: paymentData.idempotencyKey,
         transactionRef: row.transaction_reference || paymentData.transactionRef || '',
         status: 'Paid',
       };
