@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PropertyCategory, PropertyListing } from '../../types';
 import { useApp } from '../../context/AppContext';
 
@@ -53,6 +53,15 @@ export const PropertyAdminPanel: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!showForm) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !saving) setShowForm(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showForm, saving]);
 
   const openNew = () => {
     setEditing(null);
@@ -193,16 +202,16 @@ export const PropertyAdminPanel: React.FC = () => {
       {propertyLoadStatus === 'loaded' && properties.length === 0 && <div className="p-8 rounded-2xl border border-dashed border-slate-300 text-center text-sm text-slate-500">Abhi database mein koi property listing nahi hai. Verified listing details add karne ke baad publish karein.</div>}
 
       {showForm && (
-        <div className="fixed inset-0 z-[100] bg-slate-950/70 p-3 sm:p-6 overflow-y-auto flex items-start justify-center">
+        <div role="dialog" aria-modal="true" aria-labelledby="property-admin-form-title" className="fixed inset-0 z-[100] bg-slate-950/70 p-3 sm:p-6 overflow-y-auto flex items-start justify-center">
           <form onSubmit={submit} className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl p-5 sm:p-7 space-y-4 my-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black text-slate-900">{editing ? 'Edit Property' : 'Add Property'}</h3>
-              <button type="button" onClick={() => setShowForm(false)} disabled={saving} className="text-sm text-slate-500 font-bold disabled:opacity-50 disabled:cursor-not-allowed">Close</button>
+              <h3 id="property-admin-form-title" className="text-lg font-black text-slate-900">{editing ? 'Edit Property' : 'Add Property'}</h3>
+              <button type="button" aria-label="Close property editor" onClick={() => setShowForm(false)} disabled={saving} className="text-sm text-slate-500 font-bold disabled:opacity-50 disabled:cursor-not-allowed">Close</button>
             </div>
             {error && <div role="alert" className="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs">{error}</div>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="text-xs font-bold text-slate-700">Property title *
-                <input required maxLength={180} value={form.title} onChange={(e) => setField('title', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
+                <input required autoComplete="off" maxLength={180} value={form.title} onChange={(e) => setField('title', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
               </label>
               <label className="text-xs font-bold text-slate-700">Category *
                 <select value={form.category} onChange={(e) => setField('category', e.target.value as PropertyCategory)} className="mt-1 w-full border rounded-lg p-2.5 font-normal">
@@ -210,7 +219,7 @@ export const PropertyAdminPanel: React.FC = () => {
                 </select>
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Location *
-                <input required maxLength={240} value={form.location} onChange={(e) => setField('location', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Sector / City / District" />
+                <input required autoComplete="address-level2" maxLength={240} value={form.location} onChange={(e) => setField('location', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Sector / City / District" />
               </label>
               <label className="text-xs font-bold text-slate-700">Plot area
                 <input value={form.plotArea} onChange={(e) => setField('plotArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 500 sq yd" />
@@ -219,7 +228,7 @@ export const PropertyAdminPanel: React.FC = () => {
                 <input value={form.builtUpArea} onChange={(e) => setField('builtUpArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 2,000 sq ft" />
               </label>
               <label className="text-xs font-bold text-slate-700">Asking price (₹)
-                <input type="number" min="0" max="999999999999" step="1" value={form.askingPrice ?? ''} onChange={(e) => setField('askingPrice', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Blank / 0 = Price on Request" />
+                <input type="number" inputMode="numeric" min="0" max="999999999999" step="1" value={form.askingPrice ?? ''} onChange={(e) => setField('askingPrice', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Blank / 0 = Price on Request" />
               </label>
               <label className="text-xs font-bold text-slate-700">Availability
                 <input readOnly value="Available for Sale" className="mt-1 w-full border rounded-lg p-2.5 bg-slate-50 font-normal" />
