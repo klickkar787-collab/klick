@@ -142,6 +142,12 @@ async function createQuotation(client: PoolClient, input: NonNullable<ReturnType
   return { kind: 'created' as const, quotation: result.rows[0] };
 }
 
+export function canRejectQuotation(role: string, status: string): boolean {
+  if (role === 'admin') return status === 'Draft' || status === 'Sent';
+  if (role === 'customer') return status === 'Sent';
+  return false;
+}
+
 const PROVIDER_BOOKING_STATUSES = new Set(['Scheduled', 'In Progress', 'Completed', 'Awaiting Information']);
 
 export function canProviderSetBookingStatus(status: string): boolean {
@@ -462,8 +468,8 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         && (res.locals.authUser.role !== 'customer' || quote.rows[0].customer_user_id !== res.locals.authUser.id)) {
         await client.query('ROLLBACK'); return res.status(403).json({error:'Only an admin or the customer associated with this quotation can reject it.'});
       }
-      if(!['Draft','Sent'].includes(quote.rows[0].status)){
-        await client.query('ROLLBACK');return res.status(409).json({error:'Only draft or sent quotations can be rejected.'});
+      if(!canRejectQuotation(res.locals.authUser.role, quote.rows[0].status)){
+        await client.query('ROLLBACK');return res.status(409).json({error:'Only sent quotations can be rejected by customers; admins may also reject drafts.'});
       }
       await client.query(`UPDATE quotations SET status='Rejected',updated_at=now() WHERE id=$1`,[req.params.id]);
       await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
