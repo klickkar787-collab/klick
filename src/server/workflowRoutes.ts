@@ -383,6 +383,74 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     }finally{client?.release();}
   });
 
+  router.post('/invoices/custom', admin, async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({error:'Request origin could not be verified.'});
+    const body = record(req.body) ? req.body : {};
+    const customerName = text(body.customerName,160);
+    const customerPhone = text(body.customerPhone,40);
+    const customerEmail = text(body.customerEmail,160);
+    const customerAddress = text(body.customerAddress,300);
+    const customerGstin = text(body.customerGstin,30);
+    const customerPan = text(body.customerPan,20);
+    const placeOfSupply = text(body.placeOfSupply,120);
+    if (!customerName || !customerAddress || !/^\d{2}-.+/.test(placeOfSupply)
+      || !Array.isArray(body.items) || body.items.length < 1 || body.items.length > 100) {
+      return res.status(400).json({error:'Customer name, billing address, actual GST place of supply and priced line items are required.'});
+    }
+    const items: Record<string, unknown>[] = [];
+    for (const raw of body.items) {
+      if (!record(raw)) return res.status(400).json({error:'Invalid invoice line item.'});
+      const description = text(raw.description,500), hsnSac = text(raw.hsnSac,40);
+      const unit = text(raw.unit,40), quantity = amount(raw.quantity), unitPrice = amount(raw.unitPrice);
+      const taxableValue = amount(raw.taxableValue), gstRate = amount(raw.gstRate);
+      const cgstAmount = amount(raw.cgstAmount), sgstAmount = amount(raw.sgstAmount), igstAmount = amount(raw.igstAmount);
+      const total = amount(raw.total);
+      if (!description || !unit || quantity === null || quantity <= 0 || unitPrice === null
+        || taxableValue === null || taxableValue <= 0 || gstRate === null || gstRate > 28
+        || cgstAmount === null || sgstAmount === null || igstAmount === null || total === null || total <= 0
+        || Math.abs(total - taxableValue - cgstAmount - sgstAmount - igstAmount) > 0.02) {
+        return res.status(400).json({error:'Invoice line items must have valid quantities, taxable values and calculated GST totals.'});
+      }
+      items.push({id:randomUUID(),description,hsnSac,unit,quantity,unitPrice,taxableValue,gstRate,
+        cgstRate:amount(raw.cgstRate) ?? 0,cgstAmount,sgstRate:amount(raw.sgstRate) ?? 0,sgstAmount,
+        igstRate:amount(raw.igstRate) ?? 0,igstAmount,total});
+    }
+    const subtotal = Math.round(items.reduce((sum,item)=>sum+Number(item.taxableValue),0)*100)/100;
+    const totalCgst = Math.round(items.reduce((sum,item)=>sum+Number(item.cgstAmount),0)*100)/100;
+    const totalSgst = Math.round(items.reduce((sum,item)=>sum+Number(item.sgstAmount),0)*100)/100;
+    const totalIgst = Math.round(items.reduce((sum,item)=>sum+Number(item.igstAmount),0)*100)/100;
+    const grandTotal = Math.round(items.reduce((sum,item)=>sum+Number(item.total),0)*100)/100;
+    if (grandTotal <= 0) return res.status(400).json({error:'Invoice total must be positive.'});
+    let client:PoolClient|undefined;
+    try {
+      client=await pool.connect(); await client.query('BEGIN');
+      const id=randomUUID();
+      const invoiceNumber=`KK-INV-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
+      const metadata={customerName,customerPhone,customerEmail,customerAddress,customerGstin,customerPan,
+        placeOfSupply,invoiceItems:items,cgstAmount:totalCgst,sgstAmount:totalSgst,igstAmount:totalIgst,
+        paidAmount:0,amountInWords:''};
+      const inv=await client.query(
+        `INSERT INTO invoices (id,invoice_number,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,notes,created_by,metadata)
+         VALUES ($1,$2,'Issued','Unpaid',$3,$4,$5,now(),now()+interval '15 days',$6,$7,$8::jsonb)
+         RETURNING id,invoice_number,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,notes,metadata`,
+        [id,invoiceNumber,subtotal,totalCgst+totalSgst+totalIgst,grandTotal,text(body.notes,2000),res.locals.authUser.id,JSON.stringify(metadata)]);
+      for(let i=0;i<items.length;i++){
+        const item=items[i];
+        await client.query(`INSERT INTO invoice_items (invoice_id,description,quantity,unit_price,line_total,sort_order)
+          VALUES ($1,$2,$3,$4,$5,$6)`,[id,item.description,item.quantity,item.unitPrice,item.total,i]);
+      }
+      await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+        VALUES ($1,'invoice.created_manually','invoice',$2,$3::jsonb)`,
+        [res.locals.authUser.id,id,JSON.stringify({invoiceNumber,grandTotal,customerName})]);
+      await client.query('COMMIT');
+      return res.status(201).json({invoice:inv.rows[0]});
+    } catch(error) {
+      if(client) await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Manual invoice creation failed:',error instanceof Error?error.message:'Unknown error');
+      return res.status(503).json({error:'Unable to save manual invoice.'});
+    } finally {client?.release();}
+  });
+
   router.post('/payments', admin, async (req: Request, res: Response) => {
     if(!sameOrigin(req))return res.status(403).json({error:'Request origin could not be verified.'});
     const input = parsePaymentInput(req.body);
