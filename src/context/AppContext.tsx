@@ -630,6 +630,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => { active = false; };
   }, [currentUser?.id, currentUser?.role]);
 
+  useEffect(() => {
+    if (currentUser?.role !== 'customer' || typeof window === 'undefined') return;
+    const orderId = new URLSearchParams(window.location.search).get('cashfree_order_id');
+    if (!orderId) return;
+    let active = true;
+    void fetch(`/api/cashfree/verify/${encodeURIComponent(orderId)}`, {
+      credentials: 'same-origin', cache: 'no-store',
+    }).then(async (response) => {
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload || payload.status !== 'Paid' || !active) return;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('cashfree_order_id');
+      window.history.replaceState({}, '', url.toString());
+      // Reload once after server verification so the portal rehydrates authoritative invoice/payment records.
+      window.location.reload();
+    }).catch((error) => {
+      if (active) console.error('Cashfree return verification failed:', error instanceof Error ? error.message : 'Unknown error');
+    });
+    return () => { active = false; };
+  }, [currentUser?.id, currentUser?.role]);
+
   const [settings, setSettings] = useState<AppSettings>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.SETTINGS);
