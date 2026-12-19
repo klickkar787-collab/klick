@@ -29,6 +29,8 @@ export type LeadConversionInput = {
 export function parseLeadConversionInput(value: unknown): LeadConversionInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const body = value as Record<string, unknown>;
+  if (typeof body.serviceName !== 'string' || body.serviceName.length > 180
+    || typeof body.serviceCategory !== 'string' || body.serviceCategory.length > 100) return null;
   const serviceName = safeText(body.serviceName, 180);
   const serviceCategory = safeText(body.serviceCategory, 100);
   if (!serviceName || !serviceCategory) return null;
