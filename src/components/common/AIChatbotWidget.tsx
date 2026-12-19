@@ -79,7 +79,7 @@ export const AIChatbotWidget: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: text,
-          history: newMessages.slice(0, -1).map((m) => ({
+          history: newMessages.slice(0, -1).slice(-8).map((m) => ({
             role: m.role,
             text: m.text,
           })),
