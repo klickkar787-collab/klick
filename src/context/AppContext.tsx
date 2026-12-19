@@ -940,7 +940,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         prev.map((b) => {
           if (b.id !== paymentData.bookingId) return b;
           const newPaid = (b.paidAmount || 0) + paymentData.amount;
-          const targetTotal = b.budgetEstimate || paymentData.totalBillAmount || 0;
+          // A booking budget is only an estimate, not an approved payable total.
+          // Use an explicitly supplied bill total; otherwise keep the payment partial until an invoice defines the balance.
+          const targetTotal = paymentData.totalBillAmount || 0;
           const newStatus: PaymentStatus =
             targetTotal > 0 && newPaid >= targetTotal ? 'Paid' : 'Partially Paid';
           return {
