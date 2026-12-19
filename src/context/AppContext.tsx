@@ -1175,12 +1175,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const approveQuotation = (id: string) => {
+    const quote = quotations.find((item) => item.id === id);
+    if (!quote) throw new Error('Quotation not found. Refresh the quotation list and try again.');
+    if (quote.status !== 'Sent') {
+      throw new Error('Only a sent quotation can be approved. Draft, rejected, expired or already approved quotations cannot be approved.');
+    }
+    if (!quote.validUntil || !Number.isFinite(Date.parse(quote.validUntil)) ||
+        new Date(quote.validUntil).getTime() < new Date(new Date().toDateString()).getTime()) {
+      setQuotations((prev) => prev.map((item) => item.id === id ? { ...item, status: 'Expired' } : item));
+      throw new Error('This quotation has expired and cannot be approved.');
+    }
+    if (!Number.isFinite(quote.grandTotal) || quote.grandTotal <= 0 ||
+        !Array.isArray(quote.items) || quote.items.length === 0) {
+      throw new Error('Quotation cannot be approved until it has valid priced items and a positive total.');
+    }
+
     setQuotations((prev) =>
-      prev.map((q) => (q.id === id ? { ...q, status: 'Approved' } : q))
+      prev.map((item) => (item.id === id ? { ...item, status: 'Approved' } : item))
     );
 
-    const quote = quotations.find((q) => q.id === id);
-    if (quote && quote.bookingId) {
+    if (quote.bookingId) {
       updateBookingStatus(
         quote.bookingId,
         'Accepted',
@@ -1191,8 +1205,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const rejectQuotation = (id: string) => {
+    const quote = quotations.find((item) => item.id === id);
+    if (!quote) throw new Error('Quotation not found. Refresh the quotation list and try again.');
+    if (quote.status !== 'Draft' && quote.status !== 'Sent') {
+      throw new Error('Only a draft or sent quotation can be rejected.');
+    }
     setQuotations((prev) =>
-      prev.map((q) => (q.id === id ? { ...q, status: 'Rejected' } : q))
+      prev.map((item) => (item.id === id ? { ...item, status: 'Rejected' } : item))
     );
   };
 
