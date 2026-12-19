@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import express from 'express';
-import { createCashfreeRouter, verifyCashfreeWebhookSignature } from '../src/server/cashfreeRoutes.ts';
+import { acquireInvoiceCheckoutLock, createCashfreeRouter, verifyCashfreeWebhookSignature } from '../src/server/cashfreeRoutes.ts';
 
 test('Cashfree webhook signature verifies timestamp plus exact raw body', () => {
   const secret = 'sandbox-test-secret';
@@ -35,4 +35,39 @@ test('Cashfree routes remain disabled when no database is configured', async () 
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
+});
+
+
+test('invoice checkout lock acquires, unlocks and releases its dedicated session', async () => {
+  const calls: Array<{ sql: string; values?: unknown[] }> = [];
+  let released = false;
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      calls.push({ sql, values });
+      return { rows: [{ locked: true }] };
+    },
+    release: () => { released = true; },
+  };
+  const pool = { connect: async () => client } as any;
+  const unlock = await acquireInvoiceCheckoutLock(pool, 'invoice-123');
+  assert.equal(typeof unlock, 'function');
+  assert.match(calls[0].sql, /pg_try_advisory_lock/);
+  assert.deepEqual(calls[0].values, ['klickkar:cashfree-checkout:invoice-123']);
+  await unlock!();
+  assert.match(calls[1].sql, /pg_advisory_unlock/);
+  assert.equal(released, true);
+  await unlock!();
+  assert.equal(calls.length, 2, 'unlock is idempotent');
+});
+
+test('invoice checkout lock returns null and releases session when another checkout owns it', async () => {
+  let released = false;
+  const client = {
+    query: async () => ({ rows: [{ locked: false }] }),
+    release: () => { released = true; },
+  };
+  const pool = { connect: async () => client } as any;
+  const unlock = await acquireInvoiceCheckoutLock(pool, 'invoice-456');
+  assert.equal(unlock, null);
+  assert.equal(released, true);
 });
