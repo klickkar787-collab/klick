@@ -1131,7 +1131,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const today = new Date().toISOString().split('T')[0];
     const due = new Date(Date.now() + 15 * 86400000).toISOString().split('T')[0];
     const placeOfSupply = customData?.placeOfSupply?.trim() || '';
-    if (!/^\\d{2}-.+/.test(placeOfSupply)) {
+    if (!/^\d{2}-.+/.test(placeOfSupply)) {
       throw new Error('Invoice not created: select the actual place of supply before GST is calculated. No state will be assumed.');
     }
     const stateCode = placeOfSupply.slice(0, 2);
