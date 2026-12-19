@@ -935,6 +935,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('Bill total must be a positive valid number.');
     }
 
+    const normalizedTransactionRef = paymentData.transactionRef?.trim().toLowerCase() || '';
+    if (normalizedTransactionRef && payments.some((record) =>
+      record.transactionRef?.trim().toLowerCase() === normalizedTransactionRef
+    )) {
+      throw new Error('This transaction reference is already recorded. Check the payment history before adding it again.');
+    }
+
     const isSettledPayment =
       paymentData.status === 'Paid' || paymentData.status === 'Partially Paid';
 
@@ -974,7 +981,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const nextNum = 100 + payments.length + 1;
     const newRecord: PaymentRecord = {
       ...paymentData,
-      id: `pay-${Date.now()}`,
+      transactionRef: paymentData.transactionRef?.trim() || '',
+      id: `pay-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       receiptNumber: `KK-REC-2026-${String(nextNum).padStart(3, '0')}`,
     };
 
@@ -1030,6 +1038,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const wasSuccessful = payment.status === 'Paid' || payment.status === 'Partially Paid';
     const isSuccessful = status === 'Paid' || status === 'Partially Paid';
+
+    const normalizedTransactionRef = transactionRef?.trim().toLowerCase() || '';
+    if (normalizedTransactionRef && payments.some((record) =>
+      record.id !== id && record.transactionRef?.trim().toLowerCase() === normalizedTransactionRef
+    )) {
+      throw new Error('This transaction reference is already assigned to another payment record.');
+    }
 
     if (wasSuccessful && !isSuccessful) {
       throw new Error('A recorded successful payment cannot be downgraded. Use the refund workflow so balances and audit history remain consistent.');
