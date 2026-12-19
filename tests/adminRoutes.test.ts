@@ -3,8 +3,8 @@ import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
 
-const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production' ? '__Host-klickkar_session' : 'klickkar_session';
 import { createAdminRouter } from '../src/server/adminRoutes.ts';
+import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 const adminId = '123e4567-e89b-42d3-a456-426614174000';
 const actorId = '223e4567-e89b-42d3-a456-426614174001';
