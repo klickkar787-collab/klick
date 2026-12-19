@@ -8,6 +8,7 @@ import { createAuthRouter } from './src/server/authRoutes.ts';
 import { createAdminRouter } from './src/server/adminRoutes.ts';
 import { createCmsRouter } from './src/server/cmsRoutes.ts';
 import { createPropertyRouter } from './src/server/propertyRoutes.ts';
+import { normalizeCapturedLead, type CapturedLead } from './src/server/leadCapture.ts';
 
 dotenv.config();
 
@@ -60,26 +61,6 @@ if (apiKey) {
   } catch (err) {
     console.error('Failed to initialize GoogleGenAI client:', err);
   }
-}
-
-type CapturedLead = {
-  name: string;
-  phone: string;
-  serviceRequired: string;
-  location: string;
-  budget: string;
-};
-
-function normalizeCapturedLead(value: unknown): CapturedLead | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const candidate = value as Record<string, unknown>;
-  const name = typeof candidate.name === 'string' ? candidate.name.trim().slice(0, 120) : '';
-  const phone = typeof candidate.phone === 'string' ? candidate.phone.trim().replace(/[\s()-]/g, '').slice(0, 16) : '';
-  const serviceRequired = typeof candidate.serviceRequired === 'string' ? candidate.serviceRequired.trim().slice(0, 220) : '';
-  const location = typeof candidate.location === 'string' ? candidate.location.trim().slice(0, 240) : '';
-  const budget = typeof candidate.budget === 'string' ? candidate.budget.trim().slice(0, 80) : '';
-  if (!name || !/^(?:\+91)?[6-9]\d{9}$/.test(phone) || !serviceRequired || !location) return null;
-  return { name, phone, serviceRequired, location, budget };
 }
 
 const SYSTEM_INSTRUCTION = `
@@ -197,18 +178,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
         reply = `Namaste! Welcome to KlickKar.com (Mitaksh Infra (OPC) Pvt Ltd) — "No Fikar, Just Click Kar". We are your one-stop partner for Prefabrication (Porta Cabins), Fabrication (Gates & Railings), Smart Gate Automation, CCTV Security, and Renovation in Noida & Delhi NCR. How can our engineering team assist your project today?`;
       }
 
-      // Check for phone number in user message to capture lead
-      const phoneMatch = message.match(/(\+?91[\s-]?)?[6-9]\d{9}/);
-      if (phoneMatch) {
-        extractedLead = normalizeCapturedLead({
-          name: 'Direct Web Chat Lead',
-          phone: phoneMatch[0],
-          serviceRequired: lower.includes('cabin') ? 'Prefabrication' : lower.includes('gate') ? 'Automation' : 'Engineering Services',
-          location: lower.includes('noida') ? 'Noida' : 'Delhi NCR',
-          budget: 'Flexible',
-        });
-      }
-
+      // The rule-based fallback cannot reliably identify customer details. Do not infer missing fields from a phone number alone.
       return res.json({ reply, extractedLead });
     }
   } catch (error: any) {
