@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
-import { ASSETS, OFFICIAL_COMPANY_DETAILS } from '../../data/companyDetails';
+import { ASSETS, OFFICIAL_COMPANY_DETAILS, GST_STATE_CODES } from '../../data/companyDetails';
 import { formatINR, formatDateIN } from '../../utils/gstHelper';
 import { exportQuotationPDF } from '../../utils/pdfGenerator';
 import {
@@ -28,12 +28,22 @@ export const QuotationModal: React.FC = () => {
   } = useApp();
 
   const [invoiceError, setInvoiceError] = React.useState('');
+  const [placeOfSupply, setPlaceOfSupply] = React.useState('');
+  const [isSaving, setIsSaving] = React.useState(false);
 
   if (!selectedQuotation) return null;
 
-  const handleApprove = () => {
-    approveQuotation(selectedQuotation.id);
-    setSelectedQuotation(null);
+  const handleApprove = async () => {
+    setIsSaving(true);
+    setInvoiceError('');
+    try {
+      await approveQuotation(selectedQuotation.id);
+      setSelectedQuotation(null);
+    } catch (error) {
+      setInvoiceError(error instanceof Error ? error.message : 'Unable to approve quotation.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleReject = () => {
@@ -41,17 +51,25 @@ export const QuotationModal: React.FC = () => {
     setSelectedQuotation(null);
   };
 
-  const handleConvertToInvoice = () => {
+  const handleConvertToInvoice = async () => {
     setInvoiceError('');
+    if (!placeOfSupply) {
+      setInvoiceError('Select the actual GST place of supply before creating the invoice.');
+      return;
+    }
+    setIsSaving(true);
     try {
-      const newInv = createInvoiceFromBookingOrQuote(
+      const newInv = await createInvoiceFromBookingOrQuote(
         selectedQuotation.bookingId,
-        selectedQuotation.id
+        selectedQuotation.id,
+        { placeOfSupply }
       );
       setSelectedQuotation(null);
       setSelectedInvoice(newInv);
     } catch (error) {
       setInvoiceError(error instanceof Error ? error.message : 'Invoice could not be created. Check customer and item details.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -97,7 +115,8 @@ export const QuotationModal: React.FC = () => {
                 </button>
                 <button
                   onClick={handleApprove}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer"
+                  disabled={isSaving}
+                  className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer"
                 >
                   <CheckCircle className="w-4 h-4" />
                   <span>Approve & Accept</span>
@@ -110,11 +129,22 @@ export const QuotationModal: React.FC = () => {
                 {invoiceError && (
                   <p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{invoiceError}</p>
                 )}
+                <label className="block text-left text-xs font-semibold text-slate-600 mb-2">
+                  GST Place of Supply
+                  <select value={placeOfSupply} onChange={(event) => setPlaceOfSupply(event.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    <option value="">Select actual state</option>
+                    {Object.entries(GST_STATE_CODES).map(([code, name]) => (
+                      <option key={code} value={`${code}-${name}`}>{code} - {name}</option>
+                    ))}
+                  </select>
+                </label>
                 <button
                   onClick={handleConvertToInvoice}
-                  className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 shadow-xs cursor-pointer"
+                  disabled={isSaving || !placeOfSupply}
+                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 shadow-xs cursor-pointer"
                 >
-                  <span>Generate GST Invoice</span>
+                  <span>{isSaving ? "Saving…" : "Generate GST Invoice"}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </>
