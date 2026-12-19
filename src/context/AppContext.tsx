@@ -1393,6 +1393,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const quote = quotationId ? quotations.find((q) => q.id === quotationId) : undefined;
     const booking = bookingId ? bookings.find((b) => b.id === bookingId) : undefined;
 
+    if (!bookingId && !quotationId && customData?.items?.length
+      && currentUser?.role === 'admin') {
+      const response = await fetch('/api/workflows/invoices/custom', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: customData.customerName, customerPhone: customData.customerPhone,
+          customerEmail: customData.customerEmail, customerAddress: customData.customerAddress,
+          customerGstin: customData.customerGstin, customerPan: customData.customerPan,
+          placeOfSupply: customData.placeOfSupply, items: customData.items, notes: customData.notes,
+        }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.invoice) throw new Error(payload?.error || 'Unable to save manual invoice.');
+      const row = payload.invoice;
+      const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+      const placeOfSupply = String(metadata.placeOfSupply || customData.placeOfSupply || '');
+      const savedInvoice: GSTInvoice = {
+        id: String(row.id), invoiceNumber: String(row.invoice_number),
+        invoiceDate: row.issued_at ? new Date(row.issued_at).toISOString().slice(0,10) : new Date().toISOString().slice(0,10),
+        dueDate: row.due_at ? new Date(row.due_at).toISOString().slice(0,10) : '',
+        placeOfSupply, stateCode: placeOfSupply.slice(0,2), reverseCharge: 'No',
+        customerName: String(metadata.customerName || customData.customerName || ''),
+        customerPhone: String(metadata.customerPhone || customData.customerPhone || ''),
+        customerEmail: String(metadata.customerEmail || customData.customerEmail || ''),
+        customerAddress: String(metadata.customerAddress || customData.customerAddress || ''),
+        customerGstin: metadata.customerGstin || undefined, customerPan: metadata.customerPan || undefined,
+        items: Array.isArray(metadata.invoiceItems) ? metadata.invoiceItems : customData.items || [],
+        taxableAmount: Number(row.subtotal || 0), totalCgst: Number(metadata.cgstAmount || 0),
+        totalSgst: Number(metadata.sgstAmount || 0), totalIgst: Number(metadata.igstAmount || 0),
+        grandTotal: Number(row.total || 0), amountInWords: numberToIndianWords(Number(row.total || 0)),
+        paymentStatus: 'Unpaid', notes: String(row.notes || ''), paidAmount: 0,
+      };
+      setInvoices((previous) => [savedInvoice, ...previous.filter((item) => item.id !== savedInvoice.id)]);
+      return savedInvoice;
+    }
+
     if (quotationId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(quotationId)) {
       if (!customData?.placeOfSupply) throw new Error('Select the actual GST place of supply before creating the invoice.');
       const response = await fetch(`/api/workflows/invoices/from-quotation/${encodeURIComponent(quotationId)}`, {
