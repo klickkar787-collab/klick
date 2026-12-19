@@ -401,7 +401,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
                 ) AS chat_history
          FROM leads l
          LEFT JOIN lead_messages lm ON lm.lead_id = l.id
-         WHERE l.source IN ('property_marketplace', 'ai_chat')
+         WHERE l.source IN ('property_marketplace', 'ai_chat', 'contact_form')
            ${cursorClause}
          GROUP BY l.id
          ORDER BY l.created_at DESC, l.id DESC
