@@ -70,3 +70,66 @@ test('admin cannot disable the last active administrator', async () => {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('admin mutation endpoints reject missing and cross-origin requests before opening a transaction', async () => {
+  let connectionAttempts = 0;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow] }),
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('Mutation transaction must not start for an invalid Origin');
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const requests = [
+      fetch(`${baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: 'klickkar_session=test-session' },
+        body: JSON.stringify({ name: 'New User', email: 'new@example.test', password: 'a-long-test-password', role: 'customer' }),
+      }),
+      fetch(`${baseUrl}/api/admin/users/${adminId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://attacker.example', Cookie: 'klickkar_session=test-session' },
+        body: JSON.stringify({ status: 'Suspended' }),
+      }),
+      fetch(`${baseUrl}/api/admin/users/${adminId}/password`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://attacker.example', Cookie: 'klickkar_session=test-session' },
+        body: JSON.stringify({ password: 'a-new-long-test-password' }),
+      }),
+      fetch(`${baseUrl}/api/admin/users/${adminId}`, {
+        method: 'DELETE',
+        headers: { Origin: 'https://attacker.example', Cookie: 'klickkar_session=test-session' },
+      }),
+    ];
+    const responses = await Promise.all(requests);
+    assert.deepEqual(responses.map((response) => response.status), [403, 403, 403, 403]);
+    assert.ok(responses.every((response) => response.headers.get('cache-control') === 'no-store'));
+    assert.equal(connectionAttempts, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
