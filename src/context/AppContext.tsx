@@ -539,7 +539,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             ...(Number.isFinite(budget) && budget > 0 ? { budgetEstimate: budget } : {}),
             urgency: metadata.urgency === 'Urgent (Within 24 Hrs)' || metadata.urgency === 'Emergency' ? metadata.urgency : 'Standard',
             status, createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
-            statusNotes: '', progressPercentage: 0, paymentStatus: mapPaymentStatus(row.payment_status),
+            assignedProviderId: row.assigned_provider_id || undefined,
+            assignedProviderName: row.assigned_provider_name || undefined,
+            statusNotes: String(metadata.statusNotes || ''),
+            progressPercentage: Number(metadata.progressPercentage || 0), paymentStatus: mapPaymentStatus(row.payment_status),
             paidAmount: Number(row.paid_amount || 0), termsAccepted: false,
           };
         });
