@@ -66,13 +66,13 @@ export const TelegramBotModal: React.FC = () => {
         setMessages((prev) => [...prev, { sender: 'bot', text: `Pleasure to connect with you, ${userText}! What is your 10-digit WhatsApp or phone number?`, time: getTime() }]);
         setStep(1);
       } else if (step === 1) {
-        const phone = userText.replace(/[\\s()-]/g, '').replace(/^\\+91/, '');
-        if (!/^[6-9]\\d{9}$/.test(phone)) {
+        const phone = userText.replace(/[\s()-]/g, '').replace(/^\+91/, '');
+        if (!/^[6-9]\d{9}$/.test(phone)) {
           setMessages((prev) => [...prev, { sender: 'bot', text: 'Please enter a valid 10-digit Indian mobile number.', time: getTime() }]);
           return;
         }
         setFormData((prev) => ({ ...prev, phone: userText }));
-        setMessages((prev) => [...prev, { sender: 'bot', text: `Which service do you require?\\n• Prefabrication (Porta Cabin)\\n• Fabrication (Gates/Railings/Sheds)\\n• Smart Automation\\n• Security / CCTV\\n• Renovation / Civil`, time: getTime() }]);
+        setMessages((prev) => [...prev, { sender: 'bot', text: `Which service do you require?\n• Prefabrication (Porta Cabin)\n• Fabrication (Gates/Railings/Sheds)\n• Smart Automation\n• Security / CCTV\n• Renovation / Civil`, time: getTime() }]);
         setStep(2);
       } else if (step === 2) {
         setFormData((prev) => ({ ...prev, serviceRequired: userText }));
