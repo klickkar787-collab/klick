@@ -14,6 +14,7 @@ const MAX_IMAGES = 10;
 const MAX_TEXT = 12000;
 const enquiryAttempts = new Map<string, number[]>();
 const aiLeadAttempts = new Map<string, number[]>();
+const contactLeadAttempts = new Map<string, number[]>();
 const ENQUIRY_WINDOW_MS = 10 * 60 * 1000;
 const ENQUIRY_MAX_ATTEMPTS = 5;
 const MAX_ENQUIRY_RATE_LIMIT_ENTRIES = 10_000;
@@ -215,6 +216,61 @@ export function createPropertyRouter(pool: Pool | null): Router {
     } catch (error) {
       console.error('Property enquiry capture failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error: 'Unable to submit enquiry right now. Please try again.' });
+    }
+  });
+
+  router.post('/contact-leads', async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const recent = (contactLeadAttempts.get(ip) || []).filter((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS);
+    if (recent.length >= ENQUIRY_MAX_ATTEMPTS) return res.status(429).json({ error: 'Too many contact submissions. Please try again later.' });
+    if (!contactLeadAttempts.has(ip) && contactLeadAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) {
+      for (const [entryIp, timestamps] of contactLeadAttempts) {
+        if (!timestamps.some((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS)) contactLeadAttempts.delete(entryIp);
+      }
+      if (contactLeadAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) {
+        const oldestIp = contactLeadAttempts.keys().next().value;
+        if (oldestIp) contactLeadAttempts.delete(oldestIp);
+      }
+    }
+    contactLeadAttempts.set(ip, [...recent, now]);
+
+    const body = req.body?.lead;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Contact details are required.' });
+    const name = safeText(body.name, 120);
+    const phone = safeText(body.phone, 20).replace(/[\\s()-]/g, '').replace(/^\\+91/, '');
+    const serviceRequired = safeText(body.serviceRequired, 220);
+    const location = safeText(body.location, 240);
+    const budget = safeText(body.budget, 80);
+    const message = safeText(body.message, 2000);
+    if (!name || !/^[6-9]\\d{9}$/.test(phone) || !serviceRequired || !location) {
+      return res.status(400).json({ error: 'Enter a valid name, Indian mobile number, service and project location.' });
+    }
+
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const lead = await client.query(
+        `INSERT INTO leads (name, phone, service_required, location, budget, status, source)
+         VALUES ($1, $2, $3, $4, $5, 'New', 'contact_form')
+         RETURNING id, created_at`,
+        [name, phone, serviceRequired, location, budget],
+      );
+      await client.query(
+        `INSERT INTO lead_messages (lead_id, sender_type, message)
+         VALUES ($1, 'user', $2)`,
+        [lead.rows[0].id, message || 'Contact form enquiry submitted from the public website.'],
+      );
+      await client.query('COMMIT');
+      return res.status(201).json({ success: true, leadId: lead.rows[0].id, createdAt: lead.rows[0].created_at });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Contact form lead capture failed:', error instanceof Error ? error.message : 'Unknown error');
+      return res.status(503).json({ error: 'Unable to submit enquiry right now. Please try again.' });
+    } finally {
+      client?.release();
     }
   });
 
