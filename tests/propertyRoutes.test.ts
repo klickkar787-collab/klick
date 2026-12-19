@@ -3,8 +3,8 @@ import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
 
-const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production' ? '__Host-klickkar_session' : 'klickkar_session';
 import { createPropertyRouter } from '../src/server/propertyRoutes.ts';
+import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 const propertyInput = {
   title: 'Test Industrial Plot',
