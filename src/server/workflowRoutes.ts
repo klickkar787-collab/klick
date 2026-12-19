@@ -302,14 +302,18 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     } finally { client?.release(); }
   });
 
-  router.post('/quotations/:id/reject', admin, async (req: Request, res: Response) => {
+  router.post('/quotations/:id/reject', requireAuthenticated(pool), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({error:'Request origin could not be verified.'});
     if (!UUID.test(req.params.id)) return res.status(400).json({error:'Invalid quotation ID.'});
     let client:PoolClient|undefined;
     try {
       client=await pool.connect(); await client.query('BEGIN');
-      const quote=await client.query(`SELECT id,booking_id,status FROM quotations WHERE id=$1 FOR UPDATE`,[req.params.id]);
+      const quote=await client.query(`SELECT id,booking_id,customer_user_id,status FROM quotations WHERE id=$1 FOR UPDATE`,[req.params.id]);
       if(!quote.rows[0]){await client.query('ROLLBACK');return res.status(404).json({error:'Quotation not found.'});}
+      if (res.locals.authUser.role !== 'admin'
+        && (res.locals.authUser.role !== 'customer' || quote.rows[0].customer_user_id !== res.locals.authUser.id)) {
+        await client.query('ROLLBACK'); return res.status(403).json({error:'Only an admin or the customer associated with this quotation can reject it.'});
+      }
       if(!['Draft','Sent'].includes(quote.rows[0].status)){
         await client.query('ROLLBACK');return res.status(409).json({error:'Only draft or sent quotations can be rejected.'});
       }
