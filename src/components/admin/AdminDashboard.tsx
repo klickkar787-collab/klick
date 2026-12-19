@@ -623,6 +623,30 @@ export const AdminDashboard: React.FC = () => {
         </button>
 
         <button
+          onClick={() => setActiveTab('property')}
+          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+            activeTab === 'property'
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Building2 className="w-4 h-4" />
+          <span>Property Inventory</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('leads')}
+          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+            activeTab === 'leads'
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Send className="w-4 h-4 text-sky-500" />
+          <span>Real Estate Enquiries / Leads ({leads.length})</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('services')}
           className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'services'
@@ -634,17 +658,7 @@ export const AdminDashboard: React.FC = () => {
           <span>Services CMS ({services.length})</span>
         </button>
 
-        <button
-          onClick={() => setActiveTab('property')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
-            activeTab === 'property'
-              ? 'bg-rose-600 text-white shadow-sm'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Building2 className="w-4 h-4" />
-          <span>Property Inventory</span>
-        </button>
+
 
         <button
           onClick={() => setActiveTab('content_offers')}
@@ -694,17 +708,7 @@ export const AdminDashboard: React.FC = () => {
           <span>Quotations ({quotations.length})</span>
         </button>
 
-        <button
-          onClick={() => setActiveTab('leads')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
-            activeTab === 'leads'
-              ? 'bg-rose-600 text-white shadow-sm'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Send className="w-4 h-4 text-sky-500" />
-          <span>Leads & Telegram ({leads.length})</span>
-        </button>
+
 
         <button
           onClick={() => setActiveTab('users_rbac')}
