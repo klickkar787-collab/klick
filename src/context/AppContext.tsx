@@ -188,7 +188,7 @@ interface AppContextType {
       termsAccepted?: boolean;
     }
   ) => Booking;
-  updateBookingStatus: (id: string, status: BookingStatus, notes?: string, progress?: number) => void;
+  updateBookingStatus: (id: string, status: BookingStatus, notes?: string, progress?: number) => Promise<void>;
   assignProviderToBooking: (bookingId: string, providerId: string) => void;
 
   addQuotation: (quotation: Omit<Quotation, 'id' | 'quotationNumber' | 'date'>) => Promise<Quotation>;
@@ -1285,23 +1285,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   };
 
-  const updateBookingStatus = (
+  const updateBookingStatus = async (
     id: string,
     status: BookingStatus,
     notes?: string,
     progress?: number
-  ) => {
-    setBookings((prev) =>
-      prev.map((b) => {
-        if (b.id !== id) return b;
-        return {
-          ...b,
-          status,
-          statusNotes: notes !== undefined ? notes : b.statusNotes,
-          progressPercentage: progress !== undefined ? progress : b.progressPercentage,
-        };
-      })
-    );
+  ): Promise<void> => {
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      const response = await fetch(`/api/workflows/bookings/${encodeURIComponent(id)}/status`, {
+        method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, notes, progress }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.success) throw new Error(payload?.error || 'Unable to update booking status.');
+      setBookings((previous) => previous.map((booking) => booking.id === id ? {
+        ...booking, status: payload.status || status,
+        statusNotes: payload.notes !== undefined ? payload.notes : notes ?? booking.statusNotes,
+        progressPercentage: payload.progressPercentage !== null && payload.progressPercentage !== undefined
+          ? payload.progressPercentage : progress ?? booking.progressPercentage,
+      } : booking));
+      return;
+    }
+    setBookings((prev) => prev.map((booking) => booking.id === id ? {
+      ...booking, status,
+      statusNotes: notes !== undefined ? notes : booking.statusNotes,
+      progressPercentage: progress !== undefined ? progress : booking.progressPercentage,
+    } : booking));
   };
 
   const assignProviderToBooking = (bookingId: string, providerId: string) => {
