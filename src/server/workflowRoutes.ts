@@ -150,8 +150,22 @@ export function createWorkflowRouter(pool: Pool | null): Router {
   }
   const admin = requireAuthenticated(pool, 'admin');
 
-  router.get('/snapshot', admin, async (_req: Request, res: Response) => {
+  router.get('/snapshot', requireAuthenticated(pool), async (_req: Request, res: Response) => {
     try {
+      if (res.locals.authUser.role === 'provider') {
+        const [bookings, quotations] = await Promise.all([
+          pool.query(`SELECT b.*, sp.display_name AS assigned_provider_name,
+            COALESCE((SELECT SUM(p.amount) FROM payment_records p WHERE p.booking_id=b.id AND p.status IN ('Paid','Partially Paid')),0) AS paid_amount
+            FROM bookings b JOIN service_providers sp ON sp.id=b.assigned_provider_id
+            WHERE sp.user_id=$1 AND sp.status='active' ORDER BY b.created_at DESC LIMIT 300`, [res.locals.authUser.id]),
+          pool.query(`SELECT q.*, COALESCE(q.metadata->'items','[]'::jsonb) AS line_items
+            FROM quotations q JOIN bookings b ON b.id=q.booking_id
+            JOIN service_providers sp ON sp.id=b.assigned_provider_id
+            WHERE sp.user_id=$1 AND sp.status='active' ORDER BY q.created_at DESC LIMIT 300`, [res.locals.authUser.id]),
+        ]);
+        return res.json({bookings:bookings.rows,quotations:quotations.rows,invoices:[],payments:[]});
+      }
+      if (res.locals.authUser.role !== 'admin') return res.status(403).json({error:'Workflow records are restricted to admins and assigned providers.'});
       const [bookings, quotations, invoices, payments] = await Promise.all([
         pool.query(`SELECT b.*, sp.display_name AS assigned_provider_name, COALESCE((SELECT SUM(p.amount) FROM payment_records p
           WHERE p.booking_id=b.id AND p.status IN ('Paid','Partially Paid')),0) AS paid_amount
