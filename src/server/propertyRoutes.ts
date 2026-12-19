@@ -61,6 +61,12 @@ function validUuid(value: unknown): value is string {
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+function validCursorTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(value)) return false;
+  const parsed = new Date(value);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString() === value;
+}
+
 function safeImageUrl(value: unknown): string {
   const raw = safeText(value, 2048);
   if (!raw) return '';
@@ -317,7 +323,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
     if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 200
       || ((beforeCreatedAt === undefined) !== (beforeId === undefined))
       || (beforeCreatedAt !== undefined && (typeof beforeCreatedAt !== 'string'
-        || Number.isNaN(Date.parse(beforeCreatedAt)) || typeof beforeId !== 'string'
+        || !validCursorTimestamp(beforeCreatedAt) || typeof beforeId !== 'string'
         || !validUuid(beforeId)))) {
       return res.status(400).json({ error: 'Invalid enquiry page.' });
     }
