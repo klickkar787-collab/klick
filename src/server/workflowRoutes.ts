@@ -153,7 +153,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
   router.get('/snapshot', requireAuthenticated(pool), async (_req: Request, res: Response) => {
     try {
       if (res.locals.authUser.role === 'provider') {
-        const [bookings, quotations] = await Promise.all([
+        const [bookings, quotations, providers] = await Promise.all([
           pool.query(`SELECT b.*, sp.display_name AS assigned_provider_name,
             COALESCE((SELECT SUM(p.amount) FROM payment_records p WHERE p.booking_id=b.id AND p.status IN ('Paid','Partially Paid')),0) AS paid_amount
             FROM bookings b JOIN service_providers sp ON sp.id=b.assigned_provider_id
@@ -162,11 +162,13 @@ export function createWorkflowRouter(pool: Pool | null): Router {
             FROM quotations q JOIN bookings b ON b.id=q.booking_id
             JOIN service_providers sp ON sp.id=b.assigned_provider_id
             WHERE sp.user_id=$1 AND sp.status='active' ORDER BY q.created_at DESC LIMIT 300`, [res.locals.authUser.id]),
+          pool.query(`SELECT id,user_id,display_name,phone,email,specialties,service_areas,status,profile
+            FROM service_providers WHERE user_id=$1 AND status='active'`, [res.locals.authUser.id]),
         ]);
-        return res.json({bookings:bookings.rows,quotations:quotations.rows,invoices:[],payments:[]});
+        return res.json({bookings:bookings.rows,quotations:quotations.rows,invoices:[],payments:[],providers:providers.rows});
       }
       if (res.locals.authUser.role !== 'admin') return res.status(403).json({error:'Workflow records are restricted to admins and assigned providers.'});
-      const [bookings, quotations, invoices, payments] = await Promise.all([
+      const [bookings, quotations, invoices, payments, providers] = await Promise.all([
         pool.query(`SELECT b.*, sp.display_name AS assigned_provider_name, COALESCE((SELECT SUM(p.amount) FROM payment_records p
           WHERE p.booking_id=b.id AND p.status IN ('Paid','Partially Paid')),0) AS paid_amount
           FROM bookings b LEFT JOIN service_providers sp ON sp.id=b.assigned_provider_id
@@ -175,6 +177,8 @@ export function createWorkflowRouter(pool: Pool | null): Router {
           FROM quotations q ORDER BY q.created_at DESC LIMIT 500`),
         pool.query(`SELECT i.*, COALESCE(i.metadata->'items','[]'::jsonb) AS line_items
           FROM invoices i ORDER BY i.created_at DESC LIMIT 500`),
+        pool.query(`SELECT id,user_id,display_name,phone,email,specialties,service_areas,status,profile
+          FROM service_providers ORDER BY display_name LIMIT 500`),
         pool.query(`SELECT p.*, i.invoice_number, b.booking_number,
           COALESCE(i.metadata->>'customerName',b.customer_name,'') AS customer_name,
           COALESCE(i.metadata->>'customerPhone',b.customer_phone,'') AS customer_phone,
@@ -183,7 +187,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
           LEFT JOIN bookings b ON b.id=p.booking_id
           ORDER BY p.created_at DESC LIMIT 500`),
       ]);
-      return res.json({ bookings:bookings.rows, quotations:quotations.rows, invoices:invoices.rows, payments:payments.rows });
+      return res.json({ bookings:bookings.rows, quotations:quotations.rows, invoices:invoices.rows, payments:payments.rows, providers:providers.rows });
     } catch (error) {
       console.error('Admin workflow snapshot failed:', error instanceof Error ? error.message : 'Unknown error');
       return res.status(503).json({ error:'Unable to load workflow records.' });
