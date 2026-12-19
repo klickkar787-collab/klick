@@ -98,7 +98,7 @@ export function parsePaymentInput(value: unknown): {
 
 async function createQuotation(client: PoolClient, input: NonNullable<ReturnType<typeof parseQuoteInput>>, actorId: string, actorRole: string) {
   const bookingResult = await client.query(
-    `SELECT id, booking_number, customer_name, customer_phone, customer_email, location, assigned_provider_id
+    `SELECT id, booking_number, customer_user_id, customer_name, customer_phone, customer_email, location, assigned_provider_id
      FROM bookings WHERE id=$1 FOR UPDATE`, [input.bookingId]);
   const booking = bookingResult.rows[0];
   if (!booking) return { kind: 'booking_not_found' as const };
@@ -119,10 +119,10 @@ async function createQuotation(client: PoolClient, input: NonNullable<ReturnType
   };
   const result = await client.query(
     `INSERT INTO quotations
-      (id, quote_number, booking_id, status, subtotal, tax_amount, total, notes, valid_until, created_by, metadata)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::date,$10,$11::jsonb)
+      (id, quote_number, booking_id, customer_user_id, status, subtotal, tax_amount, total, notes, valid_until, created_by, metadata)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::date,$11,$12::jsonb)
      RETURNING id, quote_number, booking_id, status, subtotal, tax_amount, total, valid_until, created_at, metadata`,
-    [id, quoteNumber, input.bookingId, input.status, input.subtotal, input.cgstAmount + input.sgstAmount + input.igstAmount,
+    [id, quoteNumber, input.bookingId, booking.customer_user_id || null, input.status, input.subtotal, input.cgstAmount + input.sgstAmount + input.igstAmount,
       input.grandTotal, input.providerNotes, input.validUntil, actorId, JSON.stringify(metadata)]);
   for (let i = 0; i < input.items.length; i++) {
     const item = input.items[i];
@@ -263,15 +263,20 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     }
   });
 
-  router.post('/quotations/:id/approve', admin, async (req: Request, res: Response) => {
+  router.post('/quotations/:id/approve', requireAuthenticated(pool), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error:'Request origin could not be verified.' });
     if (!UUID.test(req.params.id)) return res.status(400).json({ error:'Invalid quotation ID.' });
     let client: PoolClient | undefined;
     try {
       client = await pool.connect(); await client.query('BEGIN');
-      const q = await client.query(`SELECT id,booking_id,status,valid_until,total,metadata FROM quotations WHERE id=$1 FOR UPDATE`,[req.params.id]);
+      const q = await client.query(`SELECT id,booking_id,customer_user_id,status,valid_until,total,metadata FROM quotations WHERE id=$1 FOR UPDATE`,[req.params.id]);
       const quote = q.rows[0];
       if (!quote) { await client.query('ROLLBACK'); return res.status(404).json({error:'Quotation not found.'}); }
+      if (res.locals.authUser.role !== 'admin'
+        && (res.locals.authUser.role !== 'customer' || quote.customer_user_id !== res.locals.authUser.id)) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({error:'Only an admin or the customer associated with this quotation can approve it.'});
+      }
       if (quote.status !== 'Sent') { await client.query('ROLLBACK'); return res.status(409).json({error:'Only a sent quotation can be approved.'}); }
       const expiry = new Date(quote.valid_until);
       if (!Number.isFinite(expiry.getTime()) || expiry.toISOString().slice(0,10) < new Date().toISOString().slice(0,10)) {
