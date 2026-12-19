@@ -275,7 +275,10 @@ export const AdminDashboard: React.FC = () => {
     const matchesStatus = leadStatusFilter === 'All' || lead.status === leadStatusFilter;
     const matchesSource = leadSourceFilter === 'All'
       || (leadSourceFilter === 'Property For Sale' && lead.source === 'property_marketplace')
-      || (leadSourceFilter === 'Website Contact Form' && lead.source === 'contact_form');
+      || (leadSourceFilter === 'Website Contact Form' && lead.source === 'contact_form')
+      || (leadSourceFilter === 'AI Chat' && lead.source === 'ai_chat')
+      || (leadSourceFilter === 'Telegram' && lead.source === 'telegram')
+      || (leadSourceFilter === 'Other' && !['property_marketplace', 'contact_form', 'ai_chat', 'telegram'].includes(lead.source || ''));
     return matchesSearch && matchesStatus && matchesSource;
   });
 
@@ -1443,6 +1446,9 @@ export const AdminDashboard: React.FC = () => {
               <option value="All">All enquiry types</option>
               <option value="Property For Sale">Property For Sale enquiries</option>
               <option value="Website Contact Form">Website Contact Form enquiries</option>
+              <option value="AI Chat">AI Chat enquiries</option>
+              <option value="Telegram">Telegram enquiries</option>
+              <option value="Other">Other / legacy enquiries</option>
             </select>
             <select
               value={leadStatusFilter}
