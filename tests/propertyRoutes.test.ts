@@ -351,6 +351,10 @@ test('admin property enquiry pagination rejects incomplete cursors before queryi
       headers: { Cookie: 'klickkar_session=test-session' },
     });
     assert.equal(response.status, 400);
+    const nonCanonicalTimestamp = await fetch(`${baseUrl}/api/properties/enquiries/admin?beforeCreatedAt=December%2018%202026&beforeId=123e4567-e89b-42d3-a456-426614174099`, {
+      headers: { Cookie: 'klickkar_session=test-session' },
+    });
+    assert.equal(nonCanonicalTimestamp.status, 400);
     assert.equal(enquiryQueries, 0);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
