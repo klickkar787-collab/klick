@@ -74,8 +74,9 @@ async function convertLead(client: PoolClient, leadId: string, input: LeadConver
      WHERE content_row.content_key = 'public_bundle'
        AND content_row.is_public = true
        AND lower(item->>'name') = lower($1)
+       AND lower(item->>'category') = lower($2)
      LIMIT 1`,
-    [input.serviceName],
+    [input.serviceName, input.serviceCategory],
   );
   const service = serviceResult.rows[0];
   if (!service) return { kind: 'service_not_found' as const };
