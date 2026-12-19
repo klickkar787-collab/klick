@@ -142,6 +142,16 @@ async function createQuotation(client: PoolClient, input: NonNullable<ReturnType
   return { kind: 'created' as const, quotation: result.rows[0] };
 }
 
+export async function hasPendingCashfreeCheckout(client: PoolClient, invoiceId: string): Promise<boolean> {
+  const result = await client.query(
+    `SELECT id FROM payment_records
+     WHERE invoice_id=$1 AND payment_mode='Cashfree' AND status='Pending'
+     LIMIT 1`,
+    [invoiceId],
+  );
+  return Boolean(result.rows[0]);
+}
+
 export function createWorkflowRouter(pool: Pool | null): Router {
   const router = Router();
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
@@ -652,6 +662,12 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const inv=await client.query(`SELECT id,invoice_number,booking_id,total,payment_status,metadata FROM invoices WHERE id=$1 FOR UPDATE`,[invoiceId]);
       const invoice=inv.rows[0];
       if(!invoice){await client.query('ROLLBACK');return res.status(404).json({error:'Invoice not found.'});}
+      // The invoice row lock serializes this check with Cashfree order creation.
+      // Do not record an offline payment while a gateway order for the old balance is pending.
+      if (await hasPendingCashfreeCheckout(client, invoiceId)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'An online checkout is still pending for this invoice. Wait for it to expire or have the customer complete/refresh checkout before recording a manual payment.' });
+      }
       const sum=await client.query(`SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records WHERE invoice_id=$1 AND status IN ('Paid','Partially Paid')`,[invoiceId]);
       const already=Number(sum.rows[0].paid), total=Number(invoice.total);
       if(!Number.isFinite(total)||total<=0||paid>total-already+0.01){await client.query('ROLLBACK');return res.status(409).json({error:'Payment exceeds the outstanding invoice balance.'});}
