@@ -1021,6 +1021,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (wasSuccessful && !isSuccessful) {
       throw new Error('A recorded successful payment cannot be downgraded. Use the refund workflow so balances and audit history remain consistent.');
     }
+    if (wasSuccessful && isSuccessful && status !== payment.status) {
+      throw new Error('A successful payment record cannot be relabelled between Paid and Partially Paid. Record a separate adjustment or refund so the payment history remains accurate.');
+    }
 
     if (!wasSuccessful && isSuccessful) {
       if (!Number.isFinite(payment.amount) || payment.amount <= 0) {
