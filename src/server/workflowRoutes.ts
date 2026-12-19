@@ -98,11 +98,15 @@ export function parsePaymentInput(value: unknown): {
 
 async function createQuotation(client: PoolClient, input: NonNullable<ReturnType<typeof parseQuoteInput>>, actorId: string, actorRole: string) {
   const bookingResult = await client.query(
-    `SELECT id, booking_number, customer_name, customer_phone, customer_email, location
+    `SELECT id, booking_number, customer_name, customer_phone, customer_email, location, assigned_provider_id
      FROM bookings WHERE id=$1 FOR UPDATE`, [input.bookingId]);
   const booking = bookingResult.rows[0];
   if (!booking) return { kind: 'booking_not_found' as const };
-  if (!booking.customer_name || !booking.customer_phone || !booking.location) return { kind: 'booking_incomplete' as const };\n  if (actorRole === 'provider') {\n    const assigned = await client.query(\`SELECT 1 FROM service_providers WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1\`, [booking.assigned_provider_id, actorId]);\n    if (!assigned.rows[0]) return { kind: 'not_assigned' as const };\n  }
+  if (!booking.customer_name || !booking.customer_phone || !booking.location) return { kind: 'booking_incomplete' as const };
+  if (actorRole === 'provider') {
+    const assigned = await client.query(`SELECT 1 FROM service_providers WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1`, [booking.assigned_provider_id, actorId]);
+    if (!assigned.rows[0]) return { kind: 'not_assigned' as const };
+  }
   const id = randomUUID();
   const quoteNumber = `KK-QT-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
   const metadata = {
@@ -233,16 +237,21 @@ export function createWorkflowRouter(pool: Pool | null): Router {
   router.post('/quotations', requireAuthenticated(pool), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     const input = parseQuoteInput(req.body);
-    if (!input) return res.status(400).json({ error: 'Invalid quotation details. Check booking, dates, items, quantities, discount and GST.' });
+      if (res.locals.authUser.role !== 'admin' && res.locals.authUser.role !== 'provider') {
+        await client.query('ROLLBACK');
+        return res.status(403).json({error:'Only admins or assigned providers can create quotations.'});
+      }
+      const result = await createQuotation(client,input,res.locals.authUser.id,res.locals.authUser.role);
     let client: PoolClient | undefined;
     try {
       client = await pool.connect(); await client.query('BEGIN');
       if (res.locals.authUser.role !== 'admin' && res.locals.authUser.role !== 'provider') {\n        await client.query('ROLLBACK'); return res.status(403).json({error:'Only admins or assigned providers can create quotations.'});\n      }\n      const result = await createQuotation(client,input,res.locals.authUser.id,res.locals.authUser.role);
       if (result.kind !== 'created') {
         await client.query('ROLLBACK');
-        return res.status(result.kind === 'booking_not_found' ? 404 : 400).json({
-          error: result.kind === 'booking_not_found' ? 'Booking not found.' : 'Booking needs customer name, phone and billing location before a quotation can be created.'
-        });
+        if (result.kind === 'booking_not_found') return res.status(404).json({error:'Booking not found.'});
+        if (result.kind === 'not_assigned') return res.status(403).json({error:'This booking is not assigned to your provider account.'});
+        return res.status(400).json({error:'Booking needs customer name, phone and billing location before a quotation can be created.'});
+      }
       }
       await client.query('COMMIT');
       return res.status(201).json({ quotation:result.quotation });
