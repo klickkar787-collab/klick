@@ -1453,9 +1453,12 @@ export const AdminDashboard: React.FC = () => {
             </select>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] text-slate-500">{filteredLeads.length} of {leads.length} leads</p>
+            <div>
+              <p className="text-[11px] text-slate-500">{filteredLeads.length} of {leads.length} loaded enquiries match</p>
+              <p className="text-[10px] text-slate-400">CSV exports currently loaded enquiries only. Load older enquiries first to include them.</p>
+            </div>
             <button type="button" onClick={exportFilteredLeads} disabled={filteredLeads.length === 0} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
-              <Download className="w-3.5 h-3.5" /> Export filtered CSV
+              <Download className="w-3.5 h-3.5" /> Export loaded filtered CSV
             </button>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
