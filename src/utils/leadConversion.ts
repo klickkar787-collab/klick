@@ -14,3 +14,22 @@ export function assertLeadCanConvert(lead: ConvertibleLead | null | undefined): 
     throw new Error('This lead has already been converted to a booking. Open the linked booking instead of creating another.');
   }
 }
+
+
+/**
+ * Acquire a synchronous in-memory lock to stop duplicate UI actions before
+ * React state updates. This is not a substitute for a database transaction.
+ */
+export function acquireLeadConversionLock(
+  lockedLeadIds: Set<string>,
+  leadId: string
+): (() => void) | null {
+  if (lockedLeadIds.has(leadId)) return null;
+  lockedLeadIds.add(leadId);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    lockedLeadIds.delete(leadId);
+  };
+}
