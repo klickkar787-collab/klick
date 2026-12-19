@@ -191,3 +191,22 @@ test('CMS bundle enforces collection limits and rejects unexpected top-level fie
   const extraField = { ...validCmsBundle, internal: true };
   assert.equal(isBundle(extraField), false);
 });
+
+
+test('CMS bundle rejects duplicate IDs in every rendered collection', () => {
+  const duplicateService = structuredClone(validCmsBundle);
+  duplicateService.services.push({ ...duplicateService.services[0] });
+  assert.equal(isBundle(duplicateService), false);
+
+  const duplicateOffer = structuredClone(validCmsBundle);
+  duplicateOffer.offers.push({ ...duplicateOffer.offers[0] });
+  assert.equal(isBundle(duplicateOffer), false);
+
+  const duplicateTestimonial = structuredClone(validCmsBundle);
+  duplicateTestimonial.siteContent.testimonials!.push({ ...duplicateTestimonial.siteContent.testimonials![0] });
+  assert.equal(isBundle(duplicateTestimonial), false);
+
+  const duplicateClient = structuredClone(validCmsBundle);
+  duplicateClient.siteContent.clients!.push({ ...duplicateClient.siteContent.clients![0] });
+  assert.equal(isBundle(duplicateClient), false);
+});
