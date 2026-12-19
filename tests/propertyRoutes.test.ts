@@ -614,3 +614,28 @@ test('public contact form rejects invalid phone and cross-origin submissions bef
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('admin enquiry CSV export requires an authenticated admin session', async () => {
+  await withPropertyServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/admin/export.csv`);
+    assert.equal(response.status, 401);
+  });
+});
+
+test('admin enquiry CSV export validates filters and returns a no-store CSV for admins', async () => {
+  await withPropertyServer(async (baseUrl) => {
+    const headers = { Cookie: `${SESSION_COOKIE_NAME}=test-session` };
+    const invalid = await fetch(`${baseUrl}/api/properties/enquiries/admin/export.csv?source=Unknown`, { headers });
+    assert.equal(invalid.status, 400);
+
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/admin/export.csv?source=Property%20For%20Sale&status=All`, { headers });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type') || '', /text\\/csv/);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+    assert.match(response.headers.get('content-disposition') || '', /attachment; filename="klickkar-enquiries-/);
+    const csv = await response.text();
+    assert.ok(csv.startsWith('\\uFEFF'));
+    assert.match(csv, /"Name","Phone","Enquiry Type","Requirement","Location","Budget","Status","Created At"/);
+  });
+});
