@@ -1,3 +1,4 @@
+import { normalizeCapturedLead } from '../../server/leadCapture';
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ASSETS } from '../../data/companyDetails';
@@ -114,7 +115,7 @@ export const AIChatbotWidget: React.FC = () => {
         startTime: new Date().toISOString(),
         messages: finalMessages,
         leadCaptured: Object.keys(updatedLead).length > 0 ? updatedLead : undefined,
-        status: updatedLead?.phone && updatedLead?.name && updatedLead?.serviceRequired && updatedLead?.location ? 'Lead Captured' : 'Active',
+        status: normalizeCapturedLead(updatedLead) ? 'Lead Captured' : 'Active',
       };
       saveAiChatSession(sessionObj);
     } catch (err) {
