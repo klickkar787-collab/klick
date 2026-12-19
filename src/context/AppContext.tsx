@@ -1018,8 +1018,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const assignProviderToBooking = (bookingId: string, providerId: string) => {
+    if (!bookingId.trim() || !providerId.trim()) {
+      throw new Error('Select a booking and a valid provider before assigning work.');
+    }
+
     const provider = providers.find((p) => p.id === providerId) || users.find((u) => u.id === providerId);
-    const providerName = provider ? provider.name : 'Assigned Vendor';
+    if (!provider) {
+      throw new Error('The selected provider could not be found. Refresh the provider list and try again.');
+    }
+    const bookingExists = bookings.some((booking) => booking.id === bookingId);
+    if (!bookingExists) {
+      throw new Error('The selected booking could not be found. Refresh the booking list and try again.');
+    }
 
     setBookings((prev) =>
       prev.map((b) => {
@@ -1027,9 +1037,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return {
           ...b,
           assignedProviderId: providerId,
-          assignedProviderName: providerName,
+          assignedProviderName: provider.name,
           status: b.status === 'Requested' ? 'Under Review' : b.status,
-          statusNotes: `Technician ${providerName} assigned to site inspection.`,
+          statusNotes: `Provider ${provider.name} assigned to this booking.`,
         };
       })
     );
