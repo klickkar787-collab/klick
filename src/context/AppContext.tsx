@@ -1111,11 +1111,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setPayments((previous) => [newRecord, ...previous.filter((item) => item.id !== newRecord.id)]);
       const invoiceStatus: PaymentStatus = payload.invoicePaymentStatus === 'Paid' ? 'Paid' : 'Partially Paid';
       setInvoices((previous) => previous.map((invoice) => invoice.id === paymentData.invoiceId
-        ? { ...invoice, paidAmount: (invoice.paidAmount || 0) + paymentData.amount,
+        ? { ...invoice, paidAmount: Number(payload.invoicePaidAmount ?? ((invoice.paidAmount || 0) + paymentData.amount)),
           paymentStatus: invoiceStatus, paymentMode: paymentData.paymentMode, paymentDate: paymentData.date } : invoice));
       if (paymentData.bookingId) setBookings((previous) => previous.map((booking) => booking.id === paymentData.bookingId
-        ? { ...booking, paidAmount: (booking.paidAmount || 0) + paymentData.amount,
-          paymentStatus: invoiceStatus, paymentMode: paymentData.paymentMode, paymentPlan: paymentData.paymentPlan } : booking));
+        ? { ...booking, paidAmount: Number(payload.bookingPaidAmount ?? ((booking.paidAmount || 0) + paymentData.amount)),
+          paymentStatus: payload.bookingPaymentStatus === 'Paid' ? 'Paid' : 'Partially Paid',
+          paymentMode: paymentData.paymentMode, paymentPlan: paymentData.paymentPlan } : booking));
       return newRecord;
     }
     if (paymentData.bookingId && uuidPattern.test(paymentData.bookingId) && !paymentData.invoiceId) {
