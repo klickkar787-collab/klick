@@ -36,6 +36,7 @@ import {
 import { OFFICIAL_COMPANY_DETAILS } from '../data/companyDetails';
 import { calculateGSTBreakdown, numberToIndianWords } from '../utils/gstHelper';
 import { sanitizeLocalPreviewLeads } from '../utils/leadPreview';
+import { resolveAssignableProvider } from '../utils/providerAssignment';
 
 const INITIAL_AI_SESSIONS: AIChatSession[] = [
   {
@@ -1023,7 +1024,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const provider = providerId
-      ? providers.find((p) => p.id === providerId) || users.find((u) => u.id === providerId)
+      ? resolveAssignableProvider(providerId, providers, users)
       : undefined;
     if (providerId && !provider) {
       throw new Error('The selected provider could not be found. Refresh the provider list and try again.');
