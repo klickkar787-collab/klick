@@ -116,6 +116,7 @@ export interface Quotation {
   customerEmail: string;
   customerAddress: string;
   serviceCategory: string;
+  placeOfSupply?: string;
   items: QuotationItem[];
   subtotal: number;
   discount: number;
