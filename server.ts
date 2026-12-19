@@ -9,6 +9,7 @@ import { createAdminRouter } from './src/server/adminRoutes.ts';
 import { createCmsRouter } from './src/server/cmsRoutes.ts';
 import { createPropertyRouter } from './src/server/propertyRoutes.ts';
 import { normalizeCapturedLead, type CapturedLead } from './src/server/leadCapture.ts';
+import { securityHeaders } from './src/server/securityHeaders.ts';
 
 dotenv.config();
 
@@ -18,6 +19,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+app.use(securityHeaders);
 const port = parseInt(process.env.PORT || '3000', 10);
 
 const chatAttempts = new Map<string, { count: number; resetAt: number }>();
