@@ -166,7 +166,7 @@ interface AppContextType {
   closePaymentModal: () => void;
   activeReceipt: PaymentRecord | null;
   setActiveReceipt: (receipt: PaymentRecord | null) => void;
-  recordPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber'>) => PaymentRecord;
+  recordPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber'>) => Promise<PaymentRecord>;
   updatePaymentStatus: (id: string, status: PaymentStatus, transactionRef?: string) => void;
   updatePaymentTerms: (terms: Partial<PaymentTermsConfig>) => void;
 
@@ -1084,6 +1084,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (paymentData.amount > outstanding + 0.01) {
         throw new Error('Payment exceeds the outstanding invoice balance.');
       }
+    }
+
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (paymentData.paymentMode === 'Pay Now (Online)') {
+      throw new Error('Online payment gateway is not connected. No payment has been charged or recorded.');
+    }
+    if (paymentData.invoiceId && uuidPattern.test(paymentData.invoiceId)) {
+      if (currentUser?.role !== 'admin') throw new Error('Only an authenticated admin can record an offline payment until a verified payment gateway is connected.');
+      const response = await fetch('/api/workflows/payments', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          invoiceId: paymentData.invoiceId, amount: paymentData.amount,
+          paymentMode: paymentData.paymentMode, transactionReference: paymentData.transactionRef || '',
+          idempotencyKey: crypto.randomUUID(), status: 'Paid',
+        }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.payment) throw new Error(payload?.error || 'Unable to record confirmed payment.');
+      const row = payload.payment;
+      const newRecord: PaymentRecord = {
+        ...paymentData, id: String(row.id), receiptNumber: String(row.receipt_number),
+        transactionRef: row.transaction_reference || paymentData.transactionRef || '',
+        status: 'Paid',
+      };
+      setPayments((previous) => [newRecord, ...previous.filter((item) => item.id !== newRecord.id)]);
+      const invoiceStatus: PaymentStatus = payload.invoicePaymentStatus === 'Paid' ? 'Paid' : 'Partially Paid';
+      setInvoices((previous) => previous.map((invoice) => invoice.id === paymentData.invoiceId
+        ? { ...invoice, paidAmount: (invoice.paidAmount || 0) + paymentData.amount,
+          paymentStatus: invoiceStatus, paymentMode: paymentData.paymentMode, paymentDate: paymentData.date } : invoice));
+      if (paymentData.bookingId) setBookings((previous) => previous.map((booking) => booking.id === paymentData.bookingId
+        ? { ...booking, paidAmount: (booking.paidAmount || 0) + paymentData.amount,
+          paymentStatus: invoiceStatus, paymentMode: paymentData.paymentMode, paymentPlan: paymentData.paymentPlan } : booking));
+      return newRecord;
+    }
+    if (paymentData.bookingId && uuidPattern.test(paymentData.bookingId) && !paymentData.invoiceId) {
+      throw new Error('Create an official invoice before recording a database-backed payment. Booking estimates are not payable totals.');
     }
 
     const nextNum = 100 + payments.length + 1;
