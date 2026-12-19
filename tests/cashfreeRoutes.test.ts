@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import express from 'express';
-import { acquireInvoiceCheckoutLock, cashfreeWebhookShouldRetrySettlement, createCashfreeRouter, verifyCashfreeWebhookSignature } from '../src/server/cashfreeRoutes.ts';
+import { acquireInvoiceCheckoutLock, cashfreeWebhookShouldRetrySettlement, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation } from '../src/server/cashfreeRoutes.ts';
 
 test('Cashfree webhook signature verifies timestamp plus exact raw body', () => {
   const secret = 'sandbox-test-secret';
@@ -79,4 +79,13 @@ test('Cashfree webhook settlement retries every non-settled or invalid gateway r
   }
   assert.equal(cashfreeWebhookShouldRetrySettlement('paid'), false);
   assert.equal(cashfreeWebhookShouldRetrySettlement('already_paid'), false);
+});
+
+
+test('Cashfree reconciliation locks the booking before recalculating aggregate totals', async () => {
+  const calls: Array<{ sql: string; values?: unknown[] }> = [];
+  const client = { query: async (sql: string, values?: unknown[]) => { calls.push({ sql, values }); return { rows: [] }; } } as any;
+  await lockBookingForCashfreeReconciliation(client, '123e4567-e89b-42d3-a456-426614174000');
+  assert.match(calls[0].sql, /FROM bookings WHERE id=\$1 FOR UPDATE/);
+  assert.deepEqual(calls[0].values, ['123e4567-e89b-42d3-a456-426614174000']);
 });
