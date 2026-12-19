@@ -41,7 +41,7 @@ export function parseLeadConversionInput(value: unknown): { serviceName: string;
 }
 
 type QuoteItemInput = { description: string; hsnSac: string; quantity: number; unit: string; unitPrice: number; type: string };
-function parseQuoteInput(value: unknown) {
+export function parseQuoteInput(value: unknown) {
   if (!record(value) || !UUID.test(String(value.bookingId || ''))) return null;
   const validUntil = dateOnly(value.validUntil);
   const serviceCategory = text(value.serviceCategory, 120);
@@ -80,6 +80,20 @@ function parseQuoteInput(value: unknown) {
     terms: (value.terms as string[]).map((v) => v.trim()).filter(Boolean),
     providerNotes: text(value.providerNotes, 2000), status,
   };
+}
+
+export function parsePaymentInput(value: unknown): {
+  invoiceId: string; amount: number; paymentMode: string; transactionReference: string; idempotencyKey: string;
+} | null {
+  if (!record(value)) return null;
+  const invoiceId = text(value.invoiceId, 64);
+  const paymentMode = text(value.paymentMode, 60);
+  const paymentAmount = amount(value.amount);
+  const transactionReference = text(value.transactionReference, 120);
+  const idempotencyKey = text(value.idempotencyKey, 64);
+  if (!UUID.test(invoiceId) || paymentAmount === null || paymentAmount <= 0
+    || !PAYMENT_MODES.includes(paymentMode) || !UUID.test(idempotencyKey) || value.status !== 'Paid') return null;
+  return { invoiceId, amount: paymentAmount, paymentMode, transactionReference, idempotencyKey };
 }
 
 async function createQuotation(client: PoolClient, input: NonNullable<ReturnType<typeof parseQuoteInput>>, actorId: string) {
@@ -323,13 +337,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
 
   router.post('/payments', admin, async (req: Request, res: Response) => {
     if(!sameOrigin(req))return res.status(403).json({error:'Request origin could not be verified.'});
-    const body=record(req.body)?req.body:{};
-    const invoiceId=text(body.invoiceId,64), mode=text(body.paymentMode,60);
-    const paid=amount(body.amount), transactionRef=text(body.transactionReference,120);
-    const key=text(body.idempotencyKey,64);
-    if(!UUID.test(invoiceId)||paid===null||paid<=0||!PAYMENT_MODES.includes(mode)||!UUID.test(key)||body.status!=='Paid'){
-      return res.status(400).json({error:'Valid invoice, positive amount, payment mode and idempotency key are required.'});
-    }
+    const input = parsePaymentInput(req.body);
+    if (!input) return res.status(400).json({error:'A confirmed payment requires a valid invoice, positive amount, payment mode and idempotency key.'});
+    const { invoiceId, paymentMode: mode, amount: paid, transactionReference: transactionRef, idempotencyKey: key } = input;
     let client:PoolClient|undefined;
     try{
       client=await pool.connect();await client.query('BEGIN');
