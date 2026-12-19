@@ -106,16 +106,18 @@ export const QuotationModal: React.FC = () => {
             )}
 
             {role === 'admin' && (
-              {invoiceError && (
-                <p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{invoiceError}</p>
-              )}
-              <button
-                onClick={handleConvertToInvoice}
-                className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 shadow-xs cursor-pointer"
-              >
-                <span>Generate GST Invoice</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
+              <>
+                {invoiceError && (
+                  <p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{invoiceError}</p>
+                )}
+                <button
+                  onClick={handleConvertToInvoice}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 shadow-xs cursor-pointer"
+                >
+                  <span>Generate GST Invoice</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </>
             )}
 
             <button
