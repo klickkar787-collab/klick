@@ -153,9 +153,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
   router.get('/snapshot', admin, async (_req: Request, res: Response) => {
     try {
       const [bookings, quotations, invoices, payments] = await Promise.all([
-        pool.query(`SELECT b.*, COALESCE((SELECT SUM(p.amount) FROM payment_records p
+        pool.query(`SELECT b.*, sp.display_name AS assigned_provider_name, COALESCE((SELECT SUM(p.amount) FROM payment_records p
           WHERE p.booking_id=b.id AND p.status IN ('Paid','Partially Paid')),0) AS paid_amount
-          FROM bookings b ORDER BY b.created_at DESC LIMIT 500`),
+          FROM bookings b LEFT JOIN service_providers sp ON sp.id=b.assigned_provider_id\n          ORDER BY b.created_at DESC LIMIT 500`),
         pool.query(`SELECT q.*, COALESCE(q.metadata->'items','[]'::jsonb) AS line_items
           FROM quotations q ORDER BY q.created_at DESC LIMIT 500`),
         pool.query(`SELECT i.*, COALESCE(i.metadata->'items','[]'::jsonb) AS line_items
