@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
+
+const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production' ? '__Host-klickkar_session' : 'klickkar_session';
 import { createAdminRouter } from '../src/server/adminRoutes.ts';
 
 const adminId = '123e4567-e89b-42d3-a456-426614174000';
@@ -48,7 +50,7 @@ test('admin cannot disable the last active administrator', async () => {
       headers: {
         'Content-Type': 'application/json',
         Origin: baseUrl,
-        Cookie: 'klickkar_session=test-session',
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
       },
       body: JSON.stringify({ status: 'Suspended' }),
     });
@@ -61,7 +63,7 @@ test('admin cannot disable the last active administrator', async () => {
       method: 'DELETE',
       headers: {
         Origin: baseUrl,
-        Cookie: 'klickkar_session=test-session',
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
       },
     });
     assert.equal(disableResponse.status, 409);
@@ -107,22 +109,22 @@ test('admin mutation endpoints reject missing and cross-origin requests before o
     const requests = [
       fetch(`${baseUrl}/api/admin/users`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: 'klickkar_session=test-session' },
+        headers: { 'Content-Type': 'application/json', Cookie: `${SESSION_COOKIE_NAME}=test-session` },
         body: JSON.stringify({ name: 'New User', email: 'new@example.test', password: 'a-long-test-password', role: 'customer' }),
       }),
       fetch(`${baseUrl}/api/admin/users/${adminId}/status`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Origin: 'https://attacker.example', Cookie: 'klickkar_session=test-session' },
+        headers: { 'Content-Type': 'application/json', Origin: 'https://attacker.example', Cookie: `${SESSION_COOKIE_NAME}=test-session` },
         body: JSON.stringify({ status: 'Suspended' }),
       }),
       fetch(`${baseUrl}/api/admin/users/${adminId}/password`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Origin: 'https://attacker.example', Cookie: 'klickkar_session=test-session' },
+        headers: { 'Content-Type': 'application/json', Origin: 'https://attacker.example', Cookie: `${SESSION_COOKIE_NAME}=test-session` },
         body: JSON.stringify({ password: 'a-new-long-test-password' }),
       }),
       fetch(`${baseUrl}/api/admin/users/${adminId}`, {
         method: 'DELETE',
-        headers: { Origin: 'https://attacker.example', Cookie: 'klickkar_session=test-session' },
+        headers: { Origin: 'https://attacker.example', Cookie: `${SESSION_COOKIE_NAME}=test-session` },
       }),
     ];
     const responses = await Promise.all(requests);
