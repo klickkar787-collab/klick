@@ -1,4 +1,23 @@
 import React, { useState } from 'react';
+
+type CashfreeClient = { checkout: (options: { paymentSessionId: string; redirectTarget: '_self' }) => Promise<unknown> };
+declare global {
+  interface Window { Cashfree?: (options: { mode: 'sandbox' | 'production' }) => CashfreeClient; }
+}
+
+function loadCashfreeSdk(): Promise<NonNullable<Window['Cashfree']>> {
+  if (window.Cashfree) return Promise.resolve(window.Cashfree);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[data-cashfree-sdk="true"]');
+    const script = existing || document.createElement('script');
+    script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+    script.async = true;
+    script.dataset.cashfreeSdk = 'true';
+    script.onload = () => window.Cashfree ? resolve(window.Cashfree) : reject(new Error('Cashfree checkout SDK did not initialize.'));
+    script.onerror = () => reject(new Error('Could not load the secure checkout SDK.'));
+    if (!existing) document.head.appendChild(script);
+  });
+}
 import { useApp } from '../../context/AppContext';
 import {
   Booking,
@@ -38,7 +57,7 @@ export const PaymentModal: React.FC = () => {
   } = useApp();
 
   const [paymentPlan, setPaymentPlan] = useState<PaymentPlanType>('Advance Payment');
-  const [paymentMode, setPaymentMode] = useState<PaymentMode>('Bank Transfer');
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>(currentUser?.role === 'customer' ? 'Pay Now (Online)' : 'Bank Transfer');
   const [customAmount, setCustomAmount] = useState<string>('');
   const [transactionRef, setTransactionRef] = useState<string>('');
   const [bankName, setBankName] = useState<string>('Kotak Mahindra Bank');
@@ -55,12 +74,12 @@ export const PaymentModal: React.FC = () => {
   // Determine total bill and balance
   const totalAmount = invoice?.grandTotal || 0;
 
-  const alreadyPaid = booking?.paidAmount || invoice?.paidAmount || 0;
+  const alreadyPaid = invoice?.paidAmount || 0;
   const balanceDue = Math.max(0, totalAmount - alreadyPaid);
 
   const defaultAdvance = Math.round(totalAmount * (settings.paymentTerms?.standardAdvancePercentage || 40) / 100);
 
-  const effectiveAmount =
+  const effectiveAmount = paymentMode === 'Pay Now (Online)' ? balanceDue :
     paymentPlan === 'Full Payment'
       ? balanceDue
       : customAmount
@@ -83,16 +102,43 @@ export const PaymentModal: React.FC = () => {
   const handlePaySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setPaymentError('');
-    if (currentUser?.role !== 'admin') {
-      setPaymentError('Payment gateway is not connected. Only an admin can record a payment after independently confirming that funds were received.');
-      return;
-    }
     if (!invoice) {
-      setPaymentError('Create an official invoice before recording payment. Booking budgets and quotations are not payable totals.');
+      setPaymentError('Create an official invoice before starting payment. Booking budgets and quotations are not payable totals.');
       return;
     }
     if (paymentMode === 'Pay Now (Online)') {
-      setPaymentError('Online payment gateway is not connected. No payment has been charged.');
+      if (currentUser?.role !== 'customer') {
+        setPaymentError('Online checkout can only be started from the signed-in customer account.');
+        return;
+      }
+      if (balanceDue <= 0) {
+        setPaymentError('This invoice has no outstanding balance.');
+        return;
+      }
+      setIsProcessing(true);
+      try {
+        const response = await fetch('/api/cashfree/orders', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ invoiceId: invoice.id }),
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || typeof payload?.paymentSessionId !== 'string'
+          || !['sandbox', 'production'].includes(payload?.environment)) {
+          throw new Error(payload?.error || 'Unable to start secure checkout.');
+        }
+        const Cashfree = await loadCashfreeSdk();
+        const cashfree = Cashfree({ mode: payload.environment });
+        await cashfree.checkout({ paymentSessionId: payload.paymentSessionId, redirectTarget: '_self' });
+      } catch (error) {
+        setPaymentError(error instanceof Error ? error.message : 'Secure checkout could not be started.');
+      } finally {
+        setIsProcessing(false);
+      }
+      return;
+    }
+    if (currentUser?.role !== 'admin') {
+      setPaymentError('For UPI or bank transfer, complete the offline payment using the details below and share the actual reference with KlickKar. An admin will verify and confirm it; customers cannot mark an offline payment as paid.');
       return;
     }
     if (paymentMode !== 'Cash on Site' && !transactionRef.trim()) {
@@ -248,8 +294,9 @@ export const PaymentModal: React.FC = () => {
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">₹</span>
               <input
                 type="number"
-                value={customAmount || effectiveAmount}
+                value={paymentMode === 'Pay Now (Online)' ? String(balanceDue) : customAmount || effectiveAmount}
                 onChange={(e) => setCustomAmount(e.target.value)}
+                disabled={paymentMode === 'Pay Now (Online)'}
                 min="500"
                 max={balanceDue || 5000000}
                 className="w-full pl-8 pr-4 py-2.5 rounded-xl border border-slate-300 font-mono font-bold text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
@@ -263,7 +310,7 @@ export const PaymentModal: React.FC = () => {
             <label className="font-bold text-slate-900 block mb-2">Select Payment Method:</label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
-                { id: 'Pay Now (Online)' as PaymentMode, label: 'Online (not connected)', icon: CreditCard, disabled: true },
+                { id: 'Pay Now (Online)' as PaymentMode, label: 'Cashfree Online', icon: CreditCard, disabled: currentUser?.role !== 'customer' },
                 { id: 'UPI' as PaymentMode, label: 'UPI / QR Code', icon: QrCode },
                 { id: 'Bank Transfer' as PaymentMode, label: 'NEFT / RTGS', icon: Landmark },
                 { id: 'Cash on Site' as PaymentMode, label: 'Cash on Site', icon: Banknote },
@@ -301,14 +348,14 @@ export const PaymentModal: React.FC = () => {
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
               <div className="flex items-center gap-2 text-slate-900 font-bold">
                 <CreditCard className="w-4 h-4 text-blue-600" />
-                <span>Online gateway not connected</span>
+                <span>Secure Cashfree Hosted Checkout</span>
               </div>
               <p className="text-[11px] text-slate-600">
-                Online checkout is not configured yet. No charge will be made from this screen; use a verified offline payment and ask an admin to record it after funds are received.
+                You will be redirected to Cashfree to complete payment for the full outstanding invoice balance of <strong>{formatINR(balanceDue)}</strong>. KlickKar confirms payment only after server-side gateway verification.
               </p>
               <div className="flex items-center gap-2 pt-1 text-[11px] text-emerald-700 font-semibold">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Online gateway integration pending • No transaction initiated</span>
+                <span>Payment status is verified securely by KlickKar's server</span>
               </div>
             </div>
           )}
@@ -500,19 +547,25 @@ export const PaymentModal: React.FC = () => {
 
           {/* Submit Button */}
           {paymentError && <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">{paymentError}</p>}
-          {(!invoice || currentUser?.role !== 'admin') && (
+          {(!invoice || (currentUser?.role !== 'admin' && paymentMode !== 'Pay Now (Online)')) && (
             <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
-              {!invoice ? 'An official invoice is required before payment can be recorded.' : 'Only an admin can record an offline payment after confirming receipt. Online gateway integration is pending.'}
+              {!invoice ? 'An official invoice is required before payment can be started.' : 'Offline UPI/bank payments are confirmed by KlickKar admin after checking the received funds and transaction reference.'}
             </p>
           )}
           <div className="pt-2">
             <button
               type="submit"
-              disabled={isProcessing || !invoice || currentUser?.role !== 'admin' || paymentMode === 'Pay Now (Online)' || effectiveAmount <= 0}
+              disabled={isProcessing || !invoice || effectiveAmount <= 0
+                || (paymentMode === 'Pay Now (Online)' ? currentUser?.role !== 'customer' : currentUser?.role !== 'admin')}
               className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-3.5 px-6 rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
             >
               {isProcessing ? (
-                <span>Saving Confirmed Payment...</span>
+                <span>{paymentMode === 'Pay Now (Online)' ? 'Connecting to Cashfree...' : 'Saving Confirmed Payment...'}</span>
+              ) : paymentMode === 'Pay Now (Online)' ? (
+                <>
+                  <CreditCard className="w-5 h-5 text-white" />
+                  <span>Continue to Cashfree • {formatINR(effectiveAmount)}</span>
+                </>
               ) : (
                 <>
                   <CheckCircle2 className="w-5 h-5 text-white" />
