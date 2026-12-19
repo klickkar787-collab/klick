@@ -1142,30 +1142,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       });
     } else if (items.length === 0 && booking) {
-      const amount = Number(booking.budgetEstimate) || 0;
-      if (!Number.isFinite(amount) || amount <= 0) {
-        throw new Error('Invoice not created: add an approved quotation or a valid booking amount first.');
-      }
-      const gstBreak = calculateGSTBreakdown(amount, stateCode, 18);
-      items = [
-        {
-          id: `item-bk-${Date.now()}`,
-          description: `${booking.serviceName} - Site Execution & Materials`,
-          hsnSac: '7308',
-          quantity: 1,
-          unit: 'Job',
-          unitPrice: amount,
-          taxableValue: amount,
-          gstRate: 18,
-          cgstRate: gstBreak.cgstRate,
-          cgstAmount: gstBreak.cgstAmount,
-          sgstRate: gstBreak.sgstRate,
-          sgstAmount: gstBreak.sgstAmount,
-          igstRate: gstBreak.igstRate,
-          igstAmount: gstBreak.igstAmount,
-          total: gstBreak.grandTotal,
-        },
-      ];
+      // A booking budget is an indicative customer budget, not an approved sale value.
+      // Never convert it into an invoice amount or invent a billable scope.
+      throw new Error('Invoice not created: a booking budget is not an approved price. Create and approve an itemized quotation first.');
     }
 
     if (items.length === 0) {
