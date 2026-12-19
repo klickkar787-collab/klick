@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { UserRole } from '../../types';
 import {
@@ -35,6 +35,8 @@ export const LoginModal: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionInFlightRef = useRef(false);
 
   // Registration fields
   const [regName, setRegName] = useState('');
@@ -58,6 +60,7 @@ export const LoginModal: React.FC = () => {
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submissionInFlightRef.current) return;
     setErrorMessage('');
     setSuccessMessage('');
 
@@ -67,9 +70,12 @@ export const LoginModal: React.FC = () => {
     }
 
     const targetRole: UserRole = activeTab === 'admin' ? 'admin' : activeTab === 'provider' ? 'provider' : 'customer';
-    const result = await login(email, password, targetRole);
+    submissionInFlightRef.current = true;
+    setIsSubmitting(true);
+    try {
+      const result = await login(email, password, targetRole);
 
-    if (result.success && result.user) {
+      if (result.success && result.user) {
       setSuccessMessage(`Welcome back, ${result.user.name}!`);
       setTimeout(() => {
         setIsAuthModalOpen(false);
@@ -81,13 +87,20 @@ export const LoginModal: React.FC = () => {
           setActiveNav('customer-portal');
         }
       }, 400);
-    } else {
-      setErrorMessage(result.message || 'Authentication failed. Please verify your credentials.');
+      } else {
+        setErrorMessage(result.message || 'Authentication failed. Please verify your credentials.');
+      }
+    } catch {
+      setErrorMessage('Unable to complete login. Please try again.');
+    } finally {
+      submissionInFlightRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submissionInFlightRef.current) return;
     setErrorMessage('');
 
     if (!regName || !email || !password || !regPhone) {
@@ -100,7 +113,10 @@ export const LoginModal: React.FC = () => {
       return;
     }
 
-    const result = await registerCustomer({
+    submissionInFlightRef.current = true;
+    setIsSubmitting(true);
+    try {
+      const result = await registerCustomer({
       name: regName,
       email,
       password,
@@ -110,14 +126,20 @@ export const LoginModal: React.FC = () => {
       address: regAddress,
     });
 
-    if (result.success) {
+      if (result.success) {
       setSuccessMessage('Customer account created successfully! Logging you in...');
       setTimeout(() => {
         setIsAuthModalOpen(false);
         setActiveNav('customer-portal');
       }, 500);
-    } else {
-      setErrorMessage(result.message || 'Registration failed.');
+      } else {
+        setErrorMessage(result.message || 'Registration failed.');
+      }
+    } catch {
+      setErrorMessage('Unable to complete registration. Please try again.');
+    } finally {
+      submissionInFlightRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -296,7 +318,8 @@ export const LoginModal: React.FC = () => {
 
               <button
                 type="submit"
-                className={`w-full py-3 rounded-xl text-white font-bold text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                disabled={isSubmitting}
+                className={`w-full py-3 rounded-xl text-white font-bold text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   activeTab === 'admin'
                     ? 'bg-rose-600 hover:bg-rose-700'
                     : activeTab === 'provider'
@@ -304,7 +327,7 @@ export const LoginModal: React.FC = () => {
                     : 'bg-blue-600 hover:bg-blue-700'
                 }`}
               >
-                <span>Log In to {activeTab === 'admin' ? 'Admin Center' : activeTab === 'provider' ? 'Vendor Desk' : 'Customer Account'}</span>
+                <span>{isSubmitting ? 'Signing in...' : `Log In to ${activeTab === 'admin' ? 'Admin Center' : activeTab === 'provider' ? 'Vendor Desk' : 'Customer Account'}`}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
@@ -411,9 +434,10 @@ export const LoginModal: React.FC = () => {
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
+                disabled={isSubmitting}
+                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed mt-4"
               >
-                <span>Register & Access Account</span>
+                <span>{isSubmitting ? 'Creating account...' : 'Register & Access Account'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
