@@ -140,3 +140,24 @@ test('customer registration has an independent per-client rate limit', async () 
     assert.deepEqual(statuses, [503, 503, 503, 503, 503, 429]);
   }, '127.0.0.3');
 });
+
+
+test('auth session lookup safely rejects a malformed encoded session cookie', async () => {
+  let databaseQueries = 0;
+  const pool = {
+    query: async () => {
+      databaseQueries += 1;
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Cookie: 'klickkar_session=%E0%A4%A' },
+    });
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: 'Not authenticated.' });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(databaseQueries, 0);
+  }, '127.0.0.5', pool);
+});
