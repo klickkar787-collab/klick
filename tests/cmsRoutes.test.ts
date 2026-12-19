@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
+
+const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production' ? '__Host-klickkar_session' : 'klickkar_session';
 import { createCmsRouter, isBundle } from '../src/server/cmsRoutes.ts';
 
 function createPool() {
@@ -48,7 +50,7 @@ test('CMS admin write rejects same-host cross-scheme Origin before database writ
       headers: {
         'Content-Type': 'application/json',
         Origin: `https://127.0.0.1:${address.port}`,
-        Cookie: 'klickkar_session=test-session',
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
       },
       body: JSON.stringify({
         bundle: { services: [], offers: [], siteContent: {} },
@@ -115,7 +117,7 @@ test('CMS admin write response is not cacheable', async () => {
       headers: {
         'Content-Type': 'application/json',
         Origin: baseUrl,
-        Cookie: 'klickkar_session=test-session',
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
       },
       body: JSON.stringify({ bundle: validCmsBundle }),
     });
