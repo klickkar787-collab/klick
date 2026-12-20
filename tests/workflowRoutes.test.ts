@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canRejectQuotation, canAssignProviderToBooking, lockBookingForPaymentReconciliation } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canAssignProviderToBooking, lockBookingForPaymentReconciliation } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 test('accepts a configured service mapping', () => {
@@ -195,12 +195,40 @@ test('manual payment guard allows invoices without pending Cashfree checkout', a
 });
 
 test('providers can only set operational booking stages', () => {
-  for (const status of ['Scheduled', 'In Progress', 'Completed', 'Awaiting Information']) {
+  for (const status of ['Under Review', 'Scheduled', 'In Progress', 'Completed', 'Awaiting Information']) {
     assert.equal(canProviderSetBookingStatus(status), true, status);
   }
-  for (const status of ['Requested', 'Pending', 'Under Review', 'Quote Sent', 'Accepted', 'Cancelled', 'Rejected']) {
+  for (const status of ['Requested', 'Pending', 'Quote Sent', 'Accepted', 'Cancelled', 'Rejected']) {
     assert.equal(canProviderSetBookingStatus(status), false, status);
   }
+});
+
+test('providers can only move bookings forward through permitted operational transitions', () => {
+  assert.equal(canProviderTransitionBookingStatus('Under Review', 'Scheduled'), true);
+  assert.equal(canProviderTransitionBookingStatus('Accepted', 'Scheduled'), true);
+  assert.equal(canProviderTransitionBookingStatus('Scheduled', 'In Progress'), true);
+  assert.equal(canProviderTransitionBookingStatus('In Progress', 'Completed'), true);
+  assert.equal(canProviderTransitionBookingStatus('In Progress', 'Awaiting Information'), true);
+  assert.equal(canProviderTransitionBookingStatus('Awaiting Information', 'In Progress'), true);
+  assert.equal(canProviderTransitionBookingStatus('Completed', 'In Progress'), false);
+  assert.equal(canProviderTransitionBookingStatus('Cancelled', 'Scheduled'), false);
+  assert.equal(canProviderTransitionBookingStatus('Rejected', 'In Progress'), false);
+  assert.equal(canProviderTransitionBookingStatus('In Progress', 'Scheduled'), false);
+  assert.equal(canProviderTransitionBookingStatus('Under Review', 'Completed'), false);
+});
+
+test('provider assignment locks the active provider row during assignment', async () => {
+  const calls: Array<{ sql: string; values?: unknown[] }> = [];
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      calls.push({ sql, values });
+      return { rows: [{ id: 'provider-1', display_name: 'Provider One' }] };
+    },
+  } as any;
+  const provider = await lockActiveProviderForAssignment(client, 'provider-1');
+  assert.equal(provider?.id, 'provider-1');
+  assert.match(calls[0].sql, /status='active' FOR UPDATE/);
+  assert.deepEqual(calls[0].values, ['provider-1']);
 });
 
 test('customers may reject only sent quotations while admins may reject drafts or sent quotes', () => {
