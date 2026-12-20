@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import type { Request } from 'express';
 import type { Pool } from 'pg';
 
@@ -10,7 +10,8 @@ let requestsSinceCleanup = 0;
 
 function clientKey(req: RateLimitRequest): string {
   const address = req.ip || req.socket.remoteAddress || 'unknown';
-  return createHash('sha256').update(address).digest('hex');
+  const secret = process.env.RATE_LIMIT_HASH_SECRET || process.env.DATABASE_URL || 'klickkar-local-rate-limit';
+  return createHmac('sha256', secret).update(address).digest('hex');
 }
 
 function fallbackIsLimited(req: RateLimitRequest, bucket: string, windowMs: number, maxAttempts: number): boolean {

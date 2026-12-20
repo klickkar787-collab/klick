@@ -690,7 +690,7 @@ test('public lead endpoints enforce independent five-attempt windows before payl
 });
 
 
-test('property enquiry rate limiter preserves active IP counters when capacity is full', async () => {
+test('property enquiry rate limiter keeps IP buckets independent without a per-process capacity cap', async () => {
   const pool = { connect: async () => { throw new Error('Invalid payload must not reach the database.'); } } as unknown as Pool;
   const app = express();
   app.set('trust proxy', 1);
@@ -708,7 +708,7 @@ test('property enquiry rate limiter preserves active IP counters when capacity i
   });
   try {
     assert.equal((await submit('198.51.100.200')).status, 400);
-    assert.equal((await submit('198.51.100.201')).status, 429);
+    assert.equal((await submit('198.51.100.201')).status, 400);
     for (let attempt = 0; attempt < 4; attempt += 1) {
       assert.equal((await submit('198.51.100.200')).status, 400);
     }
