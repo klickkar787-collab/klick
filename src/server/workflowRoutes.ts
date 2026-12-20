@@ -110,8 +110,8 @@ async function createQuotation(client: PoolClient, input: NonNullable<ReturnType
   if (!booking) return { kind: 'booking_not_found' as const };
   if (!booking.customer_name || !booking.customer_phone || !booking.location) return { kind: 'booking_incomplete' as const };
   if (actorRole === 'provider') {
-    const assigned = await client.query(`SELECT 1 FROM service_providers WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1`, [booking.assigned_provider_id, actorId]);
-    if (!assigned.rows[0]) return { kind: 'not_assigned' as const };
+    const assigned = await lockActiveProviderForAssignment(client, String(booking.assigned_provider_id || ''));
+    if (!assigned || assigned.user_id !== actorId) return { kind: 'not_assigned' as const };
   }
   const id = randomUUID();
   const quoteNumber = `KK-QT-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
