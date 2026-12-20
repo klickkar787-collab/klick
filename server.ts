@@ -48,7 +48,7 @@ if (apiKey) {
   try {
     aiClient = new GoogleGenAI({ apiKey });
   } catch (err) {
-    console.error('Failed to initialize GoogleGenAI client:', err);
+    console.error('Failed to initialize GoogleGenAI client:', err instanceof Error ? err.name : 'UnknownError');
   }
 }
 
