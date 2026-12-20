@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import express from 'express';
-import { acquireInvoiceCheckoutLock, cashfreeWebhookShouldRetrySettlement, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation } from '../src/server/cashfreeRoutes.ts';
+import { acquireInvoiceCheckoutLock, cashfreeWebhookShouldRetrySettlement, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh } from '../src/server/cashfreeRoutes.ts';
 
 test('Cashfree webhook signature verifies timestamp plus exact raw body', () => {
   const secret = 'sandbox-test-secret';
@@ -110,4 +110,15 @@ test('Cashfree reconciliation locks the booking before recalculating aggregate t
   await lockBookingForCashfreeReconciliation(client, '123e4567-e89b-42d3-a456-426614174000');
   assert.match(calls[0].sql, /FROM bookings WHERE id=\$1 FOR UPDATE/);
   assert.deepEqual(calls[0].values, ['123e4567-e89b-42d3-a456-426614174000']);
+});
+
+test('Cashfree webhook timestamps must be recent and cannot be far in the future', () => {
+  const now = 1_766_000_000_000;
+  assert.equal(isCashfreeWebhookTimestampFresh(String(now), now), true);
+  assert.equal(isCashfreeWebhookTimestampFresh(String(now - 5 * 60 * 1000), now), true);
+  assert.equal(isCashfreeWebhookTimestampFresh(String(now - 5 * 60 * 1000 - 1), now), false);
+  assert.equal(isCashfreeWebhookTimestampFresh(String(now + 60 * 1000), now), true);
+  assert.equal(isCashfreeWebhookTimestampFresh(String(now + 60 * 1000 + 1), now), false);
+  assert.equal(isCashfreeWebhookTimestampFresh(String(Math.floor(now / 1000)), now), true, '10-digit epoch seconds are supported');
+  assert.equal(isCashfreeWebhookTimestampFresh('not-a-timestamp', now), false);
 });
