@@ -760,6 +760,7 @@ test('admin enquiry CSV export requires an authenticated admin session', async (
   await withPropertyServer(async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/properties/enquiries/admin/export.csv`);
     assert.equal(response.status, 401);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
   });
 });
 
@@ -768,6 +769,7 @@ test('admin enquiry CSV export validates filters and returns a no-store CSV for 
     const headers = { Cookie: `${SESSION_COOKIE_NAME}=test-session` };
     const invalid = await fetch(`${baseUrl}/api/properties/enquiries/admin/export.csv?source=Unknown`, { headers });
     assert.equal(invalid.status, 400);
+    assert.match(invalid.headers.get('cache-control') || '', /no-store/);
 
     const response = await fetch(`${baseUrl}/api/properties/enquiries/admin/export.csv?source=Property%20For%20Sale&status=All`, { headers });
     assert.equal(response.status, 200);
