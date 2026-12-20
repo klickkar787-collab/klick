@@ -311,7 +311,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
-  const [providers, setProviders] = useState<ServiceProvider[]>(INITIAL_PROVIDERS);
+  const [providers, setProviders] = useState<ServiceProvider[]>(() => import.meta.env.DEV ? INITIAL_PROVIDERS : []);
   const [properties, setProperties] = useState<PropertyListing[]>([]);
   const [propertyLoadStatus, setPropertyLoadStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   const [propertyLoadAttempt, setPropertyLoadAttempt] = useState(0);
@@ -446,38 +446,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [bookings, setBookings] = useState<Booking[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.BOOKINGS);
-      return saved ? JSON.parse(saved) : INITIAL_BOOKINGS;
+      return saved ? JSON.parse(saved) : (import.meta.env.DEV ? INITIAL_BOOKINGS : []);
     } catch {
-      return INITIAL_BOOKINGS;
+      return import.meta.env.DEV ? INITIAL_BOOKINGS : [];
     }
   });
 
   const [quotations, setQuotations] = useState<Quotation[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.QUOTATIONS);
-      return saved ? JSON.parse(saved) : INITIAL_QUOTATIONS;
+      return saved ? JSON.parse(saved) : (import.meta.env.DEV ? INITIAL_QUOTATIONS : []);
     } catch {
-      return INITIAL_QUOTATIONS;
+      return import.meta.env.DEV ? INITIAL_QUOTATIONS : [];
     }
   });
 
   const [invoices, setInvoices] = useState<GSTInvoice[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.INVOICES);
-      return saved ? JSON.parse(saved) : INITIAL_INVOICES;
+      return saved ? JSON.parse(saved) : (import.meta.env.DEV ? INITIAL_INVOICES : []);
     } catch {
-      return INITIAL_INVOICES;
+      return import.meta.env.DEV ? INITIAL_INVOICES : [];
     }
   });
 
   const [leads, setLeads] = useState<TelegramLead[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.LEADS);
-      if (!saved) return sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS);
+      if (!saved) return import.meta.env.DEV ? sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS) : [];
       const parsed: unknown = JSON.parse(saved);
       return sanitizeLocalPreviewLeads(parsed);
     } catch {
-      return sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS);
+      return import.meta.env.DEV ? sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS) : [];
     }
   });
   const [propertyLeadsHasMore, setPropertyLeadsHasMore] = useState(false);
@@ -488,18 +488,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [aiSessions, setAiSessions] = useState<AIChatSession[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.AI_SESSIONS);
-      return saved ? JSON.parse(saved) : INITIAL_AI_SESSIONS;
+      return saved ? JSON.parse(saved) : (import.meta.env.DEV ? INITIAL_AI_SESSIONS : []);
     } catch {
-      return INITIAL_AI_SESSIONS;
+      return import.meta.env.DEV ? INITIAL_AI_SESSIONS : [];
     }
   });
 
   const [payments, setPayments] = useState<PaymentRecord[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.PAYMENTS);
-      return saved ? JSON.parse(saved) : INITIAL_PAYMENTS;
+      return saved ? JSON.parse(saved) : (import.meta.env.DEV ? INITIAL_PAYMENTS : []);
     } catch {
-      return INITIAL_PAYMENTS;
+      return import.meta.env.DEV ? INITIAL_PAYMENTS : [];
     }
   });
 
@@ -2076,11 +2076,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setServices(INITIAL_SERVICES);
     setOffers(INITIAL_OFFERS);
     setSiteContent(INITIAL_SITE_CONTENT);
-    setBookings(INITIAL_BOOKINGS);
-    setQuotations(INITIAL_QUOTATIONS);
-    setInvoices(INITIAL_INVOICES);
-    setLeads(sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS));
-    setAiSessions(INITIAL_AI_SESSIONS);
+    setBookings(import.meta.env.DEV ? INITIAL_BOOKINGS : []);
+    setQuotations(import.meta.env.DEV ? INITIAL_QUOTATIONS : []);
+    setInvoices(import.meta.env.DEV ? INITIAL_INVOICES : []);
+    setLeads(import.meta.env.DEV ? sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS) : []);
+    setAiSessions(import.meta.env.DEV ? INITIAL_AI_SESSIONS : []);
     setSettings(OFFICIAL_COMPANY_DETAILS);
     Object.values(STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
   };
