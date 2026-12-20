@@ -170,7 +170,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       return res.json({ reply, extractedLead });
     }
   } catch (error: any) {
-    console.error('Chat endpoint error:', error);
+    console.error('Chat endpoint error:', error instanceof Error ? error.name : 'UnknownError');
     return res.status(500).json({
       error: 'Failed to process chat message',
       reply: 'Namaste! We are experiencing a brief connection delay. Please feel free to call our direct engineering desk at +91 96546 10640 or WhatsApp us for immediate assistance.',
