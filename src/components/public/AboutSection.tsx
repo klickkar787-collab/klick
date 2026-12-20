@@ -30,7 +30,7 @@ export const AboutSection: React.FC = () => {
             </p>
 
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Operated under corporate governance by <strong className="text-slate-800">{OFFICIAL_COMPANY_DETAILS.legalEntity}</strong> (CIN: {OFFICIAL_COMPANY_DETAILS.cin}), we blend in-house factory manufacturing in Noida with digital tracking, upfront transparent BOQ pricing, and strict compliance with Indian statutory GST standards.
+              KlickKar is the customer-facing brand of <strong className="text-slate-800">{OFFICIAL_COMPANY_DETAILS.legalEntity}</strong>. Company registration and tax identifiers are displayed below for reference.
             </p>
 
             {/* Verified company registration details; no unverified performance claims */}
@@ -81,11 +81,11 @@ export const AboutSection: React.FC = () => {
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent"></div>
               <div className="absolute bottom-5 left-5 right-5 text-white">
                 <div className="text-xs font-mono text-sky-400 font-bold uppercase tracking-wider">
-                  Noida Fabrication Hub
+                  Registered office
                 </div>
                 <div className="text-lg font-bold">Mitaksh Infra (OPC) Private Limited</div>
                 <div className="text-xs text-slate-300 mt-1">
-                  Vill Sardarpur, Noida, Gautam Buddha Nagar, UP – 201301
+                  {OFFICIAL_COMPANY_DETAILS.address}
                 </div>
               </div>
             </div>
@@ -98,7 +98,7 @@ export const AboutSection: React.FC = () => {
               <div className="text-xs">
                 <div className="font-bold text-slate-900">Direct Corporate Governance</div>
                 <div className="text-slate-500">
-                  All engineering projects and invoices are directly managed and backed by Mitaksh Infra (OPC) Private Limited.
+                  KlickKar operates under the registered legal entity shown in the company details above.
                 </div>
               </div>
             </div>
