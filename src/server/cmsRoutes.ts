@@ -84,7 +84,7 @@ function isOptionalHttpsUrl(value: unknown): boolean {
 }
 
 function isService(value: unknown): boolean {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'name', 'category', 'hsnSac', 'description', 'basePrice', 'unit', 'imageUrl', 'features', 'popular', 'itemType', 'inStock', 'priceOnRequest'])) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'name', 'category', 'hsnSac', 'description', 'basePrice', 'unit', 'imageUrl', 'features', 'popular', 'itemType', 'inStock', 'priceOnRequest', 'published'])) return false;
   return isText(value.id, 120)
     && isText(value.name, 200)
     && isText(value.category, 120)
@@ -102,7 +102,8 @@ function isService(value: unknown): boolean {
     && isOptionalBoolean(value.popular)
     && (value.itemType === undefined || ['service', 'product', 'jobwork'].includes(String(value.itemType)))
     && isOptionalBoolean(value.inStock)
-    && isOptionalBoolean(value.priceOnRequest);
+    && isOptionalBoolean(value.priceOnRequest)
+    && isOptionalBoolean(value.published);
 }
 
 function isOffer(value: unknown): boolean {

@@ -26,7 +26,7 @@ function getPublishedService(services: ServiceItem[], categoryKey: string): Serv
 export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey }) => {
   const { services, openBookingForService, setIsBookingModalOpen } = useApp();
   const category = CATEGORY_LABELS[categoryKey] || categoryKey;
-  const service = getPublishedService(services, categoryKey);
+  const service = getPublishedService(services.filter((item) => item.published !== false), categoryKey);
 
   const requestQuote = () => {
     if (service) openBookingForService(service.id);

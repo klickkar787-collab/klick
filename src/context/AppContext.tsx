@@ -123,6 +123,7 @@ interface AppContextType {
   retryCmsSave: () => void;
   services: ServiceItem[];
   addService: (service: Omit<ServiceItem, 'id'>) => ServiceItem;
+  importServiceDrafts: (services: ServiceItem[]) => number;
   updateService: (service: ServiceItem) => void;
   deleteService: (id: string) => void;
 
@@ -1041,6 +1042,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setServices((prev) => [newService, ...prev]);
     return newService;
+  };
+
+  const importServiceDrafts = (drafts: ServiceItem[]) => {
+    const existingIds = new Set(services.map((service) => service.id));
+    const additions = drafts.filter((service) => !existingIds.has(service.id)).map((service) => ({
+      ...service,
+      basePrice: 0,
+      priceOnRequest: true,
+      published: false,
+    }));
+    if (additions.length > 0) {
+      setServices((previous) => {
+        const currentIds = new Set(previous.map((service) => service.id));
+        return [...additions.filter((service) => !currentIds.has(service.id)), ...previous];
+      });
+    }
+    return additions.length;
   };
 
   const updateService = (updated: ServiceItem) => {
@@ -2144,6 +2162,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteProperty,
         services,
         addService,
+        importServiceDrafts,
         updateService,
         deleteService,
         siteContent,

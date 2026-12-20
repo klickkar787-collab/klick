@@ -92,6 +92,7 @@ export interface ServiceItem {
   itemType?: 'service' | 'product' | 'jobwork';
   inStock?: boolean;
   priceOnRequest?: boolean;
+  published?: boolean;
 }
 
 export interface QuotationItem {

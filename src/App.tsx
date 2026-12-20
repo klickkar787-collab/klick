@@ -59,6 +59,8 @@ const AppContent: React.FC = () => {
           <ServiceDetailView categoryKey="automation" />
         ) : activeNav === 'security' ? (
           <ServiceDetailView categoryKey="security" />
+        ) : activeNav === 'services' ? (
+          <><ServicesSection /><HowItWorks /><ContactSection /></>
         ) : activeNav === 'renovation' ? (
           <ServiceDetailView categoryKey="renovation" />
         ) : activeNav === 'construction' ? (

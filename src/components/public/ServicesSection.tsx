@@ -17,14 +17,15 @@ import {
 
 export const ServicesSection: React.FC = () => {
   const { services, openBookingForService, setIsBookingModalOpen } = useApp();
+  const publishedServices = services.filter((service) => service.published !== false);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
-  const categories = ['All', ...Array.from(new Set(services.map((s) => s.category)))];
+  const categories = ['All', ...Array.from(new Set(publishedServices.map((s) => s.category)))];
 
   const filteredServices =
     selectedCategory === 'All'
-      ? services
-      : services.filter((s) => s.category === selectedCategory);
+      ? publishedServices
+      : publishedServices.filter((s) => s.category === selectedCategory);
 
   const getIconForCategory = (cat: string) => {
     switch (cat.toLowerCase()) {
@@ -56,7 +57,7 @@ export const ServicesSection: React.FC = () => {
             <span>Explore KlickKar Services</span>
           </div>
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-            Our Core Industrial & Engineering Services
+            Services for Projects, Homes & Businesses
           </h2>
           <p className="text-sm sm:text-base text-slate-600">
             Browse the currently published service categories. Share your requirements to receive details and a quotation based on the confirmed scope.
@@ -83,14 +84,14 @@ export const ServicesSection: React.FC = () => {
         {/* Services Grid */}
         {filteredServices.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-            <h3 className="text-lg font-bold text-slate-900">{services.length === 0 ? 'Services are being updated' : 'No services in this category'}</h3>
+            <h3 className="text-lg font-bold text-slate-900">{publishedServices.length === 0 ? 'Services are being updated' : 'No services in this category'}</h3>
             <p className="mx-auto mt-2 max-w-xl text-sm text-slate-600">
-              {services.length === 0
-                ? 'The service catalogue will appear here when verified details are published. You can still share a general project enquiry.'
+              {publishedServices.length === 0
+                ? 'The service catalogue will appear here when approved entries are published. You can still share a general project enquiry.'
                 : 'Try another category or view all currently published services.'}
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
-              {services.length > 0 && (
+              {publishedServices.length > 0 && (
                 <button type="button" onClick={() => setSelectedCategory('All')} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">View all services</button>
               )}
               <button type="button" onClick={() => setIsBookingModalOpen(true)} className="rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-700">Send a general enquiry</button>
@@ -105,11 +106,7 @@ export const ServicesSection: React.FC = () => {
             >
               {/* Image banner */}
               <div className="relative h-48 overflow-hidden bg-slate-900">
-                <img
-                  src={service.imageUrl}
-                  alt={service.name}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90"
-                />
+                {service.imageUrl ? <img src={service.imageUrl} alt={service.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90" /> : <div className="flex h-full items-center justify-center text-sm font-semibold text-slate-400">Service image available on request</div>}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"></div>
                 <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-xs text-slate-900 text-xs font-bold px-2.5 py-1 rounded-md flex items-center gap-1.5 shadow-xs">
                   {getIconForCategory(service.category)}

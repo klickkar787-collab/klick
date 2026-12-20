@@ -167,7 +167,7 @@ export const BookingModal: React.FC = () => {
                   required
                 >
                   <option value="general">General project enquiry / service not listed</option>
-                  {services.map((s) => (
+                  {services.filter((service) => service.published !== false).map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.category}: {s.name}
                     </option>

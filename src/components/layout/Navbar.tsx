@@ -46,6 +46,7 @@ export const Navbar: React.FC = () => {
     { id: 'fabrication', label: 'Fabrication' },
     { id: 'automation', label: 'Automation' },
     { id: 'security', label: 'Security' },
+    { id: 'services', label: 'Services' },
     { id: 'renovation', label: 'Renovation' },
     { id: 'construction', label: 'Construction' },
     { id: 'maintenance', label: 'Maintenance' },

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { PropertyAdminPanel } from './PropertyAdminPanel';
+import { HOME_SERVICE_DRAFTS } from '../../data/draftServiceCatalog';
+
 import {
   Booking,
   BookingStatus,
@@ -76,6 +78,7 @@ export const AdminDashboard: React.FC = () => {
     providers,
     services,
     addService,
+    importServiceDrafts,
     updateService,
     deleteService,
     siteContent,
@@ -136,14 +139,15 @@ export const AdminDashboard: React.FC = () => {
   const [editingService, setEditingService] = useState<ServiceItem | null>(null);
   const [serviceName, setServiceName] = useState('');
   const [serviceCategory, setServiceCategory] = useState('Prefabrication');
-  const [serviceHsn, setServiceHsn] = useState('7308');
-  const [servicePrice, setServicePrice] = useState(180000);
-  const [serviceUnit, setServiceUnit] = useState('per unit');
+  const [serviceHsn, setServiceHsn] = useState('');
+  const [servicePrice, setServicePrice] = useState(0);
+  const [serviceUnit, setServiceUnit] = useState('per project');
   const [serviceImg, setServiceImg] = useState('');
   const [serviceDesc, setServiceDesc] = useState('');
   const [serviceFeatures, setServiceFeatures] = useState('');
   const [servicePopular, setServicePopular] = useState(false);
-  const [servicePriceOnRequest, setServicePriceOnRequest] = useState(false);
+  const [servicePriceOnRequest, setServicePriceOnRequest] = useState(true);
+  const [serviceImportMessage, setServiceImportMessage] = useState('');
   const [serviceValidationError, setServiceValidationError] = useState('');
 
   // Offers Management States
@@ -338,14 +342,14 @@ export const AdminDashboard: React.FC = () => {
     setEditingService(null);
     setServiceName('');
     setServiceCategory('Prefabrication');
-    setServiceHsn('7308');
-    setServicePrice(15000);
-    setServiceUnit('per unit');
+    setServiceHsn('');
+    setServicePrice(0);
+    setServiceUnit('per project');
     setServiceImg('https://images.unsplash.com/photo-1541888946425-d0fbb1861593?q=80&w=800');
     setServiceDesc('');
     setServiceFeatures('Heavy-duty grade materials\nPrecision engineering\n1-Year comprehensive warranty');
     setServicePopular(false);
-    setServicePriceOnRequest(false);
+    setServicePriceOnRequest(true);
     setShowServiceModal(true);
   };
 
@@ -426,11 +430,12 @@ export const AdminDashboard: React.FC = () => {
         hsnSac: cleanHsn,
         basePrice: Number(servicePrice),
         unit: cleanUnit,
-        imageUrl: imageUrl || 'https://images.unsplash.com/photo-1541888946425-d0fbb1861593?q=80&w=800',
+        imageUrl,
         description: cleanDescription,
         features: featArray,
         popular: servicePopular,
         priceOnRequest: servicePriceOnRequest,
+        published: true,
       });
     }
     setShowServiceModal(false);
@@ -710,6 +715,14 @@ export const AdminDashboard: React.FC = () => {
             >
               <Plus className="w-4 h-4" />
               <span>Generate GST Invoice</span>
+            </button>
+            <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => {
+              if (!window.confirm('Import the 41 home, handyman and cleaning service entries as unpublished drafts with Price on Request?')) return;
+              const count = importServiceDrafts(HOME_SERVICE_DRAFTS);
+              setServiceImportMessage(`${count} draft services added. Review each entry before publishing.`);
+            }} className="border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs px-4 py-2 rounded-xl cursor-pointer">
+              Import 41 Draft Services
             </button>
             <button
               onClick={openNewServiceModal}
@@ -1021,9 +1034,9 @@ export const AdminDashboard: React.FC = () => {
         <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Live Service Catalog & Pricing Rules</h2>
+              <h2 className="text-lg font-bold text-slate-900">Service Catalogue Management</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Add, edit, or delete services, upload images, set base rates, HSN codes, and bullet specifications.
+                Review draft services, publish approved entries, or add and edit service details. Unpublished drafts stay hidden from the public website.
               </p>
             </div>
             <button
@@ -1033,7 +1046,9 @@ export const AdminDashboard: React.FC = () => {
               <Plus className="w-4 h-4" />
               <span>Add New Service</span>
             </button>
+            </div>
           </div>
+          {serviceImportMessage && <p role="status" className="text-xs text-emerald-700">{serviceImportMessage}</p>}
 
           <div className={`rounded-lg border px-3 py-2 text-xs font-semibold ${cmsSaveStatus === 'saved' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : cmsSaveStatus === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : cmsSaveStatus === 'saving' ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-slate-200 bg-slate-50 text-slate-600'}`} role="status">
             {cmsSaveStatus === 'saved' ? 'Service changes synced to shared CMS.' : cmsSaveStatus === 'error' ? 'CMS save failed. Changes are not confirmed as saved.' : cmsSaveStatus === 'saving' ? 'Saving service changes…' : 'Changes will sync after saving.'}
@@ -1047,10 +1062,11 @@ export const AdminDashboard: React.FC = () => {
               >
                 <div>
                   <div className="relative h-44 bg-slate-100 overflow-hidden">
-                    <img src={s.imageUrl} alt={s.name} className="w-full h-full object-cover" />
+                    {s.imageUrl ? <img src={s.imageUrl} alt={s.name} className="w-full h-full object-cover" /> : <div className="flex h-full items-center justify-center text-xs font-semibold text-slate-400">No image added</div>}
                     <span className="absolute top-2.5 left-2.5 bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
                       {s.category}
                     </span>
+                    <span className={`absolute top-2.5 right-2.5 ${s.published === false ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'} text-[10px] font-bold px-2 py-0.5 rounded-full uppercase`}>{s.published === false ? 'Draft' : 'Published'}</span>
                     {s.popular && (
                       <span className="absolute top-2.5 right-2.5 bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
                         Popular
@@ -1067,7 +1083,7 @@ export const AdminDashboard: React.FC = () => {
                     </div>
 
                     <div className="text-xs font-black text-blue-700">
-                      {s.priceOnRequest ? 'Price on Request' : <>{formatINR(s.basePrice)} <span className="text-slate-500 font-normal">{s.unit}</span></>}
+                      {s.priceOnRequest || s.basePrice <= 0 ? 'Price on Request' : <>{formatINR(s.basePrice)} <span className="text-slate-500 font-normal">{s.unit}</span></>}
                     </div>
 
                     <p className="text-xs text-slate-600 line-clamp-2">{s.description}</p>
@@ -1083,7 +1099,7 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="p-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+                <div className="p-3 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                   <button
                     onClick={() => openEditServiceModal(s)}
                     className="text-xs text-blue-700 font-bold hover:underline flex items-center gap-1 cursor-pointer"
@@ -1092,6 +1108,9 @@ export const AdminDashboard: React.FC = () => {
                     <span>Edit Service</span>
                   </button>
 
+                  <button type="button" onClick={() => updateService({ ...s, published: s.published === false })} className={`text-xs font-bold hover:underline ${s.published === false ? 'text-emerald-700' : 'text-amber-700'}`}>
+                    {s.published === false ? 'Publish' : 'Unpublish'}
+                  </button>
                   <button
                     onClick={() => {
                       if (confirm(`Are you sure you want to delete ${s.name}?`)) {
