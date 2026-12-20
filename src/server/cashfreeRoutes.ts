@@ -329,7 +329,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
         environment: config.environment,
       }, true);
     } catch (error) {
-      console.error('Cashfree order creation failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Cashfree order creation failed:', error instanceof Error ? error.name : 'UnknownError');
       // Roll back the invoice row lock before releasing the dedicated session.
       if (checkoutLock) await checkoutLock.client.query('ROLLBACK').catch(() => undefined);
       return res.status(502).json({ error: 'Could not start online checkout. No payment was recorded as successful.' });
@@ -361,7 +361,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
         : order.order_status === 'ACTIVE' ? 'Pending' : 'Unverified',
         verification: payment.kind });
     } catch (error) {
-      console.error('Cashfree order verification failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Cashfree order verification failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(502).json({ error: 'Payment status could not be verified yet. Please check again shortly.' });
     }
   });
@@ -391,7 +391,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       }
       return res.status(200).json({ received: true });
     } catch (error) {
-      console.error('Cashfree webhook processing failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Cashfree webhook processing failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(500).json({ received: false });
     }
   });
