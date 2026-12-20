@@ -130,6 +130,52 @@ test('customer workflow snapshot returns only rows scoped to the authenticated c
   }
 });
 
+test('provider workflow snapshot returns only bookings and quotations assigned to the authenticated active provider', async () => {
+  const providerUserId = '423e4567-e89b-42d3-a456-426614174003';
+  const workflowQueries: Array<{ sql: string; params?: unknown[] }> = [];
+  const providerRow = {
+    id: providerUserId,
+    email: 'provider@example.test',
+    full_name: 'Test Provider',
+    phone: '+919876543211',
+    company_name: null,
+    role: 'provider',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string, params?: unknown[]) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [providerRow], rowCount: 1 };
+      workflowQueries.push({ sql, params });
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/workflows/snapshot`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 200);
+    const payload = await response.json() as Record<string, unknown>;
+    assert.deepEqual(payload, { bookings: [], quotations: [], invoices: [], payments: [], providers: [] });
+    assert.equal(workflowQueries.length, 3);
+    assert.ok(workflowQueries.every(({ params }) => params?.[0] === providerUserId));
+    assert.ok(workflowQueries[0].sql.includes('WHERE sp.user_id=$1 AND sp.status=\'active\''));
+    assert.ok(workflowQueries[1].sql.includes('WHERE sp.user_id=$1 AND sp.status=\'active\''));
+    assert.ok(workflowQueries[2].sql.includes('WHERE user_id=$1 AND status=\'active\''));
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('workflow snapshot rejects unauthenticated customer requests before querying customer records', async () => {
   let workflowQueries = 0;
   const pool = {
