@@ -33,9 +33,9 @@ export const ProviderPortal: React.FC = () => {
     quotations,
   } = useApp();
 
-  // Strict RBAC: Check if user is authenticated as a provider or admin
-  if (!currentUser || (currentUser.role !== 'provider' && currentUser.role !== 'admin')) {
-    return (
+  // Keep hook order stable when authentication state changes.
+  const isAuthorized = !!currentUser && (currentUser.role === 'provider' || currentUser.role === 'admin');
+  const unauthorizedPortal = !isAuthorized ? (
       <div className="max-w-4xl mx-auto px-4 py-16">
         <div className="bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden text-center p-8 sm:p-12">
           <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-amber-100">
@@ -61,32 +61,33 @@ export const ProviderPortal: React.FC = () => {
             </button>
           </div>
 
-          <div className="mt-8 pt-6 border-t border-slate-100 max-w-md mx-auto">
-            <p className="text-xs text-slate-500 mb-2 font-medium">Demo Vendor Account:</p>
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 flex items-center justify-between">
-              <div>
-                <span className="font-bold text-slate-900">Rajesh Sharma</span> (Fabrication Lead)
-                <div className="text-[11px] text-slate-500 font-mono">rajesh.fab@klickkar.com</div>
+          {import.meta.env.DEV && (
+            <div className="mt-8 pt-6 border-t border-slate-100 max-w-md mx-auto">
+              <p className="text-xs text-slate-500 mb-2 font-medium">Demo Vendor Account:</p>
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 flex items-center justify-between">
+                <div>
+                  <span className="font-bold text-slate-900">Rajesh Sharma</span> (Fabrication Lead)
+                  <div className="text-[11px] text-slate-500 font-mono">rajesh.fab@klickkar.com</div>
+                </div>
+                <button
+                  onClick={() => openAuthModal('provider')}
+                  className="bg-amber-600 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg hover:bg-amber-700 cursor-pointer"
+                >
+                  Sign In
+                </button>
               </div>
-              <button
-                onClick={() => openAuthModal('provider')}
-                className="bg-amber-600 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg hover:bg-amber-700 cursor-pointer"
-              >
-                Sign In
-              </button>
             </div>
-          </div>
+          )}
         </div>
       </div>
-    );
-  }
+    ) : null;
 
   // Active Provider mapping. Demo fallback is development-only; production must
   // never bind an authenticated account to a seeded provider record.
-  const demoProviderId = import.meta.env.DEV ? 'prov-1' : '';
-  const vendorId = currentUser.role === 'provider' ? currentUser.id : demoProviderId;
-  const matchedProvider = providers.find((p) => p.id === vendorId || p.email === currentUser.email)
-    || (import.meta.env.DEV ? providers[0] : undefined);
+  const demoProviderId = import.meta.env.DEV && currentUser?.role === 'admin' ? 'prov-1' : '';
+  const vendorId = currentUser?.role === 'provider' ? currentUser.id : demoProviderId;
+  const matchedProvider = providers.find((p) => p.id === vendorId || p.email === currentUser?.email)
+    || (import.meta.env.DEV && currentUser?.role === 'admin' ? providers[0] : undefined);
 
   const [activeJobFilter, setActiveJobFilter] = useState<'all' | 'assigned' | 'completed'>('assigned');
   const [selectedBookingForQuote, setSelectedBookingForQuote] = useState<Booking | null>(null);
@@ -125,6 +126,8 @@ export const ProviderPortal: React.FC = () => {
   const [discountVal, setDiscountVal] = useState(0);
   const [quoteSaving, setQuoteSaving] = useState(false);
   const [quoteSaveError, setQuoteSaveError] = useState('');
+
+  if (!isAuthorized) return unauthorizedPortal;
 
   // Strict vendor data isolation: only jobs assigned to this specific vendor
   const myAssignedJobs = bookings.filter((b) => {
