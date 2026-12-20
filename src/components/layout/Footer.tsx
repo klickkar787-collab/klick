@@ -40,9 +40,9 @@ export const Footer: React.FC = () => {
             <div className="pt-2 text-xs text-slate-400 space-y-1 border-t border-slate-800">
               <div className="flex items-center gap-1.5 text-white font-bold">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                <span>ISO & MSME Verified Platform</span>
+                <span>Registered Company Details</span>
               </div>
-              <div className="text-slate-400">Direct Factory Fabrication • Noida, UP</div>
+              <div className="text-slate-400">Registered Office: Noida, Uttar Pradesh</div>
             </div>
           </div>
 
@@ -195,10 +195,10 @@ export const Footer: React.FC = () => {
               className="text-sky-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Telegram Lead Bot</span>
+              <span>Enquiry Assistant</span>
             </button>
             <span>•</span>
-            <span className="text-slate-400">GST-Compliant B2B & B2C Billing</span>
+            <span className="text-slate-400">Company GSTIN available for reference</span>
             <span>•</span>
             <span className="text-slate-400">Noida, UP, India</span>
           </div>

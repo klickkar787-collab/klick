@@ -88,7 +88,7 @@ export const Navbar: React.FC = () => {
               <span className="font-mono text-slate-300">GSTIN: {settings.gstin}</span>
             </span>
             <span className="hidden xl:inline text-slate-400">
-              Noida, Greater Noida, Ghaziabad & Delhi NCR
+              Registered Office: Noida, Uttar Pradesh
             </span>
           </div>
 
