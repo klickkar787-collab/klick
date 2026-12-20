@@ -13,7 +13,7 @@ async function collectAssets(directory) {
   for (const entry of entries) {
     const fullPath = path.join(directory, entry.name);
     if (entry.isDirectory()) files.push(...await collectAssets(fullPath));
-    else if (/\\.(?:html|js|mjs|css)$/i.test(entry.name)) files.push(fullPath);
+    else if (/\.(?:html|js|mjs|css)$/i.test(entry.name)) files.push(fullPath);
   }
   return files;
 }
