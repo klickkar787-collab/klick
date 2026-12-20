@@ -33,16 +33,12 @@ Cashfree remains unverified end-to-end until the staging sandbox keys and an HTT
 - Application runtime uses `DATABASE_URL`; schema migrations should prefer `DATABASE_URL_DIRECT`.
 - Before running a migration, verify the selected Neon project, branch and database. Never run staging migration commands against production.
 - Do not seed invented service, testimonial, client, property, or gallery content. Admin-approved business data must come from the owner.
+- The Neon development branch is READY and its application tables are present. The inspected services, site content, property listings, leads, user accounts, bookings, invoices, quotations, and payment records tables currently contain zero rows. This is development-branch data only and does not establish production state.
+- The actual target branch of Render's secret `DATABASE_URL` is not independently verified; do not infer it from the variable name or expose its value.
 
 ## Render health check
 
-The application exposes `GET /healthz`, returning a minimal liveness response. The Render staging service's Health Check Path is currently blank. Set it manually in the staging service Dashboard:
-
-1. Open the staging service Settings.
-2. Set Health Check Path to `/healthz`.
-3. Save and verify the next service health check.
-
-This setting was not changed through automation during this review.
+The application exposes `GET /healthz`, returning a minimal liveness response. The Render staging service configuration now has Health Check Path set to `/healthz` (verified in the service configuration on 2026-12-20). A sampled Render request-log query returned no `/healthz` entries, so the configured path is confirmed but a successful health-check request is not independently evidenced by that log query.
 
 ## Content Security Policy review
 
@@ -62,6 +58,6 @@ The server currently sends a `Content-Security-Policy-Report-Only` header. It do
 
 ## Integration status boundaries
 
-- A visible Telegram/enquiry-assistant UI is not proof of server-side Telegram message delivery.
+- A visible Telegram/enquiry-assistant UI is not proof of server-side Telegram message delivery. The current enquiry assistant explicitly saves website leads and does not send a Telegram message.
 - Gmail/Google Sheets delivery is not considered active unless a server-side integration, credentials, and an end-to-end test are verified.
 - Do not claim a booking is confirmed merely because a public enquiry was submitted.
