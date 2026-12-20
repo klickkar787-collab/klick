@@ -171,7 +171,8 @@ export function bookingStatusAfterQuotationSent(status: string): string {
 
 // Approval confirms the price, but it must not erase an advanced operational state.
 export function bookingStatusAfterQuotationApproved(status: string): string {
-  if (status === 'Scheduled' || status === 'In Progress' || status === 'Awaiting Information') return status;
+  // Admin approval may complete the quotation, but must never reopen or rewind a closed booking.
+  if (['Scheduled', 'In Progress', 'Awaiting Information', 'Completed', 'Cancelled', 'Rejected'].includes(status)) return status;
   return 'Accepted';
 }
 
