@@ -265,8 +265,8 @@ export function createAdminRouter(pool: Pool | null): Router {
           await client.query('ROLLBACK');
           return res.status(409).json({ error: 'The last active administrator cannot be disabled.' });
         }
-        const result = await client.query(
-          "UPDATE user_accounts SET status = 'disabled', updated_at = now() WHERE id = $1",
+        const result = await client.query<{ role: DbUser['role'] }>(
+          "UPDATE user_accounts SET status = 'disabled', updated_at = now() WHERE id = $1 RETURNING role",
           [id],
         );
         if (!result.rowCount) {
@@ -274,6 +274,12 @@ export function createAdminRouter(pool: Pool | null): Router {
           return res.status(404).json({ error: 'User account not found.' });
         }
         await client.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+        if (result.rows[0]?.role === 'provider') {
+          await client.query(
+            "UPDATE service_providers SET status = 'inactive', updated_at = now() WHERE user_id = $1",
+            [id],
+          );
+        }
         await client.query(
           `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
            VALUES ($1, 'user.disabled', 'user', $2, $3)`,
