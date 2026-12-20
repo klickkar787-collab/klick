@@ -4,7 +4,7 @@ import express from 'express';
 import type { Pool } from 'pg';
 
 import { createAuthRouter, requireAuthenticated, SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
-import { hashPassword } from '../src/server/authCrypto.ts';
+import { hashPassword, hashSessionToken } from '../src/server/authCrypto.ts';
 
 async function withAuthServer(run: (baseUrl: string) => Promise<void>, clientHost = '127.0.0.1', pool: Pool | null = null) {
   const app = express();
@@ -331,3 +331,35 @@ test('expired sessions are rejected by the session lookup before exposing accoun
     assert.match(lookupSql, /s\.revoked_at\s+IS\s+NULL/);
   }, '127.0.0.8', pool);
 });
+
+test('logout revokes only the presented session and clears the browser cookie', async () => {
+  const sessionToken = 'logout-test-session-token';
+  const expectedTokenHash = hashSessionToken(sessionToken);
+  let updateSql = '';
+  let updateParams: unknown[] = [];
+  const pool = {
+    query: async (sql: string, params?: unknown[]) => {
+      updateSql = sql;
+      updateParams = params || [];
+      return { rows: [], rowCount: 1 };
+    },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=${sessionToken}`,
+      },
+    });
+
+    assert.equal(response.status, 204);
+    assert.match(response.headers.get('set-cookie') || '', /Max-Age=0/);
+    assert.match(response.headers.get('set-cookie') || '', /HttpOnly/);
+    assert.match(updateSql, /UPDATE user_sessions SET revoked_at = now\(\)/);
+    assert.match(updateSql, /revoked_at IS NULL/);
+    assert.deepEqual(updateParams, [expectedTokenHash]);
+  }, '127.0.0.9', pool);
+});
+
