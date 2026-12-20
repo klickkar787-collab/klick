@@ -4,6 +4,7 @@ import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { Hero } from './components/public/Hero';
 import { ServicesSection } from './components/public/ServicesSection';
+import { GallerySection } from './components/public/GallerySection';
 import { HowItWorks } from './components/public/HowItWorks';
 import { WhyChooseUs } from './components/public/WhyChooseUs';
 import { ContactSection } from './components/public/ContactSection';
@@ -76,6 +77,7 @@ const AppContent: React.FC = () => {
           <>
             <Hero />
             <ServicesSection />
+            <GallerySection />
             <HowItWorks />
             <WhyChooseUs />
             <AboutSection />

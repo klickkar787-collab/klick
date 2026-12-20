@@ -15,6 +15,8 @@ import {
   UserRole,
   SiteTestimonial,
   SiteClient,
+  SiteGalleryItem,
+  SiteGalleryCategory,
 } from '../../types';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
 import { exportInvoicePDF } from '../../utils/pdfGenerator';
@@ -104,7 +106,7 @@ export const AdminDashboard: React.FC = () => {
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'services' | 'property' | 'content_offers' | 'bookings' | 'invoices' | 'quotations' | 'leads' | 'users_rbac' | 'settings'
+    'overview' | 'services' | 'property' | 'gallery' | 'content_offers' | 'bookings' | 'invoices' | 'quotations' | 'leads' | 'users_rbac' | 'settings'
   >('property');
 
   const [bookingFilter, setBookingFilter] = useState<string>('All');
@@ -156,6 +158,8 @@ export const AdminDashboard: React.FC = () => {
   const [contentForm, setContentForm] = useState(siteContent);
   const [testimonialsDraft, setTestimonialsDraft] = useState<SiteTestimonial[]>(siteContent.testimonials ?? []);
   const [clientsDraft, setClientsDraft] = useState<SiteClient[]>(siteContent.clients ?? []);
+  const [galleryDraft, setGalleryDraft] = useState<SiteGalleryItem[]>(siteContent.galleryItems ?? []);
+  const [galleryValidationError, setGalleryValidationError] = useState('');
   const [contentValidationError, setContentValidationError] = useState('');
   const [contentSavedMsg, setContentSavedMsg] = useState(false);
 
@@ -163,6 +167,7 @@ export const AdminDashboard: React.FC = () => {
     setContentForm(siteContent);
     setTestimonialsDraft(siteContent.testimonials ?? []);
     setClientsDraft(siteContent.clients ?? []);
+    setGalleryDraft(siteContent.galleryItems ?? []);
   }, [siteContent]);
 
   // User RBAC Management States
@@ -419,6 +424,42 @@ export const AdminDashboard: React.FC = () => {
 
   const updateClientDraft = (index: number, patch: Partial<SiteClient>) => {
     setClientsDraft((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
+  };
+
+  const updateGalleryDraft = (index: number, patch: Partial<SiteGalleryItem>) => {
+    setGalleryDraft((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
+  };
+
+  const handleSaveGallery = (e: React.FormEvent) => {
+    e.preventDefault();
+    const galleryItems = galleryDraft.map((item) => ({
+      ...item,
+      id: item.id.trim(),
+      title: item.title.trim(),
+      imageUrl: item.imageUrl.trim(),
+      description: item.description?.trim() || '',
+    }));
+    const ids = galleryItems.map((item) => item.id);
+    const invalidImage = galleryItems.some((item) => {
+      try {
+        const url = new URL(item.imageUrl);
+        return url.protocol !== 'https:' || !!url.username || !!url.password;
+      } catch { return true; }
+    });
+    if (galleryItems.some((item) => !item.id || !item.title) || new Set(ids).size !== ids.length) {
+      setGalleryValidationError('Each gallery item needs a unique ID and project title.');
+      return;
+    }
+    if (invalidImage) {
+      setGalleryValidationError('Use a valid public HTTPS image URL for every gallery item.');
+      return;
+    }
+    if (galleryItems.length > 100) {
+      setGalleryValidationError('Gallery can contain up to 100 items.');
+      return;
+    }
+    updateSiteContent({ galleryItems });
+    setGalleryValidationError('');
   };
 
   const handleSaveContentCMS = (e: React.FormEvent) => {
@@ -726,6 +767,18 @@ export const AdminDashboard: React.FC = () => {
 
 
         <button
+          onClick={() => setActiveTab('gallery')}
+          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+            activeTab === 'gallery'
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Image className="w-4 h-4" />
+          <span>Gallery Portfolio ({siteContent.galleryItems?.length ?? 0})</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('content_offers')}
           className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'content_offers'
@@ -978,6 +1031,56 @@ export const AdminDashboard: React.FC = () => {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {activeTab === 'gallery' && (
+        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">Gallery Portfolio Management</h2>
+              <p className="mt-1 text-xs text-slate-500">Add or remove approved project photos. Changes sync through the shared website CMS.</p>
+            </div>
+            <span role="status" className={`text-xs font-bold px-3 py-1 rounded-lg border ${
+              cmsSaveStatus === 'saved' ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                : cmsSaveStatus === 'error' ? 'text-rose-700 bg-rose-50 border-rose-200'
+                  : cmsSaveStatus === 'saving' ? 'text-blue-700 bg-blue-50 border-blue-200'
+                    : 'text-slate-600 bg-slate-50 border-slate-200'
+            }`}>{cmsSaveStatus === 'saved' ? 'Synced' : cmsSaveStatus === 'error' ? 'Save failed' : cmsSaveStatus === 'saving' ? 'Saving…' : 'Ready'}</span>
+          </div>
+          <form onSubmit={handleSaveGallery} className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-slate-600">Five portfolio categories: Prefabrication, Fabrication, Automation, Security and Services.</p>
+              <button type="button" onClick={() => setGalleryDraft((items) => [...items, {
+                id: `gallery-${Date.now()}-${items.length}`, title: '', category: 'Prefabrication',
+                imageUrl: '', description: '', active: true,
+              }])} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white">Add project photo</button>
+            </div>
+            {galleryDraft.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500">No portfolio photos added. Add an approved project image URL to publish it.</p>}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {galleryDraft.map((item, index) => (
+                <section key={item.id} className="space-y-2 rounded-xl border border-slate-200 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-500">PROJECT PHOTO {index + 1}</span>
+                    <button type="button" onClick={() => setGalleryDraft((items) => items.filter((_, itemIndex) => itemIndex !== index))} className="text-[11px] font-semibold text-rose-600">Remove</button>
+                  </div>
+                  <input aria-label={`Project photo ${index + 1} title`} value={item.title} onChange={(e) => updateGalleryDraft(index, { title: e.target.value })} placeholder="Project title" maxLength={200} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                  <select aria-label="Gallery category" value={item.category} onChange={(e) => updateGalleryDraft(index, { category: e.target.value as SiteGalleryCategory })} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900">
+                    {(['Prefabrication', 'Fabrication', 'Automation', 'Security', 'Services'] as SiteGalleryCategory[]).map((category) => <option key={category} value={category}>{category}</option>)}
+                  </select>
+                  <input aria-label="Public HTTPS image URL" type="url" value={item.imageUrl} onChange={(e) => updateGalleryDraft(index, { imageUrl: e.target.value })} placeholder="https://… public image URL" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                  <textarea aria-label="Project description" rows={2} value={item.description ?? ''} onChange={(e) => updateGalleryDraft(index, { description: e.target.value })} placeholder="Short project description (optional)" maxLength={2000} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                  <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={item.active !== false} onChange={(e) => updateGalleryDraft(index, { active: e.target.checked })} /> Published on website</label>
+                  {item.imageUrl.startsWith('https://') && <img src={item.imageUrl} alt={item.title || 'Gallery preview'} loading="lazy" className="max-h-40 w-full rounded-lg bg-slate-100 object-cover" />}
+                </section>
+              ))}
+            </div>
+            {galleryValidationError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{galleryValidationError}</p>}
+            <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+              <button type="submit" className="rounded-xl bg-rose-600 px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-rose-700">Save Gallery Changes</button>
+              <span className="text-[11px] text-slate-500">Only public HTTPS image links are accepted. No image files are uploaded by this form.</span>
+            </div>
+          </form>
         </div>
       )}
 

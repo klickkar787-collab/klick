@@ -129,6 +129,17 @@ function isTestimonial(value: unknown): boolean {
     && isOptionalBoolean(value.active);
 }
 
+function isGalleryItem(value: unknown): boolean {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'title', 'category', 'imageUrl', 'description', 'active'])) return false;
+  return isText(value.id, 120)
+    && isText(value.title, 200)
+    && ['Prefabrication', 'Fabrication', 'Automation', 'Security', 'Services'].includes(String(value.category))
+    && isText(value.imageUrl, 2048)
+    && isOptionalHttpsUrl(value.imageUrl)
+    && isOptionalText(value.description, 2000)
+    && isOptionalBoolean(value.active);
+}
+
 function isClient(value: unknown): boolean {
   if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'name', 'logoUrl', 'websiteUrl', 'active'])) return false;
   return isText(value.id, 120)
@@ -152,13 +163,15 @@ export function isBundle(value: unknown): value is Record<string, unknown> {
     'aboutDescription',
     'footerNotice',
   ];
-  const optionalSiteFields = ['testimonials', 'clients'];
+  const optionalSiteFields = ['testimonials', 'clients', 'galleryItems'];
   if (!Object.keys(siteContent).every((key) => siteTextFields.includes(key) || optionalSiteFields.includes(key))) return false;
   if (!siteTextFields.every((key) => isText(siteContent[key], 4000, true))) return false;
   if (siteContent.testimonials !== undefined
     && (!Array.isArray(siteContent.testimonials) || siteContent.testimonials.length > 100 || !siteContent.testimonials.every(isTestimonial) || !hasUniqueIds(siteContent.testimonials))) return false;
   if (siteContent.clients !== undefined
     && (!Array.isArray(siteContent.clients) || siteContent.clients.length > 100 || !siteContent.clients.every(isClient) || !hasUniqueIds(siteContent.clients))) return false;
+  if (siteContent.galleryItems !== undefined
+    && (!Array.isArray(siteContent.galleryItems) || siteContent.galleryItems.length > 100 || !siteContent.galleryItems.every(isGalleryItem) || !hasUniqueIds(siteContent.galleryItems))) return false;
 
   return Array.isArray(value.services)
     && value.services.length <= 200

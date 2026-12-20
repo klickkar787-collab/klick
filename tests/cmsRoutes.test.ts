@@ -98,6 +98,7 @@ const validCmsBundle = {
     footerNotice: 'Terms apply',
     testimonials: [{ id: 't-1', quote: 'Great service', author: 'Customer', rating: 5 }],
     clients: [{ id: 'c-1', name: 'Client', logoUrl: 'https://example.test/logo.png', websiteUrl: 'https://example.test/' }],
+    galleryItems: [{ id: 'g-1', title: 'Prefab site office', category: 'Prefabrication', imageUrl: 'https://example.test/gallery.jpg', description: 'Approved project photo', active: true }],
   },
 };
 
@@ -193,6 +194,14 @@ test('CMS bundle rejects unexpected nested fields and impossible offer dates', (
   Object.assign(extraClientField.siteContent.clients![0], { apiToken: 'private' });
   assert.equal(isBundle(extraClientField), false);
 
+  const insecureGalleryImage = structuredClone(validCmsBundle);
+  insecureGalleryImage.siteContent.galleryItems![0].imageUrl = 'http://example.test/gallery.jpg';
+  assert.equal(isBundle(insecureGalleryImage), false);
+
+  const invalidGalleryCategory = structuredClone(validCmsBundle);
+  invalidGalleryCategory.siteContent.galleryItems![0].category = 'Private';
+  assert.equal(isBundle(invalidGalleryCategory), false);
+
   const impossibleDate = structuredClone(validCmsBundle);
   impossibleDate.offers[0].validUntil = '2027-02-31';
   assert.equal(isBundle(impossibleDate), false);
@@ -227,6 +236,10 @@ test('CMS bundle rejects duplicate IDs in every rendered collection', () => {
   const duplicateClient = structuredClone(validCmsBundle);
   duplicateClient.siteContent.clients!.push({ ...duplicateClient.siteContent.clients![0] });
   assert.equal(isBundle(duplicateClient), false);
+
+  const duplicateGalleryItem = structuredClone(validCmsBundle);
+  duplicateGalleryItem.siteContent.galleryItems!.push({ ...duplicateGalleryItem.siteContent.galleryItems![0] });
+  assert.equal(isBundle(duplicateGalleryItem), false);
 });
 
 

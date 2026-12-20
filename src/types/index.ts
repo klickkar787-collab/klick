@@ -356,6 +356,17 @@ export interface SiteClient {
   active?: boolean;
 }
 
+export type SiteGalleryCategory = 'Prefabrication' | 'Fabrication' | 'Automation' | 'Security' | 'Services';
+
+export interface SiteGalleryItem {
+  id: string;
+  title: string;
+  category: SiteGalleryCategory;
+  imageUrl: string;
+  description?: string;
+  active?: boolean;
+}
+
 export interface SiteContent {
   heroTagline: string;
   heroHeadline: string;
@@ -366,6 +377,7 @@ export interface SiteContent {
   footerNotice: string;
   testimonials?: SiteTestimonial[];
   clients?: SiteClient[];
+  galleryItems?: SiteGalleryItem[];
 }
 
 
