@@ -31,6 +31,21 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
   const service = serviceId
     ? publishedServices.find((item) => item.id === serviceId)
     : getPublishedService(publishedServices, categoryKey);
+  const pageTitle = service?.name || (categoryKey === 'services' ? 'Services' : category);
+
+  React.useEffect(() => {
+    const previousTitle = document.title;
+    const descriptionMeta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    const previousDescription = descriptionMeta?.content ?? null;
+    document.title = `${pageTitle} | KlickKar`;
+    if (descriptionMeta) {
+      descriptionMeta.content = service?.description || `Share your ${pageTitle.toLowerCase()} requirement with KlickKar for review.`;
+    }
+    return () => {
+      document.title = previousTitle;
+      if (descriptionMeta && previousDescription !== null) descriptionMeta.content = previousDescription;
+    };
+  }, [pageTitle, service?.description]);
 
   const requestQuote = () => {
     if (service) openBookingForService(service.id);
@@ -46,7 +61,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
             setActiveNav('services');
           }} className="mb-3 text-xs font-bold text-sky-300 hover:text-white">← Back to Services</button>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-300">KlickKar Services</p>
-          <h1 className="mt-3 text-3xl font-black sm:text-5xl">{service?.name || category}</h1>
+          <h1 className="mt-3 text-3xl font-black sm:text-5xl">{pageTitle}</h1>
           <p className="mt-4 max-w-3xl text-sm leading-relaxed text-slate-300 sm:text-base">
             {service?.description || `Explore ${category} enquiries with KlickKar. Share your requirements to receive details and a quotation based on the confirmed project scope.`}
           </p>
