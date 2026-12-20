@@ -224,11 +224,12 @@ test('provider assignment locks an active provider account before locking its pr
       calls.push({ sql, values });
       if (sql.includes('SELECT user_id FROM service_providers')) return { rows: [{ user_id: 'user-1' }] };
       if (sql.includes('FROM user_accounts')) return { rows: [{ id: 'user-1' }] };
-      return { rows: [{ id: 'provider-1', display_name: 'Provider One' }] };
+      return { rows: [{ id: 'provider-1', display_name: 'Provider One', user_id: 'user-1' }] };
     },
   } as any;
   const provider = await lockActiveProviderForAssignment(client, 'provider-1');
   assert.equal(provider?.id, 'provider-1');
+  assert.equal(provider?.user_id, 'user-1');
   assert.match(calls[0].sql, /status='active'/);
   assert.match(calls[1].sql, /role='provider' AND status='active' FOR SHARE/);
   assert.match(calls[2].sql, /user_id IS NOT DISTINCT FROM \$2 FOR UPDATE/);
