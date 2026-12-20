@@ -214,7 +214,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       }
       return res.status(201).json({ success: true, leadId });
     } catch (error) {
-      console.error('Property enquiry capture failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Property enquiry capture failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to submit enquiry right now. Please try again.' });
     }
   });
@@ -267,7 +267,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       return res.status(201).json({ success: true, leadId: lead.rows[0].id, createdAt: lead.rows[0].created_at });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
-      console.error('Contact form lead capture failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Contact form lead capture failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to submit enquiry right now. Please try again.' });
     } finally {
       client?.release();
@@ -347,7 +347,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       return res.status(201).json({ success: true, leadId: lead.rows[0].id, duplicate: false });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
-      console.error('AI chat lead capture failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('AI chat lead capture failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to save AI chat lead right now.' });
     } finally {
       client?.release();
@@ -364,7 +364,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       );
       return res.json({ properties: result.rows.map(toClient) });
     } catch (error) {
-      console.error('Public property read failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Public property read failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to load properties.' });
     }
   });
@@ -419,7 +419,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
           : null,
       });
     } catch (error) {
-      console.error('Admin property enquiry read failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Admin property enquiry read failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to load property enquiries.' });
     }
   });
@@ -468,7 +468,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       res.setHeader('Content-Disposition', `attachment; filename="klickkar-enquiries-${new Date().toISOString().slice(0, 10)}.csv"`);
       return res.send('\uFEFF' + csv);
     } catch (error) {
-      console.error('Admin enquiry export failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Admin enquiry export failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to export enquiries.' });
     }
   });
@@ -502,7 +502,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       return res.json({ success: true, status: lead.rows[0].status });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
-      console.error('Lead status update failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Lead status update failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to update lead status.' });
     } finally {
       client?.release();
@@ -550,7 +550,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
-      console.error('Lead internal note save failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Lead internal note save failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to save internal note.' });
     } finally {
       client?.release();
@@ -562,7 +562,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       const result = await pool.query(`SELECT ${SELECT_FIELDS} FROM property_listings ORDER BY updated_at DESC`);
       return res.json({ properties: result.rows.map(toClient) });
     } catch (error) {
-      console.error('Admin property read failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Admin property read failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to load property inventory.' });
     }
   });
@@ -595,7 +595,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       return res.status(201).json({ property: toClient(result.rows[0]) });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
-      console.error('Property create failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Property create failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to create property.' });
     } finally {
       client?.release();
@@ -635,7 +635,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       return res.json({ property: toClient(result.rows[0]) });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
-      console.error('Property update failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Property update failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to update property.' });
     } finally {
       client?.release();
@@ -663,7 +663,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       return res.json({ success: true });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
-      console.error('Property delete failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Property delete failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to delete property.' });
     } finally {
       client?.release();
