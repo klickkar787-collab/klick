@@ -140,7 +140,10 @@ async function createQuotation(client: PoolClient, input: NonNullable<ReturnType
       [id, item.description, item.quantity, item.unitPrice, Math.round(item.quantity * item.unitPrice * 100) / 100, i]);
   }
   if (input.status === 'Sent') {
-    await client.query(`UPDATE bookings SET status='Quote Sent', updated_at=now() WHERE id=$1`, [input.bookingId]);
+    const nextBookingStatus = bookingStatusAfterQuotationSent(booking.status);
+    if (nextBookingStatus !== booking.status) {
+      await client.query(`UPDATE bookings SET status=$2, updated_at=now() WHERE id=$1`, [input.bookingId, nextBookingStatus]);
+    }
   }
   await client.query(
     `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
@@ -158,6 +161,18 @@ export function canRejectQuotation(role: string, status: string): boolean {
 export function canApproveQuotationForBooking(role: string, bookingStatus: string | null): boolean {
   if (role === 'admin') return true;
   return role === 'customer' && bookingStatus !== null && canAssignProviderToBooking(bookingStatus);
+}
+
+// A new quote must not rewind work that has already been scheduled or started.
+export function bookingStatusAfterQuotationSent(status: string): string {
+  if (status === 'Scheduled' || status === 'In Progress' || status === 'Awaiting Information') return status;
+  return 'Quote Sent';
+}
+
+// Approval confirms the price, but it must not erase an advanced operational state.
+export function bookingStatusAfterQuotationApproved(status: string): string {
+  if (status === 'Scheduled' || status === 'In Progress' || status === 'Awaiting Information') return status;
+  return 'Accepted';
 }
 
 const PROVIDER_BOOKING_STATUSES = new Set(['Scheduled', 'In Progress', 'Completed', 'Awaiting Information']);
@@ -525,7 +540,12 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation has no valid priced items.'});
       }
       await client.query(`UPDATE quotations SET status='Approved',updated_at=now() WHERE id=$1`,[quote.id]);
-      if (quote.booking_id) await client.query(`UPDATE bookings SET status='Accepted',updated_at=now() WHERE id=$1`,[quote.booking_id]);
+      if (quote.booking_id) {
+        const nextBookingStatus = bookingStatusAfterQuotationApproved(linkedBookingStatus ?? 'Pending');
+        if (nextBookingStatus !== linkedBookingStatus) {
+          await client.query(`UPDATE bookings SET status=$2,updated_at=now() WHERE id=$1`,[quote.booking_id,nextBookingStatus]);
+        }
+      }
       await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
         VALUES ($1,'quotation.approved','quotation',$2,$3::jsonb)`,
         [res.locals.authUser.id,quote.id,JSON.stringify({bookingId:quote.booking_id,total:quote.total})]);
