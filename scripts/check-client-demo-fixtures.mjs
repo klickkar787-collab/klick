@@ -9,7 +9,7 @@ const forbiddenFixtureGroups = [
   { category: 'booking', markers: ['KK-BK-2026-089', 'bk-101', 'bk-102'] },
   { category: 'quotation', markers: ['quot-101'] },
   { category: 'invoice', markers: ['inv-101'] },
-  { category: 'provider', markers: ['prov-1', 'BKRPS9811A'] },
+  { category: 'provider', markers: ['prov-1', 'BKRPS9811A', 'rajesh.fab@klickkar.com'] },
   { category: 'AI chat session', markers: ['ai-sess-01'] },
 ];
 
