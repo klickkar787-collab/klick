@@ -870,7 +870,10 @@ test('AI lead capture returns the existing recent lead without inserting duplica
     },
     release: () => { released = true; },
   };
-  const pool = { connect: async () => client } as unknown as Pool;
+  const pool = {
+    connect: async () => client,
+    query: async () => ({ rows: [{ hit_count: 1 }], rowCount: 1 }),
+  } as unknown as Pool;
   const app = express();
   app.use(express.json());
   app.use('/api/properties', createPropertyRouter(pool));
