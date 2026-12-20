@@ -217,18 +217,22 @@ test('providers can only move bookings forward through permitted operational tra
   assert.equal(canProviderTransitionBookingStatus('Under Review', 'Completed'), false);
 });
 
-test('provider assignment locks the active provider row during assignment', async () => {
+test('provider assignment locks an active provider account before locking its provider row', async () => {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   const client = {
     query: async (sql: string, values?: unknown[]) => {
       calls.push({ sql, values });
+      if (sql.includes('SELECT user_id FROM service_providers')) return { rows: [{ user_id: 'user-1' }] };
+      if (sql.includes('FROM user_accounts')) return { rows: [{ id: 'user-1' }] };
       return { rows: [{ id: 'provider-1', display_name: 'Provider One' }] };
     },
   } as any;
   const provider = await lockActiveProviderForAssignment(client, 'provider-1');
   assert.equal(provider?.id, 'provider-1');
-  assert.match(calls[0].sql, /status='active' FOR UPDATE/);
-  assert.deepEqual(calls[0].values, ['provider-1']);
+  assert.match(calls[0].sql, /status='active'/);
+  assert.match(calls[1].sql, /role='provider' AND status='active' FOR SHARE/);
+  assert.match(calls[2].sql, /user_id IS NOT DISTINCT FROM \$2 FOR UPDATE/);
+  assert.deepEqual(calls.map(call => call.values), [['provider-1'], ['user-1'], ['provider-1', 'user-1']]);
 });
 
 test('customers may reject only sent quotations while admins may reject drafts or sent quotes', () => {
