@@ -55,7 +55,7 @@ export function cashfreeWebhookShouldRetrySettlement(kind: string): boolean {
 }
 
 export function isCashfreeWebhookTimestampFresh(timestamp: string, nowMs = Date.now(), toleranceMs = 5 * 60 * 1000): boolean {
-  if (!/^\\d{10,16}$/.test(timestamp) || !Number.isFinite(nowMs) || !Number.isFinite(toleranceMs) || toleranceMs < 0) return false;
+  if (!/^\d{10,16}$/.test(timestamp) || !Number.isFinite(nowMs) || !Number.isFinite(toleranceMs) || toleranceMs < 0) return false;
   const numericTimestamp = Number(timestamp);
   const timestampMs = timestamp.length === 10 ? numericTimestamp * 1000 : numericTimestamp;
   if (!Number.isFinite(timestampMs)) return false;
