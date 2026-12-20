@@ -267,7 +267,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsAuthModalOpen(true);
   };
 
-  const [activeNav, setActiveNav] = useState<string>('home');
+  const [activeNav, setActiveNav] = useState<string>(() => {
+    if (typeof window === 'undefined') return 'home';
+    const match = window.location.hash.match(/^#service\\/(.+)$/);
+    if (!match) return 'home';
+    try {
+      return `service:${decodeURIComponent(match[1])}`;
+    } catch {
+      return 'home';
+    }
+  });
+
+  useEffect(() => {
+    const syncServiceRoute = () => {
+      const match = window.location.hash.match(/^#service\\/(.+)$/);
+      if (match) {
+        try {
+          setActiveNav(`service:${decodeURIComponent(match[1])}`);
+        } catch {
+          setActiveNav('services');
+        }
+      } else if (activeNav.startsWith('service:')) {
+        setActiveNav('services');
+      }
+    };
+    window.addEventListener('hashchange', syncServiceRoute);
+    window.addEventListener('popstate', syncServiceRoute);
+    return () => {
+      window.removeEventListener('hashchange', syncServiceRoute);
+      window.removeEventListener('popstate', syncServiceRoute);
+    };
+  }, [activeNav]);
   const [cmsLoaded, setCmsLoaded] = useState(false);
   const [cmsSaveStatus, setCmsSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [cmsSaveRetry, setCmsSaveRetry] = useState(0);

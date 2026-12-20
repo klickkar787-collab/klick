@@ -55,6 +55,9 @@ export const Navbar: React.FC = () => {
   ];
 
   const handleNavClick = (id: string) => {
+    if (window.location.hash.startsWith('#service/')) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
     setActiveNav(id);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });

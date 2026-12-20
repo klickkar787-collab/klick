@@ -27,6 +27,11 @@ export const ServicesSection: React.FC = () => {
       ? publishedServices
       : publishedServices.filter((s) => s.category === selectedCategory);
 
+  const openServiceDetails = (serviceId: string) => {
+    window.history.pushState(null, '', `#service/${encodeURIComponent(serviceId)}`);
+    setActiveNav(`service:${serviceId}`);
+  };
+
   const getIconForCategory = (cat: string) => {
     switch (cat.toLowerCase()) {
       case 'prefabrication':
@@ -149,7 +154,7 @@ export const ServicesSection: React.FC = () => {
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => setActiveNav(`service:${service.id}`)} className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">View Details</button>
+                    <button type="button" onClick={() => openServiceDetails(service.id)} className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">View Details</button>
                     <button
                       onClick={() => openBookingForService(service.id)}
                       className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xs hover:shadow transition-all flex items-center gap-1.5 cursor-pointer"
