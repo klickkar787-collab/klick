@@ -173,6 +173,20 @@ export function createAuthRouter(pool: Pool | null): Router {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+        // Serialize login with account suspension and password-reset transactions.
+        const lockedAccount = await client.query<{ status: string; password_hash: string }>(
+          'SELECT status, password_hash FROM user_accounts WHERE id = $1 FOR UPDATE',
+          [user.id],
+        );
+        const currentAccount = lockedAccount.rows[0];
+        if (!currentAccount || currentAccount.status !== 'active') {
+          await client.query('ROLLBACK');
+          return res.status(403).json({ error: 'This account is not active. Please contact the administrator.' });
+        }
+        if (currentAccount.password_hash !== user.password_hash) {
+          await client.query('ROLLBACK');
+          return res.status(401).json({ error: 'Invalid email address or password.' });
+        }
         await client.query(
           `INSERT INTO user_sessions (user_id, token_hash, expires_at, ip_address, user_agent)
            VALUES ($1, $2, $3, $4, $5)`,
