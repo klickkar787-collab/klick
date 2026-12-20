@@ -23,18 +23,18 @@ Do not store secrets in Git, issue comments, screenshots, or chat messages. Conf
 
 ### Current staging configuration audit
 
-The Render environment-variable listing exposes key names only and omits variables inherited from linked environment groups. On 2026-12-20, the direct service keys returned were `DATABASE_URL`, `NODE_ENV`, `NPM_CONFIG_PRODUCTION`, and `RATE_LIMIT_HASH_SECRET`. The separate `RATE_LIMIT_HASH_SECRET` was configured for staging and its key presence was verified; its value was not exposed. This does not prove whether linked groups provide additional keys.
+The Render environment-variable listing exposes key names only and omits variables inherited from linked environment groups. On 2026-12-20, the direct service keys returned were `CASHFREE_APP_ID`, `CASHFREE_ENABLED`, `CASHFREE_ENV`, `CASHFREE_SECRET_KEY`, `DATABASE_URL`, `NODE_ENV`, `NPM_CONFIG_PRODUCTION`, `PUBLIC_APP_URL`, and `RATE_LIMIT_HASH_SECRET`. This confirms only that service-level keys exist; it does not verify their values, whether linked groups add other keys, or whether Cashfree sandbox checkout works. Secret values were not read or exposed.
 
-Cashfree remains unverified end-to-end until the staging sandbox keys and an HTTPS `PUBLIC_APP_URL` are configured. The server intentionally leaves Cashfree unavailable if any required setting is missing or invalid. Gemini is optional; without `GEMINI_API_KEY`, the assistant uses its rule-based fallback.
+Cashfree remains unverified end-to-end until the staging values are checked in Render and sandbox checkout/webhook flows pass. The server intentionally leaves Cashfree unavailable if any required setting is missing or invalid. Gemini is optional; without `GEMINI_API_KEY`, the assistant uses its rule-based fallback.
 
 ## Database migration safety
 
-- Staging migration `0004_shared_rate_limits` is applied on the Neon development branch.
+- On the Neon development branch, the `schema_migrations` table currently records `0001_initial_schema`, `0002_property_listings`, `0003_workflow_metadata`, and `0004_shared_rate_limits`.
 - Application runtime uses `DATABASE_URL`; schema migrations should prefer `DATABASE_URL_DIRECT`.
 - Before running a migration, verify the selected Neon project, branch and database. Never run staging migration commands against production.
 - Do not seed invented service, testimonial, client, property, or gallery content. Admin-approved business data must come from the owner.
-- The Neon development branch is READY and its application tables are present. The inspected services, site content, property listings, leads, user accounts, bookings, invoices, quotations, and payment records tables currently contain zero rows. This is development-branch data only and does not establish production state.
-- The actual target branch of Render's secret `DATABASE_URL` is not independently verified; do not infer it from the variable name or expose its value.
+- The Neon development branch `br-falling-thunder-a14kjtu7` is READY and its application tables are present. A read-only SQL query to that branch succeeded. The inspected services, site content, property listings, leads, user accounts, bookings, invoices, quotations, and payment records tables currently contain zero rows. This is development-branch data only and does not establish production state.
+- The actual target branch of Render's secret `DATABASE_URL` is not independently verified; do not infer it from the variable name or expose its value. A successful direct query to Neon proves the Neon branch is reachable through its connector, not that Render is connected to it.
 
 ## Render health check
 
