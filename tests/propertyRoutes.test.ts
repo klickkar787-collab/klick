@@ -857,3 +857,44 @@ test('property enquiry rate limiter keeps IP buckets independent without a per-p
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test('AI lead capture returns the existing recent lead without inserting duplicate messages', async () => {
+  const statements: string[] = [];
+  let released = false;
+  const existingLeadId = '323e4567-e89b-42d3-a456-426614174002';
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes('SELECT id FROM leads')) return { rows: [{ id: existingLeadId }], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { released = true; },
+  };
+  const pool = { connect: async () => client } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/ai-leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({
+        lead: { name: 'Test Buyer', phone: '9876543210', serviceRequired: 'Industrial property', location: 'Noida', message: 'Interested again' },
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { success: true, leadId: existingLeadId, duplicate: true });
+    assert.ok(statements.includes('COMMIT'));
+    assert.equal(statements.some((sql) => sql.includes('INSERT INTO leads')), false);
+    assert.equal(statements.some((sql) => sql.includes('INSERT INTO lead_messages')), false);
+    assert.equal(released, true, 'the transaction connection must be released for duplicate submissions');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
