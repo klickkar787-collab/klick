@@ -38,6 +38,28 @@ test('Cashfree routes remain disabled when no database is configured', async () 
 });
 
 
+test('Cashfree verification is POST-only and rejects requests without a same-origin header', async () => {
+  const pool = { query: async () => ({ rows: [] }) } as any;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cashfree test server');
+  const base = `http://127.0.0.1:${address.port}/api/cashfree/verify/kk_1766000000000_abcdef0123456789`;
+  try {
+    const legacyGet = await fetch(base, { redirect: 'manual' });
+    assert.equal(legacyGet.status, 404, 'state-changing verification must not be exposed as GET');
+    const missingOrigin = await fetch(base, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    });
+    assert.equal(missingOrigin.status, 403, 'verification requires a same-origin request');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('invoice checkout lock acquires, unlocks and releases its dedicated session', async () => {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   let released = false;
