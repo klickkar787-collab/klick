@@ -375,13 +375,15 @@ export const ProviderPortal: React.FC = () => {
                     <span>Update Status & Progress</span>
                   </button>
 
-                  <button
-                    onClick={() => { setPlaceOfSupply(''); setSelectedBookingForQuote(b); }}
-                    className="bg-amber-600 hover:bg-amber-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition-all flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Create / Send Quotation</span>
-                  </button>
+                  {!['Completed', 'Cancelled', 'Rejected'].includes(b.status) && (
+                    <button
+                      onClick={() => { setPlaceOfSupply(''); setSelectedBookingForQuote(b); }}
+                      className="bg-amber-600 hover:bg-amber-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Create / Send Quotation</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
