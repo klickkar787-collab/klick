@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Booking, BookingStatus, QuotationItem } from '../../types';
+import { GST_STATE_CODES } from '../../data/companyDetails';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
 import {
   Wrench,
@@ -126,6 +127,7 @@ export const ProviderPortal: React.FC = () => {
   const [discountVal, setDiscountVal] = useState(0);
   const [quoteSaving, setQuoteSaving] = useState(false);
   const [quoteSaveError, setQuoteSaveError] = useState('');
+  const [placeOfSupply, setPlaceOfSupply] = useState('');
 
   if (!currentUser || (currentUser.role !== 'provider' && currentUser.role !== 'admin')) return unauthorizedPortal;
 
@@ -184,10 +186,14 @@ export const ProviderPortal: React.FC = () => {
     if (!selectedBookingForQuote || quoteSaving) return;
     setQuoteSaving(true);
     setQuoteSaveError('');
+    if (!placeOfSupply) {
+      setQuoteSaveError('Select the actual GST place of supply before sending this quotation.');
+      return;
+    }
     try {
       const subtotal = quoteItems.reduce((acc, it) => acc + it.amount, 0);
       const taxableAfterDiscount = Math.max(0, subtotal - discountVal);
-      const gstBreak = calculateGSTBreakdown(taxableAfterDiscount, '09', 18);
+      const gstBreak = calculateGSTBreakdown(taxableAfterDiscount, placeOfSupply.slice(0, 2), 18);
       const newQuote = await addQuotation({
         bookingId: selectedBookingForQuote.id,
         validUntil: new Date(Date.now() + 86400000 * 15).toISOString().split('T')[0],
@@ -196,6 +202,7 @@ export const ProviderPortal: React.FC = () => {
         customerEmail: selectedBookingForQuote.customerEmail,
         customerAddress: selectedBookingForQuote.customerAddress,
         serviceCategory: selectedBookingForQuote.serviceCategory,
+        placeOfSupply,
         items: quoteItems,
         subtotal,
         discount: discountVal,
@@ -369,7 +376,7 @@ export const ProviderPortal: React.FC = () => {
                   </button>
 
                   <button
-                    onClick={() => setSelectedBookingForQuote(b)}
+                    onClick={() => { setPlaceOfSupply(''); setSelectedBookingForQuote(b); }}
                     className="bg-amber-600 hover:bg-amber-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition-all flex items-center gap-1.5 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -503,6 +510,21 @@ export const ProviderPortal: React.FC = () => {
             <form onSubmit={handleSaveQuotation} className="space-y-4">
               {quoteSaveError && <p role="alert" className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">{quoteSaveError}</p>}
               <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Actual GST Place of Supply</label>
+                  <select
+                    value={placeOfSupply}
+                    onChange={(e) => setPlaceOfSupply(e.target.value)}
+                    required
+                    className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs"
+                  >
+                    <option value="">Select customer place of supply</option>
+                    {Object.entries(GST_STATE_CODES).map(([code, name]) => (
+                      <option key={code} value={`${code}-${name}`}>{code} - {name}</option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-[11px] text-slate-500">GST type is calculated by comparing this state with KlickKar’s Uttar Pradesh registration.</p>
+                </div>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700 uppercase">Quotation Line Items</span>
                   <button
