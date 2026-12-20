@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 test('accepts a configured service mapping', () => {
@@ -320,6 +320,24 @@ test('customer quotation approval cannot reopen a completed, cancelled, or rejec
 });
 
 
+
+test('quotation creation preserves scheduled and active booking progress', () => {
+  for (const status of ['Scheduled', 'In Progress', 'Awaiting Information']) {
+    assert.equal(bookingStatusAfterQuotationSent(status), status);
+  }
+  for (const status of ['Pending', 'Under Review', 'Quote Sent', 'Accepted']) {
+    assert.equal(bookingStatusAfterQuotationSent(status), 'Quote Sent');
+  }
+});
+
+test('quotation approval preserves scheduled and active booking progress', () => {
+  for (const status of ['Scheduled', 'In Progress', 'Awaiting Information']) {
+    assert.equal(bookingStatusAfterQuotationApproved(status), status);
+  }
+  for (const status of ['Pending', 'Under Review', 'Quote Sent', 'Accepted']) {
+    assert.equal(bookingStatusAfterQuotationApproved(status), 'Accepted');
+  }
+});
 
 test('provider assignment is blocked for terminal booking states', () => {
   for (const status of ['Completed', 'Cancelled', 'Rejected']) assert.equal(canAssignProviderToBooking(status), false);
