@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import express from 'express';
-import { acquireInvoiceCheckoutLock, cashfreeWebhookShouldRetrySettlement, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh } from '../src/server/cashfreeRoutes.ts';
+import { acquireInvoiceCheckoutLock, cashfreeWebhookShouldRetrySettlement, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl } from '../src/server/cashfreeRoutes.ts';
 
 test('Cashfree webhook signature verifies timestamp plus exact raw body', () => {
   const secret = 'sandbox-test-secret';
@@ -121,4 +121,15 @@ test('Cashfree webhook timestamps must be recent and cannot be far in the future
   assert.equal(isCashfreeWebhookTimestampFresh(String(now + 60 * 1000 + 1), now), false);
   assert.equal(isCashfreeWebhookTimestampFresh(String(Math.floor(now / 1000)), now), true, '10-digit epoch seconds are supported');
   assert.equal(isCashfreeWebhookTimestampFresh('not-a-timestamp', now), false);
+});
+
+test('Cashfree checkout requires a trusted HTTPS public application URL', () => {
+  assert.equal(validateCashfreePublicUrl('https://klickkar-security-staging.onrender.com', 'sandbox'),
+    'https://klickkar-security-staging.onrender.com');
+  assert.equal(validateCashfreePublicUrl('https://www.klickkar.com', 'production'), 'https://www.klickkar.com');
+  assert.equal(validateCashfreePublicUrl('http://klickkar-security-staging.onrender.com', 'sandbox'), null);
+  assert.equal(validateCashfreePublicUrl('https://attacker.example', 'production'), null);
+  assert.equal(validateCashfreePublicUrl('https://user:pass@www.klickkar.com', 'production'), null);
+  assert.equal(validateCashfreePublicUrl('https://www.klickkar.com/path', 'production'), null);
+  assert.equal(validateCashfreePublicUrl('', 'sandbox'), null);
 });
