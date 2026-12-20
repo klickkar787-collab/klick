@@ -173,11 +173,26 @@ export function canProviderTransitionBookingStatus(currentStatus: string, nextSt
 }
 
 export async function lockActiveProviderForAssignment(client: PoolClient, providerId: string) {
-  const result = await client.query(
-    `SELECT id,display_name FROM service_providers WHERE id=$1 AND status='active' FOR UPDATE`,
+  // Follow the same account -> provider lock order as admin account suspension.
+  const candidate = await client.query(
+    `SELECT user_id FROM service_providers WHERE id=$1 AND status='active'`,
     [providerId],
   );
-  return result.rows[0] ?? null;
+  if (!candidate.rows[0]) return null;
+  const userId = candidate.rows[0].user_id as string | null;
+  if (userId) {
+    const account = await client.query(
+      `SELECT id FROM user_accounts WHERE id=$1 AND role='provider' AND status='active' FOR SHARE`,
+      [userId],
+    );
+    if (!account.rows[0]) return null;
+  }
+  const provider = await client.query(
+    `SELECT id,display_name FROM service_providers
+     WHERE id=$1 AND status='active' AND user_id IS NOT DISTINCT FROM $2 FOR UPDATE`,
+    [providerId, userId],
+  );
+  return provider.rows[0] ?? null;
 }
 
 export function canAssignProviderToBooking(status: string): boolean {
