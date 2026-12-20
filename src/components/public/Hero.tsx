@@ -58,6 +58,32 @@ export const Hero: React.FC = () => {
           </button>
         </div>
 
+        {/* Dual-business entry points: engineering and property sales */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-8" aria-label="Explore KlickKar business areas">
+          <button
+            type="button"
+            onClick={() => setActiveNav('prefabrication')}
+            className="group flex items-center justify-between gap-4 rounded-2xl border border-sky-400/40 bg-sky-950/50 px-5 py-4 text-left transition-colors hover:bg-sky-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+          >
+            <span>
+              <span className="block text-sm font-extrabold text-white">Infra &amp; Prefab Cabins</span>
+              <span className="mt-1 block text-xs text-sky-200">Porta cabins, fabrication and automation</span>
+            </span>
+            <ArrowRight className="h-5 w-5 shrink-0 text-sky-300 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveNav('klickkar-property')}
+            className="group flex items-center justify-between gap-4 rounded-2xl border border-emerald-400/40 bg-emerald-950/50 px-5 py-4 text-left transition-colors hover:bg-emerald-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+          >
+            <span>
+              <span className="block text-sm font-extrabold text-white">Explore Properties for Sale</span>
+              <span className="mt-1 block text-xs text-emerald-200">Residential, commercial, industrial and land</span>
+            </span>
+            <ArrowRight className="h-5 w-5 shrink-0 text-emerald-300 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+          </button>
+        </div>
+
         {/* Hero Main Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           {/* Left 7 cols: Copy & CTAs */}
