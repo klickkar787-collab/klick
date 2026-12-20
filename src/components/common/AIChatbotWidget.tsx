@@ -285,7 +285,7 @@ export const AIChatbotWidget: React.FC = () => {
 
           {/* Quick Escalation Action Bar */}
           <div className="bg-slate-900 text-slate-300 px-3 py-2 text-[11px] flex items-center justify-between border-t border-slate-800">
-            <span className="text-slate-400">Need human engineer?</span>
+            <span className="text-slate-400">Need help with your enquiry?</span>
             <div className="flex items-center gap-3">
               <a
                 href={`tel:${settings.phone.replace(/\s+/g, '')}`}
@@ -302,7 +302,7 @@ export const AIChatbotWidget: React.FC = () => {
                 className="text-sky-300 hover:underline flex items-center gap-1 font-semibold cursor-pointer"
               >
                 <Calendar className="w-3 h-3" />
-                <span>Book Visit</span>
+                <span>Send Enquiry</span>
               </button>
             </div>
           </div>

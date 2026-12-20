@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
-import { ASSETS, SERVICE_AREAS } from '../../data/companyDetails';
+import { ASSETS } from '../../data/companyDetails';
 import {
   MapPin,
   Phone,
@@ -9,7 +9,6 @@ import {
   Landmark,
   ShieldAlert,
   ExternalLink,
-  CheckCircle2,
   FileCheck,
   Send,
   ShieldCheck,
@@ -33,7 +32,7 @@ export const Footer: React.FC = () => {
               />
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              <strong className="text-slate-200">KlickKar.com</strong> is the premier engineering, prefabrication, fabrication, and facility automation business platform operated by{' '}
+              <strong className="text-slate-200">KlickKar.com</strong> brings published service enquiries and property listings together. It is the customer-facing brand of{' '}
               <strong className="text-white">{settings.legalEntity}</strong>.
             </p>
 
@@ -88,22 +87,6 @@ export const Footer: React.FC = () => {
               <div>
                 <span className="text-slate-400 font-sans">CIN: </span>
                 <span className="text-slate-200">{settings.cin}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 font-sans">PAN: </span>
-                <span className="text-slate-200">{settings.pan}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 font-sans">TAN: </span>
-                <span className="text-slate-200">{settings.tan}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 font-sans">MSME: </span>
-                <span className="text-emerald-400">{settings.msme}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 font-sans">Shop Code: </span>
-                <span className="text-sky-300">{settings.shopCode}</span>
               </div>
             </div>
 
@@ -162,21 +145,6 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        {/* Service Areas Band */}
-        <div className="py-6 border-b border-slate-800">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-slate-400 font-bold uppercase tracking-wider">Service Coverage:</span>
-            {SERVICE_AREAS.map((area, idx) => (
-              <span
-                key={idx}
-                className="bg-slate-900 text-slate-300 px-2.5 py-1 rounded border border-slate-800 flex items-center gap-1"
-              >
-                <CheckCircle2 className="w-3 h-3 text-blue-400" />
-                <span>{area}</span>
-              </span>
-            ))}
-          </div>
-        </div>
 
         {/* Bottom Bar */}
         <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-500">
