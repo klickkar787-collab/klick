@@ -66,9 +66,6 @@ export const AboutSection: React.FC = () => {
               </div>
             </div>
           </div>
-              ))}
-            </div>
-          </div>
 
           {/* Right Column: Visual Brand Card & Video Intro */}
           <div className="lg:col-span-5 space-y-6">
