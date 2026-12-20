@@ -153,6 +153,13 @@ export function canRejectQuotation(role: string, status: string): boolean {
   return false;
 }
 
+const TERMINAL_BOOKING_STATUSES = new Set(['Completed', 'Cancelled', 'Rejected']);
+
+export function canApproveQuotationForBooking(role: string, bookingStatus: string | null): boolean {
+  if (role === 'admin') return true;
+  return role === 'customer' && bookingStatus !== null && !TERMINAL_BOOKING_STATUSES.has(bookingStatus);
+}
+
 const PROVIDER_BOOKING_STATUSES = new Set(['Scheduled', 'In Progress', 'Completed', 'Awaiting Information']);
 
 export function canProviderSetBookingStatus(status: string): boolean {
@@ -497,6 +504,15 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         return res.status(403).json({error:'Only an admin or the customer associated with this quotation can approve it.'});
       }
       if (quote.status !== 'Sent') { await client.query('ROLLBACK'); return res.status(409).json({error:'Only a sent quotation can be approved.'}); }
+      let linkedBookingStatus: string | null = null;
+      if (quote.booking_id) {
+        const linkedBooking = await client.query(`SELECT id,status FROM bookings WHERE id=$1 FOR UPDATE`, [quote.booking_id]);
+        linkedBookingStatus = linkedBooking.rows[0]?.status ?? null;
+      }
+      if (!canApproveQuotationForBooking(res.locals.authUser.role, linkedBookingStatus)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({error:'This quotation cannot be approved because its booking is closed or unavailable.'});
+      }
       const expiry = new Date(quote.valid_until);
       if (!Number.isFinite(expiry.getTime()) || expiry.toISOString().slice(0,10) < new Date().toISOString().slice(0,10)) {
         await client.query(`UPDATE quotations SET status='Expired',updated_at=now() WHERE id=$1`,[quote.id]);
