@@ -3,7 +3,7 @@ import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
 
-import { createAuthRouter, SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
+import { createAuthRouter, requireAuthenticated, SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 import { hashPassword } from '../src/server/authCrypto.ts';
 
 async function withAuthServer(run: (baseUrl: string) => Promise<void>, clientHost = '127.0.0.1', pool: Pool | null = null) {
@@ -257,4 +257,55 @@ test('login rejects a password hash changed before the account row is locked', a
     assert.equal(calls.some((sql) => sql.includes('INSERT INTO user_sessions')), false);
     assert.equal(response.headers.get('set-cookie'), null);
   }, '127.0.0.7', pool);
+});
+
+
+test('admin authorization rejects missing, revoked, suspended, and non-admin sessions', async () => {
+  let databaseQueries = 0;
+  let row: Record<string, unknown> | null = null;
+  const pool = {
+    query: async () => {
+      databaseQueries += 1;
+      return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.get('/admin-only', requireAuthenticated(pool, 'admin'), (_req, res) => res.status(200).json({ ok: true }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start authorization test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const cookie = `${SESSION_COOKIE_NAME}=test-session`;
+
+  try {
+    const missing = await fetch(`${baseUrl}/admin-only`);
+    assert.equal(missing.status, 401);
+    assert.equal(databaseQueries, 0);
+
+    const revoked = await fetch(`${baseUrl}/admin-only`, { headers: { Cookie: cookie } });
+    assert.equal(revoked.status, 401);
+    assert.equal(databaseQueries, 1);
+
+    row = {
+      id: '923e4567-e89b-42d3-a456-426614174008',
+      email: 'customer@example.test',
+      full_name: 'Test Customer',
+      phone: null,
+      company_name: null,
+      role: 'customer',
+      status: 'active',
+      password_hash: 'not-used',
+      created_at: new Date('2026-12-18T00:00:00.000Z'),
+      last_login_at: null,
+    };
+    const wrongRole = await fetch(`${baseUrl}/admin-only`, { headers: { Cookie: cookie } });
+    assert.equal(wrongRole.status, 403);
+
+    row = { ...row, role: 'admin', status: 'suspended' };
+    const suspended = await fetch(`${baseUrl}/admin-only`, { headers: { Cookie: cookie } });
+    assert.equal(suspended.status, 401);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
 });
