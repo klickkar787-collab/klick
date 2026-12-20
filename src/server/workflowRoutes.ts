@@ -303,7 +303,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       ]);
       return res.json({ bookings:bookings.rows, quotations:quotations.rows, invoices:invoices.rows, payments:payments.rows, providers:providers.rows });
     } catch (error) {
-      console.error('Admin workflow snapshot failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Admin workflow snapshot failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error:'Unable to load workflow records.' });
     }
   });
@@ -362,7 +362,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       return res.status(201).json({ booking:booking.rows[0] });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
-      console.error('Lead conversion failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Lead conversion failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to convert lead into a booking. Please retry.' });
     } finally { client?.release(); }
   });
@@ -398,7 +398,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         providerName:provider?.display_name || null,status:nextStatus==='Pending'?'Requested':nextStatus,statusNotes});
     }catch(error){
       if(client)await client.query('ROLLBACK').catch(()=>undefined);
-      console.error('Provider assignment failed:',error instanceof Error?error.message:'Unknown error');
+      console.error('Provider assignment failed:',error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({error:'Unable to assign provider.'});
     }finally{client?.release();}
   });
@@ -455,7 +455,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         notes:nextMetadata.statusNotes || '',progressPercentage:nextMetadata.progressPercentage ?? null});
     }catch(error){
       if(client)await client.query('ROLLBACK').catch(()=>undefined);
-      console.error('Booking status update failed:',error instanceof Error?error.message:'Unknown error');
+      console.error('Booking status update failed:',error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({error:'Unable to update booking status.'});
     }finally{client?.release();}
   });
@@ -483,7 +483,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       return res.status(201).json({ quotation: result.quotation });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
-      console.error('Quotation creation failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Quotation creation failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to save quotation. Please retry.' });
     } finally {
       client?.release();
@@ -533,7 +533,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       return res.json({success:true,quotationId:quote.id,status:'Approved'});
     } catch(error) {
       if(client) await client.query('ROLLBACK').catch(()=>undefined);
-      console.error('Quotation approval failed:',error instanceof Error?error.message:'Unknown error');
+      console.error('Quotation approval failed:',error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({error:'Unable to approve quotation.'});
     } finally { client?.release(); }
   });
@@ -560,7 +560,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       return res.json({success:true,quotationId:req.params.id,status:'Rejected'});
     }catch(error){
       if(client)await client.query('ROLLBACK').catch(()=>undefined);
-      console.error('Quotation rejection failed:',error instanceof Error?error.message:'Unknown error');
+      console.error('Quotation rejection failed:',error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({error:'Unable to reject quotation.'});
     }finally{client?.release();}
   });
@@ -646,7 +646,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       return res.status(201).json({invoice:inv.rows[0]});
     }catch(error){
       if(client)await client.query('ROLLBACK').catch(()=>undefined);
-      console.error('Invoice creation failed:',error instanceof Error?error.message:'Unknown error');
+      console.error('Invoice creation failed:',error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({error:'Unable to create invoice.'});
     }finally{client?.release();}
   });
@@ -720,7 +720,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       return res.status(201).json({invoice:inv.rows[0]});
     } catch(error) {
       if(client) await client.query('ROLLBACK').catch(()=>undefined);
-      console.error('Manual invoice creation failed:',error instanceof Error?error.message:'Unknown error');
+      console.error('Manual invoice creation failed:',error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({error:'Unable to save manual invoice.'});
     } finally {client?.release();}
   });
@@ -805,7 +805,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       return res.status(201).json({payment:payment.rows[0],invoicePaymentStatus:status,invoicePaidAmount:newPaid,bookingPaidAmount,bookingPaymentStatus});
     }catch(error){
       if(client)await client.query('ROLLBACK').catch(()=>undefined);
-      console.error('Payment recording failed:',error instanceof Error?error.message:'Unknown error');
+      console.error('Payment recording failed:',error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({error:'Unable to record payment.'});
     }finally{client?.release();}
   });
