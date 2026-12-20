@@ -17,7 +17,6 @@ const aiLeadAttempts = new Map<string, number[]>();
 const contactLeadAttempts = new Map<string, number[]>();
 const ENQUIRY_WINDOW_MS = 10 * 60 * 1000;
 const ENQUIRY_MAX_ATTEMPTS = 5;
-const MAX_ENQUIRY_RATE_LIMIT_ENTRIES = 10_000;
 
 type PropertyInput = {
   title: string;
@@ -148,7 +147,7 @@ const SELECT_FIELDS = `id, title, category, location, plot_area, built_up_area,
   asking_price, availability, image_url, additional_images, description,
   features, is_sample, is_published, created_at, updated_at`;
 
-export function createPropertyRouter(pool: Pool | null): Router {
+export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10_000): Router {
   const router = Router();
   router.use(['/admin', '/enquiries/admin'], (_req: Request, res: Response, next: (error?: unknown) => void) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -166,11 +165,11 @@ export function createPropertyRouter(pool: Pool | null): Router {
     const now = Date.now();
     const recent = (enquiryAttempts.get(ip) || []).filter((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS);
     if (recent.length >= ENQUIRY_MAX_ATTEMPTS) return res.status(429).json({ error: 'Too many enquiries. Please try again later.' });
-    if (!enquiryAttempts.has(ip) && enquiryAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) {
+    if (!enquiryAttempts.has(ip) && enquiryAttempts.size >= maxRateLimitEntries) {
       for (const [entryIp, timestamps] of enquiryAttempts) {
         if (!timestamps.some((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS)) enquiryAttempts.delete(entryIp);
       }
-      if (enquiryAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) return res.status(429).json({ error: 'Too many enquiries. Please try again later.' });
+      if (enquiryAttempts.size >= maxRateLimitEntries) return res.status(429).json({ error: 'Too many enquiries. Please try again later.' });
     }
     // Count every same-origin submission attempt, including malformed payloads.
     enquiryAttempts.set(ip, [...recent, now]);
@@ -222,11 +221,11 @@ export function createPropertyRouter(pool: Pool | null): Router {
     const now = Date.now();
     const recent = (contactLeadAttempts.get(ip) || []).filter((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS);
     if (recent.length >= ENQUIRY_MAX_ATTEMPTS) return res.status(429).json({ error: 'Too many contact submissions. Please try again later.' });
-    if (!contactLeadAttempts.has(ip) && contactLeadAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) {
+    if (!contactLeadAttempts.has(ip) && contactLeadAttempts.size >= maxRateLimitEntries) {
       for (const [entryIp, timestamps] of contactLeadAttempts) {
         if (!timestamps.some((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS)) contactLeadAttempts.delete(entryIp);
       }
-      if (contactLeadAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) return res.status(429).json({ error: 'Too many contact submissions. Please try again later.' });
+      if (contactLeadAttempts.size >= maxRateLimitEntries) return res.status(429).json({ error: 'Too many contact submissions. Please try again later.' });
     }
     contactLeadAttempts.set(ip, [...recent, now]);
 
@@ -274,11 +273,11 @@ export function createPropertyRouter(pool: Pool | null): Router {
     const now = Date.now();
     const recent = (aiLeadAttempts.get(ip) || []).filter((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS);
     if (recent.length >= ENQUIRY_MAX_ATTEMPTS) return res.status(429).json({ error: 'Too many lead submissions. Please try again later.' });
-    if (!aiLeadAttempts.has(ip) && aiLeadAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) {
+    if (!aiLeadAttempts.has(ip) && aiLeadAttempts.size >= maxRateLimitEntries) {
       for (const [entryIp, timestamps] of aiLeadAttempts) {
         if (!timestamps.some((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS)) aiLeadAttempts.delete(entryIp);
       }
-      if (aiLeadAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) return res.status(429).json({ error: 'Too many lead submissions. Please try again later.' });
+      if (aiLeadAttempts.size >= maxRateLimitEntries) return res.status(429).json({ error: 'Too many lead submissions. Please try again later.' });
     }
     aiLeadAttempts.set(ip, [...recent, now]);
 

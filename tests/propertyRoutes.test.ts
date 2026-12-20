@@ -688,3 +688,32 @@ test('public lead endpoints enforce independent five-attempt windows before payl
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('property enquiry rate limiter preserves active IP counters when capacity is full', async () => {
+  const pool = { connect: async () => { throw new Error('Invalid payload must not reach the database.'); } } as unknown as Pool;
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool, 1));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const submit = (ip: string) => fetch(`${baseUrl}/api/properties/enquiries`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: baseUrl, 'X-Forwarded-For': ip },
+    body: JSON.stringify({}),
+  });
+  try {
+    assert.equal((await submit('198.51.100.200')).status, 400);
+    assert.equal((await submit('198.51.100.201')).status, 429);
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      assert.equal((await submit('198.51.100.200')).status, 400);
+    }
+    assert.equal((await submit('198.51.100.200')).status, 429);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
