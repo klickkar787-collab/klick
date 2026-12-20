@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 
 export const ServicesSection: React.FC = () => {
-  const { services, openBookingForService, setIsBookingModalOpen } = useApp();
+  const { services, openBookingForService, setIsBookingModalOpen, setActiveNav } = useApp();
   const publishedServices = services.filter((service) => service.published !== false);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
@@ -137,7 +137,7 @@ export const ServicesSection: React.FC = () => {
                 </div>
 
                 {/* Pricing & CTA */}
-                <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+                <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">
                       {service.priceOnRequest ? 'Pricing' : 'Starting At'}
@@ -148,13 +148,16 @@ export const ServicesSection: React.FC = () => {
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => openBookingForService(service.id)}
-                    className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xs hover:shadow transition-all flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <span>Request Quote</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => setActiveNav(`service:${service.id}`)} className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">View Details</button>
+                    <button
+                      onClick={() => openBookingForService(service.id)}
+                      className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xs hover:shadow transition-all flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>Request Quote</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

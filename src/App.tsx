@@ -51,6 +51,8 @@ const AppContent: React.FC = () => {
             <TrustSection />
             <ContactSection />
           </>
+        ) : activeNav.startsWith('service:') ? (
+          <ServiceDetailView categoryKey="services" serviceId={activeNav.slice('service:'.length)} />
         ) : activeNav === 'prefabrication' ? (
           <ServiceDetailView categoryKey="prefabrication" />
         ) : activeNav === 'fabrication' ? (

@@ -6,6 +6,7 @@ import { ArrowRight, CheckCircle2, ClipboardList } from 'lucide-react';
 
 interface ServiceDetailProps {
   categoryKey: string;
+  serviceId?: string;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -23,10 +24,13 @@ function getPublishedService(services: ServiceItem[], categoryKey: string): Serv
   return services.find((service) => service.category.trim().toLowerCase() === category.trim().toLowerCase());
 }
 
-export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey }) => {
-  const { services, openBookingForService, setIsBookingModalOpen } = useApp();
+export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, serviceId }) => {
+  const { services, openBookingForService, setIsBookingModalOpen, setActiveNav } = useApp();
   const category = CATEGORY_LABELS[categoryKey] || categoryKey;
-  const service = getPublishedService(services.filter((item) => item.published !== false), categoryKey);
+  const publishedServices = services.filter((item) => item.published !== false);
+  const service = serviceId
+    ? publishedServices.find((item) => item.id === serviceId)
+    : getPublishedService(publishedServices, categoryKey);
 
   const requestQuote = () => {
     if (service) openBookingForService(service.id);
@@ -37,6 +41,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey })
     <main className="min-h-screen bg-slate-50">
       <section className="bg-slate-950 px-4 py-14 text-white sm:py-20">
         <div className="mx-auto max-w-7xl">
+          <button type="button" onClick={() => setActiveNav('services')} className="mb-3 text-xs font-bold text-sky-300 hover:text-white">← Back to Services</button>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-300">KlickKar Services</p>
           <h1 className="mt-3 text-3xl font-black sm:text-5xl">{service?.name || category}</h1>
           <p className="mt-4 max-w-3xl text-sm leading-relaxed text-slate-300 sm:text-base">
