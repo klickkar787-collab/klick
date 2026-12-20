@@ -636,7 +636,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!orderId) return;
     let active = true;
     void fetch(`/api/cashfree/verify/${encodeURIComponent(orderId)}`, {
-      credentials: 'same-origin', cache: 'no-store',
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
     }).then(async (response) => {
       const payload = await response.json().catch(() => null);
       if (!response.ok || !payload || payload.status !== 'Paid' || !active) return;
