@@ -156,7 +156,28 @@ export function canRejectQuotation(role: string, status: string): boolean {
 const PROVIDER_BOOKING_STATUSES = new Set(['Scheduled', 'In Progress', 'Completed', 'Awaiting Information']);
 
 export function canProviderSetBookingStatus(status: string): boolean {
-  return PROVIDER_BOOKING_STATUSES.has(status);
+  return PROVIDER_BOOKING_STATUSES.has(status) || status === 'Under Review';
+}
+
+const PROVIDER_STATUS_TRANSITIONS: Record<string, Set<string>> = {
+  'Under Review': new Set(['Under Review', 'Scheduled', 'Awaiting Information']),
+  'Accepted': new Set(['Scheduled', 'Awaiting Information']),
+  'Scheduled': new Set(['Scheduled', 'In Progress', 'Awaiting Information']),
+  'In Progress': new Set(['In Progress', 'Completed', 'Awaiting Information']),
+  'Awaiting Information': new Set(['Awaiting Information', 'Scheduled', 'In Progress']),
+};
+
+export function canProviderTransitionBookingStatus(currentStatus: string, nextStatus: string): boolean {
+  return canProviderSetBookingStatus(nextStatus)
+    && (PROVIDER_STATUS_TRANSITIONS[currentStatus]?.has(nextStatus) ?? false);
+}
+
+export async function lockActiveProviderForAssignment(client: PoolClient, providerId: string) {
+  const result = await client.query(
+    `SELECT id,display_name FROM service_providers WHERE id=$1 AND status='active' FOR UPDATE`,
+    [providerId],
+  );
+  return result.rows[0] ?? null;
 }
 
 export function canAssignProviderToBooking(status: string): boolean {
@@ -339,8 +360,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       }
       let provider: any = null;
       if(providerId){
-        const result=await client.query(`SELECT id,display_name FROM service_providers WHERE id=$1 AND status='active' LIMIT 1`,[providerId]);
-        provider=result.rows[0];
+        provider=await lockActiveProviderForAssignment(client,providerId);
         if(!provider){await client.query('ROLLBACK');return res.status(404).json({error:'Active provider not found.'});}
       }
       const nextStatus=provider && booking.rows[0].status==='Pending' ? 'Under Review' : booking.rows[0].status;
@@ -383,11 +403,15 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     let client:PoolClient|undefined;
     try {
       client=await pool.connect(); await client.query('BEGIN');
-      const result=await client.query(`SELECT id,assigned_provider_id,metadata FROM bookings WHERE id=$1 FOR UPDATE`,[req.params.id]);
+      const result=await client.query(`SELECT id,status,assigned_provider_id,metadata FROM bookings WHERE id=$1 FOR UPDATE`,[req.params.id]);
       const booking=result.rows[0];
       if(!booking){await client.query('ROLLBACK');return res.status(404).json({error:'Booking not found.'});}
+      if(res.locals.authUser.role==='provider' && !canProviderTransitionBookingStatus(booking.status,status)){
+        await client.query('ROLLBACK');
+        return res.status(409).json({error:'This booking cannot move from its current stage to the requested stage.'});
+      }
       if(res.locals.authUser.role==='provider'){
-        const assigned=await client.query(`SELECT 1 FROM service_providers WHERE id=$1 AND user_id=$2 AND status='active' LIMIT 1`,
+        const assigned=await client.query(`SELECT 1 FROM service_providers WHERE id=$1 AND user_id=$2 AND status='active' FOR SHARE`,
           [booking.assigned_provider_id,res.locals.authUser.id]);
         if(!assigned.rows[0]){await client.query('ROLLBACK');return res.status(403).json({error:'This booking is not assigned to your provider account.'});}
       }
