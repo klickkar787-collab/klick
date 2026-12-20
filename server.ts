@@ -66,7 +66,6 @@ Brand Identity & Details:
 - Google Business Profile: https://share.google/MbZtoE4BtqCtjNneg
 - Shop Code: 07457164035700496418
 - GSTIN: 09AATCM1473H1Z0 (UP State Code 09)
-- Bank: Kotak Mahindra Bank, Account: 2051338170, IFSC: KKBK0005033, Branch: Noida Sector-18
 - Service Areas: Noida, Greater Noida, Greater Noida West, Ghaziabad, Faridabad, Delhi NCR, Gurugram.
 
 Core Services & Indicative Pricing:
