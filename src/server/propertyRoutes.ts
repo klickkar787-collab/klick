@@ -389,7 +389,10 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
     }
   });
 
-  router.get('/enquiries/admin/export.csv', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+  router.get('/enquiries/admin/export.csv', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  }, requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     const source = typeof req.query.source === 'string' ? req.query.source : 'All';
     const status = typeof req.query.status === 'string' ? req.query.status : 'All';
     const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 160) : '';
@@ -428,7 +431,6 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
         await pool.query(`INSERT INTO audit_log (actor_user_id, action, entity_type, metadata) VALUES ($1, 'lead.exported', 'lead', $2::jsonb)`,
           [res.locals.authUser.id, JSON.stringify({ source, status, searchApplied: Boolean(search), rowCount: rows.length })]);
       } catch (auditError) { console.error('Lead export audit write failed:', auditError instanceof Error ? auditError.name : 'UnknownError'); }
-      res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="klickkar-enquiries-${new Date().toISOString().slice(0, 10)}.csv"`);
       return res.send('\uFEFF' + csv);
