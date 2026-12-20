@@ -317,7 +317,10 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     }
   });
 
-  router.get('/verify/:orderId', requireAuthenticated(pool), async (req: Request, res: Response) => {
+  router.post('/verify/:orderId', (req: Request, res: Response, next) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    next();
+  }, requireAuthenticated(pool), async (req: Request, res: Response) => {
     const orderId = typeof req.params.orderId === 'string' ? req.params.orderId : '';
     if (!/^kk_\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).json({ error: 'Invalid payment order reference.' });
     const config = cashfreeConfig();
