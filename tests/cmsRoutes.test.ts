@@ -137,15 +137,15 @@ test('CMS bundle accepts valid existing service, offer and site content shapes',
 
 test('CMS bundle accepts explicit draft publication state and rejects invalid values', () => {
   const unpublishedDraft = structuredClone(validCmsBundle);
-  unpublishedDraft.services[0].published = false;
+  Object.assign(unpublishedDraft.services[0], { published: false });
   assert.equal(isBundle(unpublishedDraft), true);
 
   const publishedService = structuredClone(validCmsBundle);
-  publishedService.services[0].published = true;
+  Object.assign(publishedService.services[0], { published: true });
   assert.equal(isBundle(publishedService), true);
 
   const invalidPublicationState = structuredClone(validCmsBundle);
-  invalidPublicationState.services[0].published = 'false' as unknown as boolean;
+  Object.assign(invalidPublicationState.services[0], { published: 'false' });
   assert.equal(isBundle(invalidPublicationState), false);
 });
 
