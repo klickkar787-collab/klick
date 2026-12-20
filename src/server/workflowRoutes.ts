@@ -426,9 +426,13 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         return res.status(409).json({error:'This booking cannot move from its current stage to the requested stage.'});
       }
       if(res.locals.authUser.role==='provider'){
-        const assigned=await client.query(`SELECT 1 FROM service_providers WHERE id=$1 AND user_id=$2 AND status='active' FOR SHARE`,
-          [booking.assigned_provider_id,res.locals.authUser.id]);
-        if(!assigned.rows[0]){await client.query('ROLLBACK');return res.status(403).json({error:'This booking is not assigned to your provider account.'});}
+        const assigned=booking.assigned_provider_id
+          ? await lockActiveProviderForAssignment(client,booking.assigned_provider_id)
+          : null;
+        if(!assigned || assigned.user_id !== res.locals.authUser.id){
+          await client.query('ROLLBACK');
+          return res.status(403).json({error:'This booking is not assigned to your active provider account.'});
+        }
       }
       const metadata=record(booking.metadata)?booking.metadata:{};
       const nextMetadata={...metadata,
