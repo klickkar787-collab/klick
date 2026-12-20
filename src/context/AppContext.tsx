@@ -269,10 +269,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [activeNav, setActiveNav] = useState<string>(() => {
     if (typeof window === 'undefined') return 'home';
-    const match = window.location.hash.match(/^#service\\/(.+)$/);
-    if (!match) return 'home';
+    const serviceHash = window.location.hash.startsWith('#service/') ? window.location.hash.slice('#service/'.length) : '';
+    if (!serviceHash) return 'home';
     try {
-      return `service:${decodeURIComponent(match[1])}`;
+      return `service:${decodeURIComponent(serviceHash)}`;
     } catch {
       return 'home';
     }
@@ -280,10 +280,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     const syncServiceRoute = () => {
-      const match = window.location.hash.match(/^#service\\/(.+)$/);
-      if (match) {
+      const serviceHash = window.location.hash.startsWith('#service/') ? window.location.hash.slice('#service/'.length) : '';
+      if (serviceHash) {
         try {
-          setActiveNav(`service:${decodeURIComponent(match[1])}`);
+          setActiveNav(`service:${decodeURIComponent(serviceHash)}`);
         } catch {
           setActiveNav('services');
         }
