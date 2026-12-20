@@ -376,3 +376,90 @@ test('workflow snapshot database failures return a generic no-store response wit
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test('quotation creation cannot reopen a completed booking', async () => {
+  const adminId = '523e4567-e89b-42d3-a456-426614174004';
+  const adminRow = {
+    id: adminId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: '+919876543212',
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const bookingId = '123e4567-e89b-42d3-a456-426614174000';
+  const calls: string[] = [];
+  const client = {
+    query: async (sql: string) => {
+      calls.push(sql);
+      if (sql.includes('FROM bookings WHERE id=$1 FOR UPDATE')) {
+        return {
+          rows: [{
+            id: bookingId,
+            booking_number: 'KK-BK-TEST',
+            status: 'Completed',
+            customer_user_id: null,
+            customer_name: 'Test Customer',
+            customer_phone: '+919876543213',
+            customer_email: 'customer@example.test',
+            location: 'Test Location',
+            assigned_provider_id: null,
+          }],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [adminRow], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/workflows/quotations`, {
+      method: 'POST',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: baseUrl,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        bookingId,
+        validUntil: '2099-01-01',
+        serviceCategory: 'Fabrication',
+        placeOfSupply: '09-Uttar Pradesh',
+        items: [{ description: 'Fabrication work', hsnSac: '7308', quantity: 1, unit: 'unit', unitPrice: 100, type: 'labour' }],
+        discount: 0,
+        gstRate: 18,
+        terms: [],
+        status: 'Sent',
+      }),
+    });
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), {
+      error: 'Completed, cancelled or rejected bookings cannot receive new quotations.',
+    });
+    assert.ok(calls.includes('BEGIN'));
+    assert.ok(calls.includes('ROLLBACK'));
+    assert.equal(calls.some((sql) => sql.includes('INSERT INTO quotations')), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
