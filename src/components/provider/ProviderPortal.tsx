@@ -81,9 +81,12 @@ export const ProviderPortal: React.FC = () => {
     );
   }
 
-  // Active Provider mapping
-  const vendorId = currentUser.role === 'provider' ? currentUser.id : 'prov-1';
-  const matchedProvider = providers.find((p) => p.id === vendorId || p.email === currentUser.email) || providers[0];
+  // Active Provider mapping. Demo fallback is development-only; production must
+  // never bind an authenticated account to a seeded provider record.
+  const demoProviderId = import.meta.env.DEV ? 'prov-1' : '';
+  const vendorId = currentUser.role === 'provider' ? currentUser.id : demoProviderId;
+  const matchedProvider = providers.find((p) => p.id === vendorId || p.email === currentUser.email)
+    || (import.meta.env.DEV ? providers[0] : undefined);
 
   const [activeJobFilter, setActiveJobFilter] = useState<'all' | 'assigned' | 'completed'>('assigned');
   const [selectedBookingForQuote, setSelectedBookingForQuote] = useState<Booking | null>(null);
@@ -126,7 +129,7 @@ export const ProviderPortal: React.FC = () => {
   // Strict vendor data isolation: only jobs assigned to this specific vendor
   const myAssignedJobs = bookings.filter((b) => {
     if (currentUser.role === 'admin') return true;
-    return b.assignedProviderId === vendorId || b.assignedProviderId === matchedProvider.id;
+    return b.assignedProviderId === vendorId || (!!matchedProvider && b.assignedProviderId === matchedProvider.id);
   });
 
   const displayedJobs =
@@ -255,7 +258,7 @@ export const ProviderPortal: React.FC = () => {
               {currentUser.name}
             </h1>
             <p className="text-xs text-slate-400">
-              Specialization: {matchedProvider.specialization?.join(' • ') || 'Engineering & Fabrication'}
+              Specialization: {matchedProvider?.specialization?.join(' • ') || 'Not available'}
             </p>
           </div>
         </div>
