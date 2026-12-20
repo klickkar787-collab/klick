@@ -441,7 +441,7 @@ export const AdminDashboard: React.FC = () => {
         features: featArray,
         popular: servicePopular,
         priceOnRequest: servicePriceOnRequest,
-        published: true,
+        published: false,
       });
     }
     setShowServiceModal(false);
@@ -1034,7 +1034,7 @@ export const AdminDashboard: React.FC = () => {
             <div>
               <h2 className="text-lg font-bold text-slate-900">Service Catalogue Management</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Review draft services, publish approved entries, or add and edit service details. Unpublished drafts stay hidden from the public website.
+                Review draft services, publish approved entries, or add and edit service details. New and imported entries stay hidden until explicitly published.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
