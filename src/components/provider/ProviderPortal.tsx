@@ -127,7 +127,7 @@ export const ProviderPortal: React.FC = () => {
   const [quoteSaving, setQuoteSaving] = useState(false);
   const [quoteSaveError, setQuoteSaveError] = useState('');
 
-  if (!isAuthorized) return unauthorizedPortal;
+  if (!currentUser || (currentUser.role !== 'provider' && currentUser.role !== 'admin')) return unauthorizedPortal;
 
   // Strict vendor data isolation: only jobs assigned to this specific vendor
   const myAssignedJobs = bookings.filter((b) => {
