@@ -44,6 +44,10 @@ The application exposes `GET /healthz`, returning a minimal liveness response. T
 
 This setting was not changed through automation during this review.
 
+## Content Security Policy review
+
+The server currently sends a `Content-Security-Policy-Report-Only` header. It does not block resources; it lets browser DevTools surface compatibility reports while the site uses Google Fonts, Cashfree's hosted SDK, and approved remote CMS images. Review browser console reports on staging, identify any additional required origins, and only then propose an enforcing CSP. Do not copy broad `https:` allowances into an enforcing production policy.
+
 ## Manual browser QA still required
 
 - [ ] Admin login, logout, session expiry, and role-based access.

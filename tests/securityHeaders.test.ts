@@ -20,6 +20,17 @@ test('security headers are set for every response without forcing HTTPS in devel
   assert.equal(headers.get('X-Frame-Options'), 'DENY');
   assert.equal(headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
   assert.equal(headers.has('Strict-Transport-Security'), false);
+  assert.match(headers.get('Content-Security-Policy-Report-Only') || '', /default-src 'self'/);
+});
+
+test('report-only CSP allows known frontend dependencies without enforcing a breaking policy', () => {
+  const headers = collectHeaders(false);
+  const csp = headers.get('Content-Security-Policy-Report-Only') || '';
+  assert.match(csp, /https:\/\/sdk\.cashfree\.com/);
+  assert.match(csp, /https:\/\/fonts\.googleapis\.com/);
+  assert.match(csp, /https:\/\/fonts\.gstatic\.com/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.doesNotMatch(csp, /upgrade-insecure-requests/);
 });
 
 test('HSTS is set only when the request is confirmed secure', () => {
