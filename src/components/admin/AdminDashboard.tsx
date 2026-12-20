@@ -154,6 +154,7 @@ export const AdminDashboard: React.FC = () => {
   const [offerMax, setOfferMax] = useState(25000);
   const [offerDesc, setOfferDesc] = useState('');
   const [offerValidTill, setOfferValidTill] = useState('2026-12-31');
+  const [offerValidationError, setOfferValidationError] = useState('');
 
   // Website Content CMS Form States
   const [contentForm, setContentForm] = useState(siteContent);
@@ -438,12 +439,46 @@ export const AdminDashboard: React.FC = () => {
   // Handlers for Offers
   const handleSaveOffer = (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanCode = offerCode.trim().toUpperCase();
+    const cleanTitle = offerTitle.trim();
+    const cleanDescription = offerDesc.trim();
+    const cleanPercent = Number(offerPercent);
+    const cleanMax = Number(offerMax);
+    const validDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(offerValidTill)
+      && !Number.isNaN(Date.parse(`${offerValidTill}T00:00:00Z`))
+      && new Date(`${offerValidTill}T00:00:00Z`).toISOString().slice(0, 10) === offerValidTill;
+
+    if (!/^[A-Z0-9_-]{2,80}$/.test(cleanCode)) {
+      setOfferValidationError('Coupon code must be 2–80 letters, numbers, hyphens or underscores.');
+      return;
+    }
+    if (offers.some((offer) => offer.code.trim().toUpperCase() === cleanCode)) {
+      setOfferValidationError('This coupon code already exists. Use a unique code.');
+      return;
+    }
+    if (!cleanTitle || cleanTitle.length > 200 || cleanDescription.length > 2000) {
+      setOfferValidationError('Enter a title up to 200 characters and description up to 2,000 characters.');
+      return;
+    }
+    if (!Number.isFinite(cleanPercent) || cleanPercent < 1 || cleanPercent > 50) {
+      setOfferValidationError('Discount must be between 1% and 50%.');
+      return;
+    }
+    if (!Number.isFinite(cleanMax) || cleanMax < 0) {
+      setOfferValidationError('Maximum discount cap must be a valid non-negative amount.');
+      return;
+    }
+    if (!validDate) {
+      setOfferValidationError('Choose a valid offer expiry date.');
+      return;
+    }
+    setOfferValidationError('');
     addOffer({
-      code: offerCode.toUpperCase().trim(),
-      title: offerTitle.trim(),
-      discountPercentage: Number(offerPercent),
-      maxDiscount: Number(offerMax),
-      description: offerDesc.trim(),
+      code: cleanCode,
+      title: cleanTitle,
+      discountPercentage: cleanPercent,
+      maxDiscount: cleanMax,
+      description: cleanDescription,
       validUntil: offerValidTill,
       active: true,
     });
@@ -451,6 +486,7 @@ export const AdminDashboard: React.FC = () => {
     setOfferCode('');
     setOfferTitle('');
     setOfferDesc('');
+    setOfferValidationError('');
   };
 
   // Handlers for Content CMS
@@ -2251,6 +2287,7 @@ export const AdminDashboard: React.FC = () => {
             <h3 className="text-lg font-bold text-slate-900">Create Promotional Discount Offer</h3>
 
             <form onSubmit={handleSaveOffer} className="space-y-3 text-xs">
+              {offerValidationError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{offerValidationError}</p>}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 uppercase mb-1">Coupon Code *</label>
