@@ -12,9 +12,6 @@ const CATEGORIES = new Set([
 const AVAILABILITY = 'Available for Sale';
 const MAX_IMAGES = 10;
 const MAX_TEXT = 12000;
-const enquiryAttempts = new Map<string, number[]>();
-const aiLeadAttempts = new Map<string, number[]>();
-const contactLeadAttempts = new Map<string, number[]>();
 const ENQUIRY_WINDOW_MS = 10 * 60 * 1000;
 const ENQUIRY_MAX_ATTEMPTS = 5;
 
@@ -149,6 +146,9 @@ const SELECT_FIELDS = `id, title, category, location, plot_area, built_up_area,
 
 export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10_000): Router {
   const router = Router();
+  const enquiryAttempts = new Map<string, number[]>();
+  const aiLeadAttempts = new Map<string, number[]>();
+  const contactLeadAttempts = new Map<string, number[]>();
   router.use(['/admin', '/enquiries/admin'], (_req: Request, res: Response, next: (error?: unknown) => void) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
