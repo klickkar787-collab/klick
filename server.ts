@@ -159,7 +159,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       } else if (lower.includes('cctv') || lower.includes('security') || lower.includes('camera')) {
         reply = `We provide commercial 4K ColorVu IP CCTV systems, Video Door Phones (VDP), and biometric access control with cloud and mobile remote view. Packages start at ₹16,500 with 1-year onsite warranty. Would you like an itemized proposal?`;
       } else if (lower.includes('gst') || lower.includes('invoice') || lower.includes('tax')) {
-        reply = `Yes, all our services and materials come with 100% GST-compliant tax invoices under Mitaksh Infra (OPC) Private Limited (GSTIN: 09AATCM1473H1Z0). Registered B2B clients can claim full 18% Input Tax Credit (ITC). Bank transfer details: Kotak Mahindra Bank A/C 2051338170 (IFSC: KKBK0005033).`;
+        reply = `Yes, all our services and materials come with 100% GST-compliant tax invoices under Mitaksh Infra (OPC) Private Limited (GSTIN: 09AATCM1473H1Z0). Registered B2B clients can claim full 18% Input Tax Credit (ITC). For payment instructions, please contact our official team directly.`;
       } else if (lower.includes('phone') || lower.includes('call') || lower.includes('number') || lower.includes('contact')) {
         reply = `You can call or WhatsApp our official helpline directly at +91 96546 10640. Our engineering office is located at House no 605, Plot no 4, Vill Sardarpur, Noida, UP – 201301. We are available Monday to Saturday, 9:00 AM to 7:00 PM.`;
       } else {
