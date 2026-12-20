@@ -1,16 +1,7 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { ASSETS, OFFICIAL_COMPANY_DETAILS } from '../../data/companyDetails';
-import {
-  ShieldCheck,
-  CheckCircle,
-  Building2,
-  Users,
-  Award,
-  Truck,
-  Layers,
-  FileCheck2,
-} from 'lucide-react';
+import { Building2, FileCheck2 } from 'lucide-react';
 
 export const AboutSection: React.FC = () => {
   const { siteContent } = useApp();
@@ -42,37 +33,39 @@ export const AboutSection: React.FC = () => {
               Operated under corporate governance by <strong className="text-slate-800">{OFFICIAL_COMPANY_DETAILS.legalEntity}</strong> (CIN: {OFFICIAL_COMPANY_DETAILS.cin}), we blend in-house factory manufacturing in Noida with digital tracking, upfront transparent BOQ pricing, and strict compliance with Indian statutory GST standards.
             </p>
 
-            {/* Credential Counters */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-slate-100">
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
-                <div className="text-2xl font-black text-blue-700 font-mono">500+</div>
-                <div className="text-[11px] text-slate-600 font-medium mt-1">Cabins & Gates Fabricated</div>
+            {/* Verified company registration details; no unverified performance claims */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-slate-100">
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                <div className="text-[11px] uppercase tracking-wide text-slate-500 font-bold">Corporate identity</div>
+                <div className="text-sm font-bold text-slate-900 mt-1">{OFFICIAL_COMPANY_DETAILS.legalEntity}</div>
+                <div className="text-xs text-slate-600 mt-1">CIN: {OFFICIAL_COMPANY_DETAILS.cin}</div>
               </div>
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
-                <div className="text-2xl font-black text-rose-600 font-mono">100%</div>
-                <div className="text-[11px] text-slate-600 font-medium mt-1">GST Tax Compliant</div>
-              </div>
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
-                <div className="text-2xl font-black text-emerald-600 font-mono">2-Yr</div>
-                <div className="text-[11px] text-slate-600 font-medium mt-1">Motor Warranty</div>
-              </div>
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
-                <div className="text-2xl font-black text-indigo-700 font-mono">24h</div>
-                <div className="text-[11px] text-slate-600 font-medium mt-1">Site Inspection NCR</div>
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                <div className="text-[11px] uppercase tracking-wide text-slate-500 font-bold">GST registration</div>
+                <div className="text-sm font-bold text-slate-900 mt-1">{OFFICIAL_COMPANY_DETAILS.gstin}</div>
+                <div className="text-xs text-slate-600 mt-1">Registered in Uttar Pradesh</div>
               </div>
             </div>
 
-            {/* Key commitments */}
+            <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4">
+              <Building2 className="w-5 h-5 text-blue-700 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="text-xs">
+                <div className="font-bold text-slate-900">Registered office</div>
+                <div className="text-slate-600 mt-1">{OFFICIAL_COMPANY_DETAILS.address}</div>
+              </div>
+            </div>
+
             <div className="space-y-2 pt-2">
-              {[
-                'Direct ownership of modern welding & laser cutting fabrication plant in Noida',
-                'Transparent quotes with labor and materials listed separately',
-                'Official corporate billing with MSME UDYAM certification',
-              ].map((item, idx) => (
-                <div key={idx} className="flex items-center gap-2 text-xs text-slate-700 font-medium">
-                  <CheckCircle className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span>{item}</span>
-                </div>
+              <div className="flex items-center gap-2 text-xs text-slate-700 font-medium">
+                <FileCheck2 className="w-4 h-4 text-blue-600 shrink-0" aria-hidden="true" />
+                <span>Corporate and tax details are shown using the company information maintained by KlickKar.</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-slate-700 font-medium">
+                <FileCheck2 className="w-4 h-4 text-blue-600 shrink-0" aria-hidden="true" />
+                <span>Project scope, specifications, timelines and pricing are confirmed in the quotation for each enquiry.</span>
+              </div>
+            </div>
+          </div>
               ))}
             </div>
           </div>
