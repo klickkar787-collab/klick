@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
+import { normalizeIndianMobile } from '../../utils/indianMobile.ts';
 import { SERVICE_AREAS } from '../../data/companyDetails';
 import confetti from 'canvas-confetti';
 import {
@@ -49,6 +50,11 @@ export const BookingModal: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
+    const normalizedPhone = normalizeIndianMobile(customerPhone);
+    if (!normalizedPhone) {
+      setSubmitError('Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.');
+      return;
+    }
     const selectedSrv = services.find((s) => s.id === serviceId);
     if (!selectedSrv) {
       setSubmitError('Please select an available service and try again.');
@@ -68,7 +74,7 @@ export const BookingModal: React.FC = () => {
 
       const lead = await addTelegramLead({
         name: customerName.trim(),
-        phone: customerPhone.trim(),
+        phone: normalizedPhone,
         serviceRequired: selectedSrv.name,
         location: `${customerAddress.trim()}, ${serviceArea}`,
         budget: '',
@@ -218,6 +224,7 @@ export const BookingModal: React.FC = () => {
                   <input
                     type="tel"
                     inputMode="tel"
+                    maxLength={16}
                     required
                     placeholder="Enter 10-digit mobile number"
                     value={customerPhone}

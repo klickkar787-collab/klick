@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { OFFICIAL_COMPANY_DETAILS, ASSETS } from '../../data/companyDetails';
+import { normalizeIndianMobile } from '../../utils/indianMobile.ts';
 import {
   MapPin,
   Phone,
@@ -28,12 +29,17 @@ export const ContactSection: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const normalizedPhone = normalizeIndianMobile(phone);
+    if (!normalizedPhone) {
+      setSubmitError('Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.');
+      return;
+    }
     setSubmitting(true);
     setSubmitError('');
     try {
       await addTelegramLead({
-        name,
-        phone,
+        name: name.trim(),
+        phone: normalizedPhone,
         serviceRequired: service,
         location,
         budget: 'Not specified',
@@ -199,6 +205,8 @@ export const ContactSection: React.FC = () => {
                     </label>
                     <input
                       type="tel"
+                      inputMode="tel"
+                      maxLength={16}
                       required
                       placeholder="+91 96546 10640"
                       value={phone}
