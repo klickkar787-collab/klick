@@ -771,7 +771,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (bundle.siteContent && typeof bundle.siteContent === 'object') {
             setSiteContent((previous) => ({ ...previous, ...bundle.siteContent }));
           }
-        }
         } else {
           // No approved public bundle exists: never expose or publish local demo catalogue data.
           setServices([]);
