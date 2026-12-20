@@ -135,6 +135,20 @@ test('CMS bundle accepts valid existing service, offer and site content shapes',
   assert.equal(isBundle(validCmsBundle), true);
 });
 
+test('CMS bundle accepts explicit draft publication state and rejects invalid values', () => {
+  const unpublishedDraft = structuredClone(validCmsBundle);
+  unpublishedDraft.services[0].published = false;
+  assert.equal(isBundle(unpublishedDraft), true);
+
+  const publishedService = structuredClone(validCmsBundle);
+  publishedService.services[0].published = true;
+  assert.equal(isBundle(publishedService), true);
+
+  const invalidPublicationState = structuredClone(validCmsBundle);
+  invalidPublicationState.services[0].published = 'false' as unknown as boolean;
+  assert.equal(isBundle(invalidPublicationState), false);
+});
+
 test('CMS bundle rejects invalid nested service prices and unsafe image URLs', () => {
   const invalidPrice = structuredClone(validCmsBundle);
   invalidPrice.services[0].basePrice = -1;
