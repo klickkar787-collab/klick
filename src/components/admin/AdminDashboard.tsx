@@ -1087,6 +1087,7 @@ export const AdminDashboard: React.FC = () => {
                   : cmsSaveStatus === 'saving' ? 'text-blue-700 bg-blue-50 border-blue-200'
                     : 'text-slate-600 bg-slate-50 border-slate-200'
             }`}>{cmsSaveStatus === 'saved' ? 'Synced' : cmsSaveStatus === 'error' ? 'Save failed' : cmsSaveStatus === 'saving' ? 'Saving…' : 'Ready'}</span>
+            {cmsSaveStatus === 'error' && <button type="button" onClick={retryCmsSave} className="text-xs font-semibold text-rose-700 underline">Retry save</button>}
           </div>
           <form onSubmit={handleSaveGallery} className="space-y-4">
             <div className="flex items-center justify-between gap-3">
