@@ -193,3 +193,120 @@ test('admin disabling a provider also marks the provider profile inactive', asyn
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('admin password reset revokes existing sessions in the same transaction', async () => {
+  const statements: string[] = [];
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow] }),
+    connect: async () => ({
+      query: async (sql: string) => {
+        statements.push(sql);
+        if (sql.startsWith('UPDATE user_accounts SET password_hash')) return { rows: [], rowCount: 1 };
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => undefined,
+    }),
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/users/${adminId}/password`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ password: 'a-new-test-password-long-enough' }),
+    });
+    assert.equal(response.status, 204);
+    assert.ok(statements.indexOf('BEGIN') >= 0);
+    assert.ok(statements.some((sql) => sql.startsWith('UPDATE user_accounts SET password_hash')));
+    assert.ok(statements.some((sql) => sql.includes('UPDATE user_sessions SET revoked_at')));
+    assert.ok(statements.some((sql) => sql.includes('user.password_reset')));
+    assert.ok(statements.indexOf('COMMIT') > statements.findIndex((sql) => sql.includes('UPDATE user_sessions SET revoked_at')));
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('admin suspension revokes the target account sessions before committing', async () => {
+  const statements: string[] = [];
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow] }),
+    connect: async () => ({
+      query: async (sql: string) => {
+        statements.push(sql);
+        if (sql.includes('SELECT id FROM user_accounts')) return { rows: [{ id: actorId }, { id: adminId }], rowCount: 2 };
+        if (sql.includes('UPDATE user_accounts SET status = $2')) {
+          return { rows: [{ ...adminRow, id: adminId, role: 'customer', status: 'suspended' }], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => undefined,
+    }),
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/users/${adminId}/status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ status: 'Suspended' }),
+    });
+    assert.equal(response.status, 200);
+    const accountUpdate = statements.findIndex((sql) => sql.includes('UPDATE user_accounts SET status = $2'));
+    const sessionRevoke = statements.findIndex((sql) => sql.includes('UPDATE user_sessions SET revoked_at'));
+    const commit = statements.indexOf('COMMIT');
+    assert.ok(accountUpdate >= 0);
+    assert.ok(sessionRevoke > accountUpdate);
+    assert.ok(commit > sessionRevoke);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
