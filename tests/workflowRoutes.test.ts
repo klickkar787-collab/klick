@@ -236,6 +236,22 @@ test('provider assignment locks an active provider account before locking its pr
   assert.deepEqual(calls.map(call => call.values), [['provider-1'], ['user-1'], ['provider-1', 'user-1']]);
 });
 
+test('provider booking status guard rejects a provider whose linked account is inactive', async () => {
+  const calls: string[] = [];
+  const client = {
+    query: async (sql: string) => {
+      calls.push(sql);
+      if (sql.includes('SELECT user_id FROM service_providers')) return { rows: [{ user_id: 'user-1' }] };
+      if (sql.includes('FROM user_accounts')) return { rows: [] };
+      return { rows: [{ id: 'provider-1', display_name: 'Provider One', user_id: 'user-1' }] };
+    },
+  } as any;
+  const provider = await lockActiveProviderForAssignment(client, 'provider-1');
+  assert.equal(provider, null);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /role='provider' AND status='active' FOR SHARE/);
+});
+
 test('customers may reject only sent quotations while admins may reject drafts or sent quotes', () => {
   assert.equal(canRejectQuotation('customer', 'Sent'), true);
   assert.equal(canRejectQuotation('customer', 'Draft'), false);
