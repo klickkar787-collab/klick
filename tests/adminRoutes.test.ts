@@ -310,3 +310,64 @@ test('admin suspension revokes the target account sessions before committing', a
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('admin password reset rolls back when its audit record cannot be written', async () => {
+  const statements: string[] = [];
+  let released = false;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow] }),
+    connect: async () => ({
+      query: async (sql: string) => {
+        statements.push(sql);
+        if (sql.includes('INSERT INTO audit_log')) throw new Error('Simulated audit write failure');
+        if (sql.startsWith('UPDATE user_accounts SET password_hash')) return { rows: [], rowCount: 1 };
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => { released = true; },
+    }),
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/users/${adminId}/password`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ password: 'a-new-test-password-long-enough' }),
+    });
+    assert.equal(response.status, 503);
+    assert.ok(statements.includes('BEGIN'));
+    assert.ok(statements.some((sql) => sql.startsWith('UPDATE user_accounts SET password_hash')));
+    assert.ok(statements.some((sql) => sql.includes('UPDATE user_sessions SET revoked_at')));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO audit_log')));
+    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(released, true);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
