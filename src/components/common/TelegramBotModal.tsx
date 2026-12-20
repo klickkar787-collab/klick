@@ -63,7 +63,7 @@ export const TelegramBotModal: React.FC = () => {
     setTimeout(async () => {
       if (step === 0) {
         setFormData((prev) => ({ ...prev, name: userText }));
-        setMessages((prev) => [...prev, { sender: 'bot', text: `Pleasure to connect with you, ${userText}! What is your 10-digit WhatsApp or phone number?`, time: getTime() }]);
+        setMessages((prev) => [...prev, { sender: 'bot', text: `Pleasure to connect with you, ${userText}! What is your 10-digit mobile number?`, time: getTime() }]);
         setStep(1);
       } else if (step === 1) {
         const phone = userText.replace(/[\s()-]/g, '').replace(/^\+91/, '');

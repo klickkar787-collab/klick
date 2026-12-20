@@ -305,6 +305,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Dynamic Site Content CMS
   const [siteContent, setSiteContent] = useState<SiteContent>(() => {
+    if (!import.meta.env.DEV) return INITIAL_SITE_CONTENT;
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.SITE_CONTENT);
       return saved ? JSON.parse(saved) : INITIAL_SITE_CONTENT;

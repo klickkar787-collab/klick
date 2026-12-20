@@ -125,7 +125,7 @@ export const ContactSection: React.FC = () => {
                   <Clock className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="font-bold text-slate-900">Working Hours:</div>
+                  <div className="font-bold text-slate-900">Response availability:</div>
                   <div className="text-slate-600">
                     Please contact the team to confirm current availability and response hours.
                   </div>
