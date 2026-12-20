@@ -23,7 +23,7 @@ Do not store secrets in Git, issue comments, screenshots, or chat messages. Conf
 
 ### Current staging configuration audit
 
-The Render environment-variable listing exposes key names only and omits variables inherited from linked environment groups. At the time of review, the direct service keys returned were `DATABASE_URL`, `NODE_ENV`, and `NPM_CONFIG_PRODUCTION`. This does not prove whether linked groups provide additional keys.
+The Render environment-variable listing exposes key names only and omits variables inherited from linked environment groups. On 2026-12-20, the direct service keys returned were `DATABASE_URL`, `NODE_ENV`, `NPM_CONFIG_PRODUCTION`, and `RATE_LIMIT_HASH_SECRET`. The separate `RATE_LIMIT_HASH_SECRET` was configured for staging and its key presence was verified; its value was not exposed. This does not prove whether linked groups provide additional keys.
 
 Cashfree remains unverified end-to-end until the staging sandbox keys and an HTTPS `PUBLIC_APP_URL` are configured. The server intentionally leaves Cashfree unavailable if any required setting is missing or invalid. Gemini is optional; without `GEMINI_API_KEY`, the assistant uses its rule-based fallback.
 
