@@ -2,6 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { PropertyCategory, PropertyListing } from '../../types';
 import { useApp } from '../../context/AppContext';
 
+const NCR_AREAS = [
+  { label: 'Noida Sector 62', value: 'Sector 62' },
+  { label: 'Sector 150', value: 'Sector 150' },
+  { label: 'Greater Noida West', value: 'Greater Noida West' },
+  { label: 'Ecotech Industrial Area', value: 'Ecotech' },
+  { label: 'Yamuna Expressway', value: 'Yamuna Expressway' },
+];
+
 const CATEGORIES: Array<{ value: 'all' | PropertyCategory; label: string }> = [
   { value: 'all', label: 'All Properties for Sale' },
   { value: 'Residential Property', label: 'Residential' },
@@ -20,11 +28,14 @@ export const PropertyPage: React.FC = () => {
   const { properties, propertyLoadStatus, retryPropertyLoad } = useApp();
   const [category, setCategory] = useState<'all' | PropertyCategory>('all');
   const [search, setSearch] = useState('');
+  const [area, setArea] = useState('');
   const [selected, setSelected] = useState<PropertyListing | null>(null);
   const [enquiry, setEnquiry] = useState<PropertyListing | null>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
+  const [preferredVisitDate, setPreferredVisitDate] = useState('');
+  const [preferredVisitSlot, setPreferredVisitSlot] = useState('Flexible');
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -44,14 +55,17 @@ export const PropertyPage: React.FC = () => {
     const matchesCategory = category === 'all' || property.category === category;
     const needle = search.trim().toLowerCase();
     const matchesSearch = !needle || [property.title, property.location, property.category].some((value) => value.toLowerCase().includes(needle));
-    return property.isPublished && matchesCategory && matchesSearch;
-  }), [properties, category, search]);
+    const matchesArea = !area || property.location.toLowerCase().includes(area.toLowerCase());
+    return property.isPublished && matchesCategory && matchesSearch && matchesArea;
+  }), [properties, category, search, area]);
 
   const openEnquiry = (property: PropertyListing) => {
     setEnquiry(property);
     setName('');
     setPhone('');
     setNotes('');
+    setPreferredVisitDate('');
+    setPreferredVisitSlot('Flexible');
     setSuccess(false);
     setError('');
   };
@@ -64,11 +78,20 @@ export const PropertyPage: React.FC = () => {
       setError('Valid Indian mobile number enter karein.');
       return;
     }
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (preferredVisitDate && preferredVisitDate < today) {
+      setError('Site visit date past mein select nahi kar sakte.');
+      return;
+    }
     setSubmitting(true);
     setError('');
     const serviceRequired = `Property for Sale: ${enquiry.title} (${enquiry.category})`;
     const budget = formatPropertyPrice(enquiry.askingPrice);
-    const initialMessage = `Buyer enquiry for ${enquiry.title}. Asking: ${budget}. Notes: ${notes.trim() || 'Site visit requested.'}`;
+    const visitRequest = preferredVisitDate
+      ? `Preferred site visit: ${preferredVisitDate} (${preferredVisitSlot}).`
+      : `Preferred site visit: Date to be coordinated (${preferredVisitSlot}).`;
+    const initialMessage = `Buyer enquiry for ${enquiry.title}. Asking: ${budget}. ${visitRequest} Notes: ${notes.trim() || 'Site visit requested.'}`;
     try {
       const response = await fetch('/api/properties/enquiries', {
         method: 'POST',
@@ -85,6 +108,9 @@ export const PropertyPage: React.FC = () => {
       setSubmitting(false);
     }
   };
+
+  const today = new Date();
+  const minVisitDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
   return (
     <main className="bg-slate-50 min-h-[70vh]">
@@ -104,6 +130,13 @@ export const PropertyPage: React.FC = () => {
             ))}
           </div>
           <input aria-label="Search properties by title, category or location" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by property or location..." className="w-full lg:max-w-xs bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm" />
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto pb-1" aria-label="Quick location filters">
+          <button type="button" onClick={() => setArea('')} aria-pressed={!area} className={`shrink-0 rounded-full border px-3 py-2 text-[11px] font-bold ${!area ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600'}`}>All NCR</button>
+          {NCR_AREAS.map((item) => (
+            <button key={item.value} type="button" onClick={() => setArea((current) => current === item.value ? '' : item.value)} aria-pressed={area === item.value} className={`shrink-0 rounded-full border px-3 py-2 text-[11px] font-bold ${area === item.value ? 'border-rose-600 bg-rose-600 text-white' : 'border-slate-200 bg-white text-slate-600'}`}>{item.label}</button>
+          ))}
         </div>
 
         {propertyLoadStatus === 'loaded' && <p className="text-xs text-slate-500">Showing {visible.length} published {visible.length === 1 ? 'listing' : 'listings'} for sale.</p>}
@@ -177,8 +210,21 @@ export const PropertyPage: React.FC = () => {
                 <label className="block text-xs font-bold">Mobile number *
                   <input required type="tel" inputMode="tel" autoComplete="tel" maxLength={16} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
                 </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block text-xs font-bold">Preferred Site Visit Date
+                    <input type="date" min={minVisitDate} value={preferredVisitDate} onChange={(event) => setPreferredVisitDate(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
+                  </label>
+                  <label className="block text-xs font-bold">Preferred Time
+                    <select value={preferredVisitSlot} onChange={(event) => setPreferredVisitSlot(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal">
+                      <option value="Flexible">Flexible</option>
+                      <option value="Morning (9 AM–12 PM)">Morning (9 AM–12 PM)</option>
+                      <option value="Afternoon (12 PM–4 PM)">Afternoon (12 PM–4 PM)</option>
+                      <option value="Evening (4 PM–7 PM)">Evening (4 PM–7 PM)</option>
+                    </select>
+                  </label>
+                </div>
                 <label className="block text-xs font-bold">Notes
-                  <textarea rows={3} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" placeholder="Site visit / property details..." />
+                  <textarea rows={3} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" placeholder="Property details or site visit requirements..." />
                 </label>
                 {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
                 <button type="submit" disabled={submitting} className="w-full rounded-xl bg-rose-600 text-white p-3 text-xs font-bold disabled:opacity-50">{submitting ? 'Submitting…' : 'Submit Enquiry'}</button>
