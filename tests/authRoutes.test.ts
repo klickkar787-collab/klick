@@ -309,3 +309,25 @@ test('admin authorization rejects missing, revoked, suspended, and non-admin ses
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('expired sessions are rejected by the session lookup before exposing account data', async () => {
+  let lookupSql = '';
+  const pool = {
+    query: async (sql: string) => {
+      lookupSql = sql;
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=expired-session-token` },
+    });
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: 'Not authenticated.' });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.match(lookupSql, /s\.expires_at\s*>\s*now\(\)/);
+    assert.match(lookupSql, /s\.revoked_at\s+IS\s+NULL/);
+  }, '127.0.0.8', pool);
+});
