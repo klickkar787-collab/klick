@@ -722,14 +722,6 @@ export const AdminDashboard: React.FC = () => {
               <Plus className="w-4 h-4" />
               <span>Generate GST Invoice</span>
             </button>
-            <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => {
-              if (!window.confirm('Import the 41 home, handyman and cleaning service entries as unpublished drafts with Price on Request?')) return;
-              const count = importServiceDrafts(HOME_SERVICE_DRAFTS);
-              setServiceImportMessage(`${count} draft services added. Review each entry before publishing.`);
-            }} className="border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs px-4 py-2 rounded-xl cursor-pointer">
-              Import 41 Draft Services
-            </button>
             <button
               onClick={openNewServiceModal}
               className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
