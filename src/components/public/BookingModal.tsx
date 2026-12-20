@@ -24,7 +24,7 @@ export const BookingModal: React.FC = () => {
     addTelegramLead,
   } = useApp();
 
-  const [serviceId, setServiceId] = useState<string>(services[0]?.id || '');
+  const [serviceId, setServiceId] = useState<string>(services[0]?.id || 'general');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('+91 ');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -56,8 +56,8 @@ export const BookingModal: React.FC = () => {
       return;
     }
     const selectedSrv = services.find((s) => s.id === serviceId);
-    if (!selectedSrv) {
-      setSubmitError('Please select an available service and try again.');
+    if (serviceId !== 'general' && !selectedSrv) {
+      setSubmitError('Selected service is no longer available. Please choose another option.');
       return;
     }
 
@@ -75,7 +75,7 @@ export const BookingModal: React.FC = () => {
       const lead = await addTelegramLead({
         name: customerName.trim(),
         phone: normalizedPhone,
-        serviceRequired: selectedSrv.name,
+        serviceRequired: selectedSrv?.name || 'General Project Enquiry',
         location: `${customerAddress.trim()}, ${serviceArea}`,
         budget: '',
         initialMessage: requestDetails,
@@ -106,9 +106,9 @@ export const BookingModal: React.FC = () => {
               <FileText className="w-6 h-6 text-white" />
             </div>
             <div>
-              <h3 className="font-bold text-lg">Book Service & Request Free Quotation</h3>
+              <h3 className="font-bold text-lg">Request a Project Quotation</h3>
               <p className="text-xs text-slate-400">
-                Direct factory pricing & fast site engineer inspection across Noida & NCR
+                Share your requirements; scope, availability and pricing are confirmed after review.
               </p>
             </div>
           </div>
@@ -165,6 +165,7 @@ export const BookingModal: React.FC = () => {
                   className="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-hidden focus:border-blue-600 bg-white"
                   required
                 >
+                  <option value="general">General project enquiry / service not listed</option>
                   {services.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.category}: {s.name}
@@ -182,9 +183,9 @@ export const BookingModal: React.FC = () => {
                   onChange={(e) => setUrgency(e.target.value as any)}
                   className="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-hidden focus:border-blue-600 bg-white"
                 >
-                  <option value="Standard">Standard Schedule (2-3 Days)</option>
-                  <option value="Urgent (Within 24 Hrs)">Urgent (Within 24 Hours)</option>
-                  <option value="Emergency">Emergency Same-Day Response</option>
+                  <option value="Standard">Standard</option>
+                  <option value="Urgent (Within 24 Hrs)">Urgent (requested within 24 hours)</option>
+                  <option value="Emergency">Emergency (subject to availability)</option>
                 </select>
               </div>
             </div>
