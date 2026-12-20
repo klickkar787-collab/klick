@@ -1,136 +1,36 @@
 import React from 'react';
-import { ASSETS, OFFICIAL_COMPANY_DETAILS } from '../../data/companyDetails';
-import {
-  ShieldCheck,
-  Award,
-  Clock,
-  Wrench,
-  FileCheck,
-  CheckCircle2,
-  Building2,
-  Sparkles,
-} from 'lucide-react';
+import { OFFICIAL_COMPANY_DETAILS } from '../../data/companyDetails';
+import { Building2, ClipboardList, FileCheck, Home, MessageCircle, ShieldCheck } from 'lucide-react';
 
-export const WhyChooseUs: React.FC = () => {
-  const points = [
-    {
-      title: 'Factory-Direct Pricing',
-      desc: 'No middlemen or local sub-contractors. We manufacture in our dedicated fabrication plant in Noida, offering wholesale structural steel rates.',
-      icon: <Building2 className="w-5 h-5 text-blue-600" />,
-    },
-    {
-      title: '100% GST Invoiced & ITC Eligible',
-      desc: 'All projects include itemized HSN/SAC codes, CGST/SGST/IGST breakdown, and verifiable invoices under Mitaksh Infra (OPC) Pvt Ltd for corporate tax credit.',
-      icon: <FileCheck className="w-5 h-5 text-emerald-600" />,
-    },
-    {
-      title: '2-Year Automation Motor Warranty',
-      desc: 'Our Italian sliding and swing gate motors come with a direct 2-Year replacement warranty, plus free quarterly preventative servicing.',
-      icon: <Award className="w-5 h-5 text-amber-600" />,
-    },
-    {
-      title: 'Strict Milestones & SLA Deadlines',
-      desc: 'Pre-agreed project delivery schedules with liquidated damages protection. Complete transparency via our live online tracking portal.',
-      icon: <Clock className="w-5 h-5 text-purple-600" />,
-    },
-    {
-      title: 'Certified MSME & Corporate Entity',
-      desc: `Registered under Ministry of Corporate Affairs (CIN: ${OFFICIAL_COMPANY_DETAILS.cin}) and MSME (UDYAM: ${OFFICIAL_COMPANY_DETAILS.msme}).`,
-      icon: <ShieldCheck className="w-5 h-5 text-rose-600" />,
-    },
-    {
-      title: 'Kotak Mahindra Verified Bank Desk',
-      desc: 'Direct company bank account billing. Every quotation and invoice carries our official seal and authorized signature.',
-      icon: <Sparkles className="w-5 h-5 text-sky-600" />,
-    },
-  ];
+const points = [
+  { title: 'Clear project enquiries', description: 'Share the category, location and requirements so the scope can be reviewed before a quotation is prepared.', icon: ClipboardList },
+  { title: 'Written quotation', description: 'Specifications, inclusions, exclusions, timelines and commercial terms should be reviewed in the written quotation.', icon: FileCheck },
+  { title: 'Company details', description: 'The registered legal entity and statutory identifiers are available in the company information section.', icon: Building2 },
+  { title: 'Service categories', description: 'Explore prefabrication, fabrication, automation, security and other listed service categories.', icon: ShieldCheck },
+  { title: 'Property enquiries', description: 'Browse published property listings and confirm availability and details before making a decision.', icon: Home },
+  { title: 'Enquiry follow-up', description: 'Use the available contact channels to share additional information about your enquiry.', icon: MessageCircle },
+];
 
-  return (
-    <section className="py-20 bg-slate-900 text-white relative overflow-hidden">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          {/* Left Column: Credentials */}
-          <div className="lg:col-span-5 space-y-6">
-            <div className="bg-slate-800/80 border border-slate-700 p-6 rounded-2xl shadow-xl space-y-6">
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0">
-                  <Building2 className="w-7 h-7" />
-                </div>
-                <div>
-                  <span className="text-xs text-sky-400 font-bold uppercase tracking-wider block">
-                    Registered Office
-                  </span>
-                  <h3 className="text-base font-bold text-white">
-                    {OFFICIAL_COMPANY_DETAILS.legalEntity}
-                  </h3>
-                  <div className="text-xs text-slate-300 font-mono mt-0.5">
-                    Noida, Uttar Pradesh – 201301
-                  </div>
-                </div>
-              </div>
-
-              <div className="relative rounded-xl overflow-hidden bg-slate-950 p-4 border border-slate-700 text-xs space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">GSTIN:</span>
-                  <span className="font-mono text-amber-300 font-bold">{OFFICIAL_COMPANY_DETAILS.gstin}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Shop Code:</span>
-                  <span className="font-mono text-sky-300">{OFFICIAL_COMPANY_DETAILS.shopCode}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Primary Bank:</span>
-                  <span className="font-semibold text-white">Kotak Mahindra Bank</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Account Number:</span>
-                  <span className="font-mono text-emerald-400 font-bold">{OFFICIAL_COMPANY_DETAILS.bankAccount.accountNumber}</span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 bg-blue-950/60 p-3 rounded-xl border border-blue-800/60 text-xs text-blue-200">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>100% Genuine Materials (Jindal, Tata Steel, Italian Motors)</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Column: Why Choose Grid */}
-          <div className="lg:col-span-7 space-y-6">
-            <div>
-              <span className="text-xs font-bold text-blue-400 uppercase tracking-widest bg-blue-950 px-3 py-1 rounded-full border border-blue-800">
-                The KlickKar Assurance
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight mt-3">
-                Why Business & Property Owners Choose KlickKar.com
-              </h2>
-              <p className="text-sm text-slate-400 mt-2">
-                We combine heavy industrial manufacturing with modern digital convenience.
-                No ambiguity, no inflated local vendor pricing.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {points.map((pt, idx) => (
-                <div
-                  key={idx}
-                  className="bg-slate-800/60 p-4 rounded-xl border border-slate-700 hover:border-slate-600 transition-all space-y-2"
-                >
-                  <div className="flex items-center gap-2">
-                    <div className="p-2 bg-slate-700/60 rounded-lg">
-                      {pt.icon}
-                    </div>
-                    <h4 className="font-bold text-sm text-white">{pt.title}</h4>
-                  </div>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    {pt.desc}
-                  </p>
-                </div>
-              ))}
+export const WhyChooseUs: React.FC = () => (
+  <section className="relative overflow-hidden bg-slate-900 py-20 text-white">
+    <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12">
+        <div className="space-y-5 lg:col-span-4">
+          <span className="rounded-full border border-blue-800 bg-blue-950 px-3 py-1 text-xs font-bold uppercase tracking-widest text-blue-300">KlickKar</span>
+          <h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">A clearer way to start your enquiry</h2>
+          <p className="text-sm leading-relaxed text-slate-300">Review the relevant category, share your requirements and confirm the agreed scope in writing before proceeding.</p>
+          <div className="rounded-2xl border border-slate-700 bg-slate-800/80 p-5">
+            <div className="flex items-center gap-3"><Building2 className="h-6 w-6 shrink-0 text-sky-400" /><div><div className="text-xs font-bold uppercase tracking-wide text-sky-300">Registered legal entity</div><div className="mt-1 text-sm font-bold text-white">{OFFICIAL_COMPANY_DETAILS.legalEntity}</div></div></div>
+            <div className="mt-4 space-y-2 border-t border-slate-700 pt-4 text-xs">
+              <div className="flex justify-between gap-3"><span className="text-slate-400">CIN</span><span className="font-mono text-slate-200">{OFFICIAL_COMPANY_DETAILS.cin}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-slate-400">GSTIN</span><span className="font-mono text-slate-200">{OFFICIAL_COMPANY_DETAILS.gstin}</span></div>
             </div>
           </div>
         </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-8">
+          {points.map(({ title, description, icon: Icon }) => <article key={title} className="space-y-3 rounded-xl border border-slate-700 bg-slate-800/60 p-5"><div className="flex items-center gap-3"><div className="rounded-lg bg-slate-700/70 p-2"><Icon className="h-5 w-5 text-sky-300" /></div><h3 className="text-sm font-bold text-white">{title}</h3></div><p className="text-xs leading-relaxed text-slate-300">{description}</p></article>)}
+        </div>
       </div>
-    </section>
-  );
-};
+    </div>
+  </section>
+);

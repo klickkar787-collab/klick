@@ -24,7 +24,7 @@ export const AboutSection: React.FC = () => {
             <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
               {siteContent?.aboutDescription || (
                 <>
-                  <strong className="text-slate-900">KlickKar.com</strong> was founded with a singular mission: to eliminate the friction, unreliability, and inflated contractor markups traditionally associated with heavy fabrication, modular prefabrication, and facility automation across North India.
+                  <strong className="text-slate-900">KlickKar brings service enquiries and property listings together in one place. Explore the relevant category and share your requirements for review.
                 </>
               )}
             </p>
