@@ -1,4 +1,4 @@
-import { ServiceItem } from '../types';
+import type { ServiceItem } from '../types';
 
 // Requirement-derived home, handyman and cleaning catalogue.
 // Entries are intentionally unpublished and Price on Request until an admin reviews them.
