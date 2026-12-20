@@ -1087,9 +1087,7 @@ export const AdminDashboard: React.FC = () => {
                   <div className="p-4 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="font-bold text-sm text-slate-900">{s.name}</h3>
-                      <span className="text-[10px] font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                        HSN: {s.hsnSac}
-                      </span>
+                      <span className="text-[10px] font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">{s.hsnSac ? `HSN: ${s.hsnSac}` : "Classification pending"}</span>
                     </div>
 
                     <div className="text-xs font-black text-blue-700">

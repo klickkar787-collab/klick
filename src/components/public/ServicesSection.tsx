@@ -113,7 +113,7 @@ export const ServicesSection: React.FC = () => {
                   <span>{service.category}</span>
                 </div>
                 <div className="absolute bottom-3 left-3 text-white">
-                  <span className="text-[10px] text-slate-300 block font-mono">HSN / SAC: {service.hsnSac}</span>
+                  {service.hsnSac && <span className="text-[10px] text-slate-300 block font-mono">HSN / SAC: {service.hsnSac}</span>}
                   <div className="font-extrabold text-lg text-white leading-tight">
                     {service.name}
                   </div>

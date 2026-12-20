@@ -108,7 +108,7 @@ export const Navbar: React.FC = () => {
               className="flex items-center gap-1 text-sky-400 hover:text-sky-300 font-medium cursor-pointer transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Telegram Bot</span>
+              <span>Enquiry Assistant</span>
             </button>
 
             <span className="text-slate-700">|</span>
