@@ -133,3 +133,19 @@ test('Cashfree checkout requires a trusted HTTPS public application URL', () => 
   assert.equal(validateCashfreePublicUrl('https://www.klickkar.com/path', 'production'), null);
   assert.equal(validateCashfreePublicUrl('', 'sandbox'), null);
 });
+
+
+test('invoice checkout lock releases its database session when lock acquisition fails', async () => {
+  let released = false;
+  const client = {
+    query: async () => { throw new Error('database lock query failed'); },
+    release: () => { released = true; },
+  };
+  const pool = { connect: async () => client } as any;
+
+  await assert.rejects(
+    acquireInvoiceCheckoutLock(pool, 'invoice-error'),
+    /database lock query failed/,
+  );
+  assert.equal(released, true, 'a failed lock attempt must not leak a pooled connection');
+});
