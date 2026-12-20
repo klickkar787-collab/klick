@@ -89,6 +89,50 @@ async function withPropertyServer(run: (baseUrl: string, poolState: ReturnType<t
   }
 }
 
+test('property create, update and delete reject unauthenticated requests before opening a transaction', async () => {
+  let connectCalls = 0;
+  const pool = {
+    query: async () => ({ rows: [], rowCount: 0 }),
+    connect: async () => {
+      connectCalls += 1;
+      throw new Error('Unauthenticated property mutation must not open a transaction');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const propertyId = '123e4567-e89b-42d3-a456-426614174000';
+  try {
+    const create = await fetch(`${baseUrl}/api/properties`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ property: propertyInput }),
+    });
+    assert.equal(create.status, 401);
+
+    const update = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ property: propertyInput }),
+    });
+    assert.equal(update.status, 401);
+
+    const remove = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+      method: 'DELETE',
+      headers: { Origin: baseUrl },
+    });
+    assert.equal(remove.status, 401);
+    assert.equal(connectCalls, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('admin property inventory response is not cacheable', async () => {
   await withPropertyServer(async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/properties/admin`, {
