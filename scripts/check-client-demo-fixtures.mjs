@@ -2,8 +2,18 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const outputDirectory = path.resolve('dist');
+
+// Stable IDs that only belong to local demo records. Keep personal-looking
+// fixture fields out of this guard and its logs.
 const forbiddenFixtureMarkers = [
   'KK-BK-2026-089',
+  'bk-101',
+  'bk-102',
+  'quot-101',
+  'inv-101',
+  'prov-1',
+  'off-1',
+  'ai-sess-01',
   'BKRPS9811A',
 ];
 
@@ -20,19 +30,19 @@ async function collectAssets(directory) {
 
 const assets = await collectAssets(outputDirectory);
 if (assets.length === 0) throw new Error('No production client assets were found to inspect.');
-const leaks = [];
+
+const leakedAssets = new Set();
 for (const asset of assets) {
   const content = await readFile(asset, 'utf8');
-  for (const marker of forbiddenFixtureMarkers) {
-    if (content.includes(marker)) leaks.push({ asset: path.relative(outputDirectory, asset), marker });
+  if (forbiddenFixtureMarkers.some((marker) => content.includes(marker))) {
+    leakedAssets.add(path.relative(outputDirectory, asset));
   }
 }
 
-if (leaks.length) {
-  for (const leak of leaks) {
-    console.error(`Production client bundle contains demo fixture marker "${leak.marker}" in ${leak.asset}`);
-  }
+if (leakedAssets.size > 0) {
+  console.error('Production client bundle contains protected demo-fixture identifiers in:');
+  for (const asset of leakedAssets) console.error(` - ${asset}`);
   process.exitCode = 1;
 } else {
-  console.log('Production client bundle contains no protected operational demo fixture markers.');
+  console.log(`Production client bundle passed the demo-fixture scan (${assets.length} assets checked).`);
 }
