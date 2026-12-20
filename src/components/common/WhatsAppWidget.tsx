@@ -7,6 +7,8 @@ export const WhatsAppWidget: React.FC = () => {
   const { settings } = useApp();
   const [isOpen, setIsOpen] = useState(false);
   const [messageText, setMessageText] = useState('');
+  const [copyStatus, setCopyStatus] = useState('');
+  const cleanPhone = settings.whatsapp.phoneNumber.replace(/[^0-9]/g, '');
 
   if (!settings.whatsapp.enabled) return null;
 
@@ -18,9 +20,19 @@ export const WhatsAppWidget: React.FC = () => {
   ];
 
   const handleSend = (text: string) => {
-    const cleanPhone = settings.whatsapp.phoneNumber.replace(/[^0-9]/g, '');
+    if (!cleanPhone) return;
     const encoded = encodeURIComponent(text || settings.whatsapp.defaultMessage);
-    window.open(`https://wa.me/${cleanPhone}?text=${encoded}`, '_blank');
+    window.open(`https://wa.me/${cleanPhone}?text=${encoded}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleCopyNumber = async () => {
+    if (!cleanPhone) return;
+    try {
+      await navigator.clipboard.writeText(`+${cleanPhone}`);
+      setCopyStatus('Number copied');
+    } catch {
+      setCopyStatus('Copy unavailable. You can use the call option.');
+    }
   };
 
   return (
@@ -43,7 +55,7 @@ export const WhatsAppWidget: React.FC = () => {
                 <h3 className="font-bold text-sm">KlickKar.com WhatsApp</h3>
                 <div className="text-[11px] text-emerald-100 flex items-center gap-1">
                   <Clock className="w-3 h-3" />
-                  <span>Typically replies in 5 minutes</span>
+                  <span>Send an enquiry to our WhatsApp channel</span>
                 </div>
               </div>
             </div>
@@ -110,6 +122,14 @@ export const WhatsAppWidget: React.FC = () => {
               <Send className="w-4 h-4" />
             </button>
           </div>
+          <div className="px-3 pb-3 flex items-center justify-between gap-2 text-[11px] text-slate-600">
+            <span className="font-mono">+{cleanPhone || 'Number unavailable'}</span>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={handleCopyNumber} disabled={!cleanPhone} className="rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold hover:bg-slate-50 disabled:opacity-50">Copy number</button>
+              {cleanPhone && <a href={`tel:+${cleanPhone}`} className="rounded-lg bg-emerald-50 px-2.5 py-1.5 font-semibold text-emerald-800">Call</a>}
+            </div>
+          </div>
+          {copyStatus && <p role="status" aria-live="polite" className="px-3 pb-3 text-[10px] text-slate-500">{copyStatus}</p>}
         </div>
       )}
 
