@@ -334,3 +334,45 @@ test('manual payment reconciliation locks the booking before recalculating aggre
   assert.match(calls[0].sql, /FROM bookings WHERE id=\$1 FOR UPDATE/);
   assert.deepEqual(calls[0].values, ['123e4567-e89b-42d3-a456-426614174000']);
 });
+
+
+test('workflow snapshot database failures return a generic no-store response without leaking database details', async () => {
+  const customerId = '323e4567-e89b-42d3-a456-426614174002';
+  const customerRow = {
+    id: customerId,
+    email: 'customer@example.test',
+    full_name: 'Test Customer',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [customerRow], rowCount: 1 };
+      throw new Error('sensitive database connection diagnostic');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/workflows/snapshot`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const payload = await response.json() as Record<string, unknown>;
+    assert.deepEqual(payload, { error: 'Unable to load workflow records.' });
+    assert.equal(JSON.stringify(payload).includes('sensitive database connection diagnostic'), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
