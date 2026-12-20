@@ -153,11 +153,9 @@ export function canRejectQuotation(role: string, status: string): boolean {
   return false;
 }
 
-const TERMINAL_BOOKING_STATUSES = new Set(['Completed', 'Cancelled', 'Rejected']);
-
 export function canApproveQuotationForBooking(role: string, bookingStatus: string | null): boolean {
   if (role === 'admin') return true;
-  return role === 'customer' && bookingStatus !== null && !TERMINAL_BOOKING_STATUSES.has(bookingStatus);
+  return role === 'customer' && bookingStatus !== null && canAssignProviderToBooking(bookingStatus);
 }
 
 const PROVIDER_BOOKING_STATUSES = new Set(['Scheduled', 'In Progress', 'Completed', 'Awaiting Information']);
