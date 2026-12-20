@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Router, Request, Response, NextFunction } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { createSessionToken, hashPassword, hashSessionToken, verifyPassword } from './authCrypto.ts';
-import { clearLoginRateLimit, isLoginRateLimited, isRegistrationRateLimited } from './authRateLimit.ts';
+import { clearSharedRateLimit, isSharedRateLimited } from './sharedRateLimit.ts';
 
 export const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production'
   ? '__Host-klickkar_session'
@@ -121,7 +121,7 @@ export function createAuthRouter(pool: Pool | null): Router {
     if (!isSameOrigin(req)) {
       return res.status(403).json({ error: 'Request origin could not be verified.' });
     }
-    if (isLoginRateLimited(req)) {
+    if (await isSharedRateLimited(pool, req, 'auth:login', 15 * 60 * 1000, 10)) {
       return res.status(429).json({ error: 'Too many login attempts. Please try again later.' });
     }
     if (!requireDatabase(res, pool)) return;
@@ -204,7 +204,7 @@ export function createAuthRouter(pool: Pool | null): Router {
         client.release();
       }
 
-      clearLoginRateLimit(req);
+      await clearSharedRateLimit(pool, req, 'auth:login', 15 * 60 * 1000);
       setSessionCookie(res, token);
       return res.json({
         user: toPublicUser({ ...user, last_login_at: new Date() }),
@@ -220,7 +220,7 @@ export function createAuthRouter(pool: Pool | null): Router {
     if (!isSameOrigin(req)) {
       return res.status(403).json({ error: 'Request origin could not be verified.' });
     }
-    if (isRegistrationRateLimited(req)) {
+    if (await isSharedRateLimited(pool, req, 'auth:registration', 60 * 60 * 1000, 5)) {
       return res.status(429).json({ error: 'Too many registration attempts. Please try again in about an hour.' });
     }
     if (!requireDatabase(res, pool)) return;

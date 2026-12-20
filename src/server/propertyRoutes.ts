@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
+import { isSharedRateLimited } from './sharedRateLimit.ts';
 
 const CATEGORIES = new Set([
   'Residential Property',
@@ -146,9 +147,7 @@ const SELECT_FIELDS = `id, title, category, location, plot_area, built_up_area,
 
 export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10_000): Router {
   const router = Router();
-  const enquiryAttempts = new Map<string, number[]>();
-  const aiLeadAttempts = new Map<string, number[]>();
-  const contactLeadAttempts = new Map<string, number[]>();
+  void maxRateLimitEntries;
   router.use(['/admin', '/enquiries/admin'], (_req: Request, res: Response, next: (error?: unknown) => void) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
@@ -161,18 +160,10 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
 
   router.post('/enquiries', async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const now = Date.now();
-    const recent = (enquiryAttempts.get(ip) || []).filter((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS);
-    if (recent.length >= ENQUIRY_MAX_ATTEMPTS) return res.status(429).json({ error: 'Too many enquiries. Please try again later.' });
-    if (!enquiryAttempts.has(ip) && enquiryAttempts.size >= maxRateLimitEntries) {
-      for (const [entryIp, timestamps] of enquiryAttempts) {
-        if (!timestamps.some((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS)) enquiryAttempts.delete(entryIp);
-      }
-      if (enquiryAttempts.size >= maxRateLimitEntries) return res.status(429).json({ error: 'Too many enquiries. Please try again later.' });
-    }
     // Count every same-origin submission attempt, including malformed payloads.
-    enquiryAttempts.set(ip, [...recent, now]);
+    if (await isSharedRateLimited(pool, req, 'property:enquiry', ENQUIRY_WINDOW_MS, ENQUIRY_MAX_ATTEMPTS)) {
+      return res.status(429).json({ error: 'Too many enquiries. Please try again later.' });
+    }
     const body = req.body?.enquiry;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Enquiry details are required.' });
     const name = safeText(body.name, 120);
@@ -217,17 +208,9 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
 
   router.post('/contact-leads', async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const now = Date.now();
-    const recent = (contactLeadAttempts.get(ip) || []).filter((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS);
-    if (recent.length >= ENQUIRY_MAX_ATTEMPTS) return res.status(429).json({ error: 'Too many contact submissions. Please try again later.' });
-    if (!contactLeadAttempts.has(ip) && contactLeadAttempts.size >= maxRateLimitEntries) {
-      for (const [entryIp, timestamps] of contactLeadAttempts) {
-        if (!timestamps.some((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS)) contactLeadAttempts.delete(entryIp);
-      }
-      if (contactLeadAttempts.size >= maxRateLimitEntries) return res.status(429).json({ error: 'Too many contact submissions. Please try again later.' });
+    if (await isSharedRateLimited(pool, req, 'public:contact-lead', ENQUIRY_WINDOW_MS, ENQUIRY_MAX_ATTEMPTS)) {
+      return res.status(429).json({ error: 'Too many contact submissions. Please try again later.' });
     }
-    contactLeadAttempts.set(ip, [...recent, now]);
 
     const body = req.body?.lead;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Contact details are required.' });
@@ -269,17 +252,9 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
 
   router.post('/ai-leads', async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const now = Date.now();
-    const recent = (aiLeadAttempts.get(ip) || []).filter((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS);
-    if (recent.length >= ENQUIRY_MAX_ATTEMPTS) return res.status(429).json({ error: 'Too many lead submissions. Please try again later.' });
-    if (!aiLeadAttempts.has(ip) && aiLeadAttempts.size >= maxRateLimitEntries) {
-      for (const [entryIp, timestamps] of aiLeadAttempts) {
-        if (!timestamps.some((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS)) aiLeadAttempts.delete(entryIp);
-      }
-      if (aiLeadAttempts.size >= maxRateLimitEntries) return res.status(429).json({ error: 'Too many lead submissions. Please try again later.' });
+    if (await isSharedRateLimited(pool, req, 'public:ai-lead', ENQUIRY_WINDOW_MS, ENQUIRY_MAX_ATTEMPTS)) {
+      return res.status(429).json({ error: 'Too many lead submissions. Please try again later.' });
     }
-    aiLeadAttempts.set(ip, [...recent, now]);
 
     const body = req.body?.lead;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Lead details are required.' });

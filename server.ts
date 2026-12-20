@@ -12,7 +12,7 @@ import { createWorkflowRouter } from './src/server/workflowRoutes.ts';
 import { createCashfreeRouter } from './src/server/cashfreeRoutes.ts';
 import { normalizeCapturedLead, type CapturedLead } from './src/server/leadCapture.ts';
 import { securityHeaders } from './src/server/securityHeaders.ts';
-import { isChatRateLimited } from './src/server/chatRateLimit.ts';
+import { isSharedRateLimited } from './src/server/sharedRateLimit.ts';
 
 dotenv.config();
 
@@ -81,7 +81,7 @@ Important accuracy rules:
 
 // AI Chatbot Route
 app.post('/api/chat', async (req: Request, res: Response) => {
-  if (isChatRateLimited(req)) {
+  if (await isSharedRateLimited(pool, req, 'public:chat', 10 * 60 * 1000, 30)) {
     return res.status(429).json({ error: 'Too many chat requests. Please try again in a few minutes.' });
   }
   try {
