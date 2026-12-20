@@ -2,11 +2,10 @@ import type { Request } from 'express';
 
 const CHAT_RATE_WINDOW_MS = 10 * 60 * 1000;
 const CHAT_RATE_MAX_ATTEMPTS = 30;
-const MAX_CHAT_RATE_ENTRIES = 10_000;
 
 type ChatRateLimitRequest = Pick<Request, 'ip' | 'socket'>;
 
-export function createChatRateLimiter(nowProvider: () => number = Date.now) {
+export function createChatRateLimiter(nowProvider: () => number = Date.now, maxEntries = 10_000) {
   const chatAttempts = new Map<string, { count: number; resetAt: number }>();
 
   return (req: ChatRateLimitRequest): boolean => {
@@ -14,14 +13,11 @@ export function createChatRateLimiter(nowProvider: () => number = Date.now) {
     const key = req.ip || req.socket.remoteAddress || 'unknown';
     const current = chatAttempts.get(key);
     if (!current || current.resetAt <= now) {
-      if (chatAttempts.size >= MAX_CHAT_RATE_ENTRIES) {
+      if (chatAttempts.size >= maxEntries) {
         for (const [entryKey, entry] of chatAttempts) {
           if (entry.resetAt <= now) chatAttempts.delete(entryKey);
         }
-        if (chatAttempts.size >= MAX_CHAT_RATE_ENTRIES) {
-          const oldestKey = chatAttempts.keys().next().value;
-          if (oldestKey) chatAttempts.delete(oldestKey);
-        }
+        if (chatAttempts.size >= maxEntries) return true;
       }
       chatAttempts.set(key, { count: 1, resetAt: now + CHAT_RATE_WINDOW_MS });
       return false;

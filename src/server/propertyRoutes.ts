@@ -170,10 +170,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       for (const [entryIp, timestamps] of enquiryAttempts) {
         if (!timestamps.some((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS)) enquiryAttempts.delete(entryIp);
       }
-      if (enquiryAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) {
-        const oldestIp = enquiryAttempts.keys().next().value;
-        if (oldestIp) enquiryAttempts.delete(oldestIp);
-      }
+      if (enquiryAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) return res.status(429).json({ error: 'Too many enquiries. Please try again later.' });
     }
     // Count every same-origin submission attempt, including malformed payloads.
     enquiryAttempts.set(ip, [...recent, now]);
@@ -229,10 +226,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       for (const [entryIp, timestamps] of contactLeadAttempts) {
         if (!timestamps.some((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS)) contactLeadAttempts.delete(entryIp);
       }
-      if (contactLeadAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) {
-        const oldestIp = contactLeadAttempts.keys().next().value;
-        if (oldestIp) contactLeadAttempts.delete(oldestIp);
-      }
+      if (contactLeadAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) return res.status(429).json({ error: 'Too many contact submissions. Please try again later.' });
     }
     contactLeadAttempts.set(ip, [...recent, now]);
 
@@ -284,10 +278,7 @@ export function createPropertyRouter(pool: Pool | null): Router {
       for (const [entryIp, timestamps] of aiLeadAttempts) {
         if (!timestamps.some((timestamp) => now - timestamp < ENQUIRY_WINDOW_MS)) aiLeadAttempts.delete(entryIp);
       }
-      if (aiLeadAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) {
-        const oldestIp = aiLeadAttempts.keys().next().value;
-        if (oldestIp) aiLeadAttempts.delete(oldestIp);
-      }
+      if (aiLeadAttempts.size >= MAX_ENQUIRY_RATE_LIMIT_ENTRIES) return res.status(429).json({ error: 'Too many lead submissions. Please try again later.' });
     }
     aiLeadAttempts.set(ip, [...recent, now]);
 

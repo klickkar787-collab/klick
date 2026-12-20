@@ -82,3 +82,15 @@ test('successful login can clear only the login counter for that IP', () => {
   assert.equal(limiters.isLoginRateLimited(request), false);
   assert.equal(limiters.isRegistrationRateLimited(request), true);
 });
+
+
+test('auth limiter fails closed for new IPs when the active-entry capacity is full', () => {
+  const limiters = createAuthRateLimiters(Date.now, 2);
+  const first = requestFor('203.0.113.30');
+  const second = requestFor('203.0.113.31');
+  const third = requestFor('203.0.113.32');
+  assert.equal(limiters.isLoginRateLimited(first), false);
+  assert.equal(limiters.isLoginRateLimited(second), false);
+  assert.equal(limiters.isLoginRateLimited(third), true);
+  assert.equal(limiters.isLoginRateLimited(first), false);
+});

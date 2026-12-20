@@ -39,3 +39,15 @@ test('public AI chat resets a client counter after the ten-minute window expires
   now += 10 * 60 * 1000;
   assert.equal(isLimited(request), false);
 });
+
+
+test('chat limiter fails closed for new IPs when the active-entry capacity is full', () => {
+  const isLimited = createChatRateLimiter(Date.now, 2);
+  const first = requestFor('203.0.113.50');
+  const second = requestFor('203.0.113.51');
+  const third = requestFor('203.0.113.52');
+  assert.equal(isLimited(first), false);
+  assert.equal(isLimited(second), false);
+  assert.equal(isLimited(third), true);
+  assert.equal(isLimited(first), false);
+});
