@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canAssignProviderToBooking, lockBookingForPaymentReconciliation } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 test('accepts a configured service mapping', () => {
@@ -306,6 +306,19 @@ test('customers may reject only sent quotations while admins may reject drafts o
   assert.equal(canRejectQuotation('admin', 'Sent'), true);
   assert.equal(canRejectQuotation('provider', 'Sent'), false);
 });
+
+test('customer quotation approval cannot reopen a completed, cancelled, or rejected booking', () => {
+  for (const status of ['Completed', 'Cancelled', 'Rejected']) {
+    assert.equal(canApproveQuotationForBooking('customer', status), false, status);
+  }
+  for (const status of ['Pending', 'Under Review', 'Quote Sent', 'Accepted', 'Scheduled', 'In Progress', 'Awaiting Information']) {
+    assert.equal(canApproveQuotationForBooking('customer', status), true, status);
+  }
+  assert.equal(canApproveQuotationForBooking('customer', null), false);
+  assert.equal(canApproveQuotationForBooking('admin', 'Cancelled'), true);
+  assert.equal(canApproveQuotationForBooking('provider', 'Quote Sent'), false);
+});
+
 
 
 test('provider assignment is blocked for terminal booking states', () => {
