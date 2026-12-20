@@ -446,6 +446,102 @@ test('admin property enquiry pagination rejects incomplete cursors before queryi
 });
 
 
+test('property create and update roll back when their audit records cannot be written', async () => {
+  const adminUser = {
+    id: '123e4567-e89b-42d3-a456-426614174099',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const propertyId = '123e4567-e89b-42d3-a456-426614174000';
+  const propertyRow = {
+    id: propertyId,
+    title: propertyInput.title,
+    category: propertyInput.category,
+    location: propertyInput.location,
+    plot_area: propertyInput.plotArea,
+    built_up_area: propertyInput.builtUpArea,
+    asking_price: null,
+    availability: propertyInput.availability,
+    image_url: '',
+    additional_images: [],
+    description: propertyInput.description,
+    features: propertyInput.features,
+    is_sample: false,
+    is_published: false,
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    updated_at: new Date('2026-12-18T00:00:00.000Z'),
+  };
+  const transactions: string[][] = [];
+  let released = 0;
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions')
+      ? { rows: [adminUser], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => {
+      const statements: string[] = [];
+      transactions.push(statements);
+      return {
+        query: async (sql: string) => {
+          statements.push(sql.trim());
+          if (sql.includes('INSERT INTO property_listings') || sql.includes('UPDATE property_listings')) {
+            return { rows: [propertyRow], rowCount: 1 };
+          }
+          if (sql.includes('INSERT INTO audit_log')) throw new Error('Audit storage unavailable');
+          return { rows: [], rowCount: 1 };
+        },
+        release: () => { released += 1; },
+      };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const headers = {
+    'Content-Type': 'application/json',
+    Origin: baseUrl,
+    Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+  };
+  try {
+    const create = await fetch(`${baseUrl}/api/properties`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ property: propertyInput }),
+    });
+    assert.equal(create.status, 503);
+
+    const update = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ property: propertyInput }),
+    });
+    assert.equal(update.status, 503);
+
+    assert.equal(transactions.length, 2);
+    for (const statements of transactions) {
+      assert.equal(statements[0], 'BEGIN');
+      assert.ok(statements.some((sql) => sql.includes('property_listings')));
+      assert.ok(statements.some((sql) => sql.includes('INSERT INTO audit_log')));
+      assert.ok(statements.includes('ROLLBACK'));
+      assert.equal(statements.includes('COMMIT'), false);
+    }
+    assert.equal(released, 2);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('admin property delete audits the deletion in the same committed transaction', async () => {
   const statements: string[] = [];
   let released = false;
