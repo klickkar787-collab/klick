@@ -48,6 +48,12 @@ function hasUniqueIds(items: unknown[]): boolean {
     && new Set(ids).size === ids.length;
 }
 
+function hasUniqueOfferCodes(items: unknown[]): boolean {
+  const codes = items.map((item) => isRecord(item) && typeof item.code === 'string' ? item.code.trim().toUpperCase() : undefined);
+  return codes.every((code): code is string => !!code)
+    && new Set(codes).size === codes.length;
+}
+
 function isDateOnly(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
@@ -181,6 +187,7 @@ export function isBundle(value: unknown): value is Record<string, unknown> {
     && value.offers.length <= 100
     && value.offers.every(isOffer)
     && hasUniqueIds(value.offers)
+    && hasUniqueOfferCodes(value.offers)
     && Object.keys(value).every((key) => ['services', 'offers', 'siteContent'].includes(key));
 }
 

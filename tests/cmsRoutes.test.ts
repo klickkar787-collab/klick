@@ -229,6 +229,10 @@ test('CMS bundle rejects duplicate IDs in every rendered collection', () => {
   duplicateOffer.offers.push({ ...duplicateOffer.offers[0] });
   assert.equal(isBundle(duplicateOffer), false);
 
+  const duplicateOfferCode = structuredClone(validCmsBundle);
+  duplicateOfferCode.offers.push({ ...duplicateOfferCode.offers[0], id: 'offer-2', code: ' welcome ' });
+  assert.equal(isBundle(duplicateOfferCode), false);
+
   const duplicateTestimonial = structuredClone(validCmsBundle);
   duplicateTestimonial.siteContent.testimonials!.push({ ...duplicateTestimonial.siteContent.testimonials![0] });
   assert.equal(isBundle(duplicateTestimonial), false);
