@@ -2,17 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { Router, Request, Response, NextFunction } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { createSessionToken, hashPassword, hashSessionToken, verifyPassword } from './authCrypto.ts';
+import { clearLoginRateLimit, isLoginRateLimited, isRegistrationRateLimited } from './authRateLimit.ts';
 
 export const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production'
   ? '__Host-klickkar_session'
   : 'klickkar_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const LOGIN_MAX_ATTEMPTS = 10;
-const MAX_LOGIN_ATTEMPT_ENTRIES = 10_000;
-const REGISTRATION_WINDOW_MS = 60 * 60 * 1000;
-const REGISTRATION_MAX_ATTEMPTS = 5;
-const MAX_REGISTRATION_ATTEMPT_ENTRIES = 10_000;
 
 type UserRow = {
   id: string;
@@ -39,9 +34,6 @@ type PublicUser = {
   lastLogin?: string;
 };
 
-type LoginAttempt = { count: number; resetAt: number };
-const loginAttempts = new Map<string, LoginAttempt>();
-const registrationAttempts = new Map<string, LoginAttempt>();
 const dummyPasswordHash = hashPassword(randomBytes(32).toString('hex'));
 
 function toPublicUser(row: UserRow): PublicUser {
@@ -110,56 +102,6 @@ function isSameOrigin(req: Request): boolean {
   }
 }
 
-function getRateLimitKey(req: Request): string {
-  return req.ip || req.socket.remoteAddress || 'unknown';
-}
-
-function isRateLimited(req: Request): boolean {
-  const now = Date.now();
-  const key = getRateLimitKey(req);
-  const current = loginAttempts.get(key);
-  if (!current || current.resetAt <= now) {
-    if (loginAttempts.size >= MAX_LOGIN_ATTEMPT_ENTRIES) {
-      for (const [entryKey, entry] of loginAttempts) {
-        if (entry.resetAt <= now) loginAttempts.delete(entryKey);
-      }
-      if (loginAttempts.size >= MAX_LOGIN_ATTEMPT_ENTRIES) {
-        const oldestKey = loginAttempts.keys().next().value;
-        if (oldestKey) loginAttempts.delete(oldestKey);
-      }
-    }
-    loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
-    return false;
-  }
-  current.count += 1;
-  return current.count > LOGIN_MAX_ATTEMPTS;
-}
-
-function clearRateLimit(req: Request): void {
-  loginAttempts.delete(getRateLimitKey(req));
-}
-
-function isRegistrationRateLimited(req: Request): boolean {
-  const now = Date.now();
-  const key = getRateLimitKey(req);
-  const current = registrationAttempts.get(key);
-  if (!current || current.resetAt <= now) {
-    if (registrationAttempts.size >= MAX_REGISTRATION_ATTEMPT_ENTRIES) {
-      for (const [entryKey, entry] of registrationAttempts) {
-        if (entry.resetAt <= now) registrationAttempts.delete(entryKey);
-      }
-      if (registrationAttempts.size >= MAX_REGISTRATION_ATTEMPT_ENTRIES) {
-        const oldestKey = registrationAttempts.keys().next().value;
-        if (oldestKey) registrationAttempts.delete(oldestKey);
-      }
-    }
-    registrationAttempts.set(key, { count: 1, resetAt: now + REGISTRATION_WINDOW_MS });
-    return false;
-  }
-  current.count += 1;
-  return current.count > REGISTRATION_MAX_ATTEMPTS;
-}
-
 function requireDatabase(res: Response, pool: Pool | null): pool is Pool {
   if (!pool) {
     res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
@@ -179,7 +121,7 @@ export function createAuthRouter(pool: Pool | null): Router {
     if (!isSameOrigin(req)) {
       return res.status(403).json({ error: 'Request origin could not be verified.' });
     }
-    if (isRateLimited(req)) {
+    if (isLoginRateLimited(req)) {
       return res.status(429).json({ error: 'Too many login attempts. Please try again later.' });
     }
     if (!requireDatabase(res, pool)) return;
@@ -248,7 +190,7 @@ export function createAuthRouter(pool: Pool | null): Router {
         client.release();
       }
 
-      clearRateLimit(req);
+      clearLoginRateLimit(req);
       setSessionCookie(res, token);
       return res.json({
         user: toPublicUser({ ...user, last_login_at: new Date() }),
