@@ -182,7 +182,7 @@ export function createCmsRouter(pool: Pool | null): Router {
       );
       return res.json({ bundle: result.rows[0]?.content ?? null });
     } catch (error) {
-      console.error('Public CMS read failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Public CMS read failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to load site content.' });
     }
   });
@@ -228,7 +228,7 @@ export function createCmsRouter(pool: Pool | null): Router {
       }
       return res.json({ success: true });
     } catch (error) {
-      console.error('Admin CMS write failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Admin CMS write failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to save site content.' });
     }
   });
