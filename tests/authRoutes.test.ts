@@ -4,6 +4,7 @@ import express from 'express';
 import type { Pool } from 'pg';
 
 import { createAuthRouter, SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
+import { hashPassword } from '../src/server/authCrypto.ts';
 
 async function withAuthServer(run: (baseUrl: string) => Promise<void>, clientHost = '127.0.0.1', pool: Pool | null = null) {
   const app = express();
@@ -161,4 +162,54 @@ test('auth session lookup safely rejects a malformed encoded session cookie', as
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(databaseQueries, 0);
   }, '127.0.0.5', pool);
+});
+
+test('login rechecks account status under lock before creating a session', async () => {
+  const password = 'a-very-long-test-password';
+  const passwordHash = await hashPassword(password);
+  const user = {
+    id: '923e4567-e89b-42d3-a456-426614174008',
+    email: 'race@example.com',
+    full_name: 'Race Test',
+    phone: '+919876543215',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: passwordHash,
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const calls: string[] = [];
+  const client = {
+    query: async (sql: string) => {
+      calls.push(sql);
+      if (sql.includes('SELECT status, password_hash FROM user_accounts')) {
+        return { rows: [{ status: 'suspended', password_hash: passwordHash }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_accounts')
+      ? { rows: [user], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ email: user.email, password }),
+    });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), {
+      error: 'This account is not active. Please contact the administrator.',
+    });
+    assert.ok(calls.includes('BEGIN'));
+    assert.ok(calls.includes('ROLLBACK'));
+    assert.equal(calls.some((sql) => sql.includes('INSERT INTO user_sessions')), false);
+    assert.equal(response.headers.get('set-cookie'), null);
+  }, '127.0.0.6', pool);
 });
