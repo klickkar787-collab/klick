@@ -53,11 +53,11 @@ export const AIChatbotWidget: React.FC = () => {
   if (!settings.aiChatbot?.enabled) return null;
 
   const quickPrompts = [
-    'Porta Cabin sizes & pricing',
-    'Automatic sliding gate motor cost',
-    'MS boundary railing fabrication',
-    'Do you provide free site inspection in Noida?',
-    'How does GST tax invoicing work for B2B?',
+    'What details are needed for a Porta Cabin enquiry?',
+    'What information should I share for gate automation?',
+    'What fabrication options can I enquire about?',
+    'Can a site visit be arranged for my project?',
+    'What company details should I include for an invoice?',
   ];
 
   const handleSendMessage = async (textToSend?: string) => {
@@ -120,7 +120,7 @@ export const AIChatbotWidget: React.FC = () => {
       saveAiChatSession(sessionObj);
     } catch (err) {
       console.error('Failed to call AI chat endpoint:', err);
-      const fallbackReply = 'Namaste! We are glad to help. Please feel free to call our Noida engineering desk at +91 96546 10640 or request a free site visit.';
+      const fallbackReply = 'Namaste! We are glad to help. Please feel free to call our Noida engineering desk at +91 96546 10640 or share your project details for review.';
       setMessages((prev) => [
         ...prev,
         {

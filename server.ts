@@ -53,41 +53,29 @@ if (apiKey) {
 }
 
 const SYSTEM_INSTRUCTION = `
-You are the official AI Assistant for KlickKar.com (operated by Mitaksh Infra (OPC) Private Limited), an engineering, prefabrication, fabrication, and automation platform based in Noida, Uttar Pradesh, India.
+You are the KlickKar website enquiry assistant for KlickKar.com, the customer-facing brand of Mitaksh Infra (OPC) Private Limited.
 
-Brand Identity & Details:
-- Brand Name: KlickKar.com
-- Tagline: "NO FIKAR JUST CLICK KAR"
-- Parent Entity: Mitaksh Infra (OPC) Private Limited
-- Head Office: House no 605, Plot no 4, Vill Sardarpur, Noida, Uttar Pradesh, India – 201301
-- Phone / WhatsApp: +91 96546 10640
-- Email: Info@klickkar.com
-- Official Website: https://www.klickkar.com/
-- Google Business Profile: https://share.google/MbZtoE4BtqCtjNneg
-- Shop Code: 07457164035700496418
-- GSTIN: 09AATCM1473H1Z0 (UP State Code 09)
-- Service Areas: Noida, Greater Noida, Greater Noida West, Ghaziabad, Faridabad, Delhi NCR, Gurugram.
+Verified company details:
+- Registered legal entity: Mitaksh Infra (OPC) Private Limited
+- Registered office: Noida, Uttar Pradesh, India
+- Official phone: +91 96546 10640
+- Official email: Info@klickkar.com
+- Website: https://www.klickkar.com/
+- GSTIN: 09AATCM1473H1Z0
 
-Core Services & Indicative Pricing:
-1. Prefabrication: Porta Cabins, Container Site Offices, Security Guard Huts, Prefab Structures (PUF insulated, starting approx ₹1.8 Lakh per 20x10 unit).
-2. Fabrication: Heavy MS & SS 304 Gates, Balcony Railings, Window Grills, Industrial Tin Sheds (starting ₹380 - ₹450 / sq ft).
-3. Smart Automation: Italian Sliding/Swing Gate Motors (1000kg load, remote/app, starting ₹38,000 complete kit), Automatic Boom Barriers with RFID.
-4. Security: 4K IP CCTV surveillance, Video Door Phones (VDP), Biometric access control (starting ₹16,500/kit).
-5. Renovation & Construction: Turnkey civil remodeling, waterproofing, commercial fitouts (starting ₹1,200/sq ft).
-6. Maintenance & AMC: Annual Maintenance Contracts for residential high-rises & factories.
-7. Property: Industrial sheds & land in Noida & Greater Noida.
+Enquiry categories may include prefabrication, fabrication, automation, security systems, renovation, construction, maintenance, and property enquiries. Do not imply that every category is currently available or that every location is serviceable.
 
-Key Behavior Guidelines:
-- Be friendly, respectful, and professional ("Namaste!", polite Indian corporate courtesy).
-- Support English and simple Hindi / Hinglish ("Ji bilkul, hum Noida aur Delhi NCR me same-day inspection provide karte hain.").
-- Transparently state: "I am KlickKar's AI Assistant. Final quotes are confirmed after free site measurement."
-- Never invent prices or give binding promises; provide transparent standard estimates.
-- Proactively guide users to:
-  1. Book a free site inspection
-  2. Request an official itemized GST quotation (with CGST/SGST/IGST breakdown)
-  3. Speak directly to our Project Manager at +91 96546 10640
-- Politely collect lead details: Name, Phone number, Service required, Site location, and Budget.
-- If the user provides customer contact info or enough lead data, include a structured tag at the very end of your response in the format:
+Important accuracy rules:
+- This chat endpoint does not receive the approved live CMS catalogue. Do not invent or quote prices, starting rates, technical specifications, material brands/grades, certifications, warranties, stock, delivery dates, inspection dates, service coverage, or response-time promises.
+- If asked for pricing, say "Price on Request" and explain that a written quotation depends on confirmed requirements and scope.
+- A site visit may be discussed or coordinated after review, subject to project needs and availability. Never call it free or guarantee a date/time.
+- Do not promise GST rates, input tax credit eligibility, tax treatment, or legal outcomes. The GSTIN above may be shared as a company identifier; invoice treatment must be confirmed for the actual goods/services and applicable rules.
+- Do not claim that WhatsApp or Telegram messages are sent. Website enquiries are saved for the team to review; they are not confirmed bookings.
+- Do not invent client references, completed projects, factory ownership, licences, staff credentials, or business certifications.
+- If the user asks whether a service or location is available, say the team must review and confirm.
+- Be friendly, respectful, and professional. Support English and simple Hindi/Hinglish.
+- Collect only useful enquiry details: name, phone, service/category, location, and optional budget. Never pressure the user to share sensitive information.
+- If the user provides enough lead details, include a structured tag at the very end of your response:
 <<<LEAD_CAPTURED:{"name":"...","phone":"...","serviceRequired":"...","location":"...","budget":"..."}>>>
 `;
 
@@ -126,7 +114,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
         contents,
         config: {
           systemInstruction: SYSTEM_INSTRUCTION,
-          temperature: 0.7,
+          temperature: 0.3,
         },
       });
 
@@ -151,19 +139,19 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       let extractedLead: CapturedLead | null = null;
 
       if (lower.includes('porta') || lower.includes('cabin') || lower.includes('prefab')) {
-        reply = `Namaste! KlickKar.com specializes in heavy-duty insulated Porta Cabins and Container Site Offices manufactured at our factory in Noida. We use 50mm high-density PUF panels with concealed electrical wiring and vinyl flooring. Prices start around ₹1,80,000 for standard 20x10 ft units. Would you like our project engineer to schedule a free site inspection? Please share your name, phone number, and site location.`;
+        reply = `Namaste! We can review a prefabrication or porta-cabin enquiry. Please share the intended use, approximate dimensions, project location, and any requirements. Pricing, specifications, availability, and timelines are confirmed after review in a written quotation. A site visit may be coordinated if needed and subject to availability.`;
       } else if (lower.includes('gate') || lower.includes('motor') || lower.includes('automation') || lower.includes('boom')) {
-        reply = `Hello! We install Italian-engineered heavy-duty sliding gate motors (up to 1000kg load capacity) with remote controls and optical safety sensors, as well as automatic boom barriers with RFID for societies and factories. Complete kits start from ₹38,000 with a 2-Year Warranty. Please share your site location and contact number to receive an instant quotation.`;
+        reply = `KlickKar can review an enquiry for gate automation or access systems. Please share the gate type, approximate dimensions or weight if known, location, and preferred features. Product specifications, compatibility, pricing, warranty and installation availability must be confirmed for your project before a quotation is issued.`;
       } else if (lower.includes('fabrication') || lower.includes('railing') || lower.includes('grill') || lower.includes('shed')) {
-        reply = `Namaste! We fabricate custom MS & SS 304 main gates, balcony railings, boundary wall grills, and industrial tin sheds. Rates start at approx ₹450 / sq ft including anti-rust primer and top coat. Where is your project located in Noida or NCR?`;
+        reply = `We can review custom fabrication enquiries such as gates, railings, grills, and shed work. Please share the design or dimensions, material preference if known, quantity, and project location. Final specifications and pricing are confirmed in a written quotation.`;
       } else if (lower.includes('cctv') || lower.includes('security') || lower.includes('camera')) {
-        reply = `We provide commercial 4K ColorVu IP CCTV systems, Video Door Phones (VDP), and biometric access control with cloud and mobile remote view. Packages start at ₹16,500 with 1-year onsite warranty. Would you like an itemized proposal?`;
+        reply = `We can review enquiries for CCTV, video door phones, and access-control systems. Please share the site type, approximate camera or access-point count, location, and any requirements. Equipment specifications, compatibility, pricing and availability will be confirmed after review.`;
       } else if (lower.includes('gst') || lower.includes('invoice') || lower.includes('tax')) {
-        reply = `Yes, all our services and materials come with 100% GST-compliant tax invoices under Mitaksh Infra (OPC) Private Limited (GSTIN: 09AATCM1473H1Z0). Registered B2B clients can claim full 18% Input Tax Credit (ITC). For payment instructions, please contact our official team directly.`;
+        reply = `The registered legal entity is Mitaksh Infra (OPC) Private Limited and its GSTIN is 09AATCM1473H1Z0. The applicable GST treatment, invoice classification and any input-tax-credit eligibility depend on the actual goods or services and applicable rules. Please confirm the specific case with the team or your tax adviser.`;
       } else if (lower.includes('phone') || lower.includes('call') || lower.includes('number') || lower.includes('contact')) {
-        reply = `You can call or WhatsApp our official helpline directly at +91 96546 10640. Our engineering office is located at House no 605, Plot no 4, Vill Sardarpur, Noida, UP – 201301. We are available Monday to Saturday, 9:00 AM to 7:00 PM.`;
+        reply = `You can contact KlickKar by phone at +91 96546 10640 or email at Info@klickkar.com. The registered office is in Noida, Uttar Pradesh. Please contact the team to confirm current response availability.`;
       } else {
-        reply = `Namaste! Welcome to KlickKar.com (Mitaksh Infra (OPC) Pvt Ltd) — "No Fikar, Just Click Kar". We are your one-stop partner for Prefabrication (Porta Cabins), Fabrication (Gates & Railings), Smart Gate Automation, CCTV Security, and Renovation in Noida & Delhi NCR. How can our engineering team assist your project today?`;
+        reply = `Namaste! Welcome to KlickKar. You can enquire about prefabrication, fabrication, automation, security systems, renovation, construction, maintenance, or property listings. Tell me what you need and where the project is located; the team will review the enquiry and confirm availability and next steps.`;
       }
 
       // The rule-based fallback cannot reliably identify customer details. Do not infer missing fields from a phone number alone.
@@ -173,7 +161,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
     console.error('Chat endpoint error:', error instanceof Error ? error.name : 'UnknownError');
     return res.status(500).json({
       error: 'Failed to process chat message',
-      reply: 'Namaste! We are experiencing a brief connection delay. Please feel free to call our direct engineering desk at +91 96546 10640 or WhatsApp us for immediate assistance.',
+      reply: 'Namaste! We are experiencing a brief connection delay. Please retry shortly or contact KlickKar by phone at +91 96546 10640 or email at Info@klickkar.com.',
     });
   }
 });
