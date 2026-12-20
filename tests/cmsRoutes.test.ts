@@ -279,3 +279,38 @@ test('public CMS read fails closed when stored bundle does not match the publish
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test('CMS admin write rejects unauthenticated requests before opening a database transaction', async () => {
+  let connectCalls = 0;
+  const pool = {
+    query: async () => ({ rows: [], rowCount: 0 }),
+    connect: async () => {
+      connectCalls += 1;
+      throw new Error('Unauthenticated CMS write must not open a transaction');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cms', createCmsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/cms`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+      },
+      body: JSON.stringify({ bundle: validCmsBundle }),
+    });
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: 'Authentication required.' });
+    assert.equal(connectCalls, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
