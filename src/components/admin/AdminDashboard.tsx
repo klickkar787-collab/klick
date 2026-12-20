@@ -337,6 +337,12 @@ export const AdminDashboard: React.FC = () => {
   };
 
   // Handlers for Services
+  const handleImportServiceDrafts = () => {
+    if (!window.confirm('Import the 41 home, handyman and cleaning service entries as unpublished drafts with Price on Request?')) return;
+    const count = importServiceDrafts(HOME_SERVICE_DRAFTS);
+    setServiceImportMessage(`${count} draft services added. Review each entry before publishing.`);
+  };
+
   const openNewServiceModal = () => {
     setServiceValidationError('');
     setEditingService(null);
@@ -1040,11 +1046,7 @@ export const AdminDashboard: React.FC = () => {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => {
-                if (!window.confirm('Import the 41 home, handyman and cleaning service entries as unpublished drafts with Price on Request?')) return;
-                const count = importServiceDrafts(HOME_SERVICE_DRAFTS);
-                setServiceImportMessage(`${count} draft services added. Review each entry before publishing.`);
-              }} className="border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs px-4 py-2 rounded-xl cursor-pointer">
+              <button type="button" onClick={handleImportServiceDrafts} className="border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs px-4 py-2 rounded-xl cursor-pointer">
                 Import 41 Draft Services
               </button>
               <button
@@ -1116,7 +1118,7 @@ export const AdminDashboard: React.FC = () => {
                     <span>Edit Service</span>
                   </button>
 
-                  <button type="button" onClick={() => updateService({ ...s, published: s.published === false })} className={`text-xs font-bold hover:underline ${s.published === false ? 'text-emerald-700' : 'text-amber-700'}`}>
+                  <button type="button" onClick={() => updateService({ ...s, published: s.published === false })} className="text-xs font-bold hover:underline text-emerald-700">
                     {s.published === false ? 'Publish' : 'Unpublish'}
                   </button>
                   <button
