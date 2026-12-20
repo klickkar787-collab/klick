@@ -430,6 +430,7 @@ export const ProviderPortal: React.FC = () => {
                   <option value="Under Review">Under Review</option>
                   <option value="Scheduled">Scheduled for Site Inspection</option>
                   <option value="In Progress">In Progress (Fabrication / Installation)</option>
+                  <option value="Awaiting Information">Awaiting Information</option>
                   <option value="Completed">Completed (Final Delivery Sign-off)</option>
                 </select>
               </div>
