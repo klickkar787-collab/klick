@@ -330,8 +330,8 @@ test('quotation creation preserves scheduled and active booking progress', () =>
   }
 });
 
-test('quotation approval preserves scheduled and active booking progress', () => {
-  for (const status of ['Scheduled', 'In Progress', 'Awaiting Information']) {
+test('quotation approval preserves active and closed booking states', () => {
+  for (const status of ['Scheduled', 'In Progress', 'Awaiting Information', 'Completed', 'Cancelled', 'Rejected']) {
     assert.equal(bookingStatusAfterQuotationApproved(status), status);
   }
   for (const status of ['Pending', 'Under Review', 'Quote Sent', 'Accepted']) {
