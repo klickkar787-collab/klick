@@ -149,3 +149,54 @@ test('invoice checkout lock releases its database session when lock acquisition 
   );
   assert.equal(released, true, 'a failed lock attempt must not leak a pooled connection');
 });
+
+
+test('Cashfree webhook rejects an invalid signature before database or gateway access', async () => {
+  const envKeys = ['CASHFREE_ENABLED', 'CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY', 'CASHFREE_ENV', 'PUBLIC_APP_URL'] as const;
+  const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
+  process.env.CASHFREE_ENABLED = 'true';
+  process.env.CASHFREE_APP_ID = 'sandbox-app-id';
+  process.env.CASHFREE_SECRET_KEY = 'sandbox-test-secret';
+  process.env.CASHFREE_ENV = 'sandbox';
+  process.env.PUBLIC_APP_URL = 'https://klickkar-security-staging.onrender.com';
+
+  let databaseCalls = 0;
+  const pool = { query: async () => { databaseCalls += 1; return { rows: [] }; } } as any;
+  const app = express();
+  app.use(express.json({
+    verify: (req, _res, buffer) => { (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer); },
+  }));
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cashfree webhook test server');
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/cashfree/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-webhook-timestamp': String(Date.now()),
+        'x-webhook-signature': 'invalid-signature',
+      },
+      body: JSON.stringify({
+        type: 'PAYMENT_SUCCESS_WEBHOOK',
+        data: {
+          order: { order_id: 'kk_1766000000000_abcdef0123456789' },
+          payment: { payment_status: 'SUCCESS' },
+        },
+      }),
+    });
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: 'Invalid webhook signature.' });
+    assert.equal(databaseCalls, 0, 'untrusted webhooks must not reach database settlement');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    for (const key of envKeys) {
+      const value = previous.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
