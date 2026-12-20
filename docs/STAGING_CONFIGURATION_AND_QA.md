@@ -38,7 +38,9 @@ Cashfree remains unverified end-to-end until the staging values are checked in R
 
 ## Render health check
 
-The application exposes `GET /healthz`, returning a minimal liveness response. The Render staging service configuration now has Health Check Path set to `/healthz` (verified in the service configuration on 2026-12-20). A sampled Render request-log query returned no `/healthz` entries, so the configured path is confirmed but a successful health-check request is not independently evidenced by that log query.
+The application exposes `GET /healthz`, returning a minimal liveness response. The Render staging service configuration has Health Check Path set to `/healthz`; keep this endpoint independent of database availability so Render can distinguish process liveness.
+
+The application also exposes `GET /readyz` for database readiness. It performs a minimal `SELECT 1` through the runtime PostgreSQL pool, returns only `{ "status": "ready" }` (HTTP 200) or `{ "status": "not_ready" }` (HTTP 503), and never returns connection details. Results are cached for five seconds and concurrent probes share a single database check to avoid unnecessary connection load. This endpoint proves only that the configured runtime database is reachable; it does not identify which Neon branch is configured. A successful HTTP probe against the deployed staging URL is still required before marking runtime DB connectivity verified.
 
 ## Content Security Policy review
 
