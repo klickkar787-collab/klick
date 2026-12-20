@@ -1,0 +1,63 @@
+# KlickKar staging configuration and QA handoff
+
+Last reviewed: 2026-12-20  
+Scope: development branch and Render staging only. Production is intentionally out of scope.
+
+## Runtime configuration
+
+| Variable | Purpose | Required |
+|---|---|---|
+| `DATABASE_URL` | Application PostgreSQL connection; staging must target the Neon development branch | Yes for database-backed routes |
+| `NODE_ENV` | Set to `production` on Render so secure session-cookie settings are used | Yes on hosted staging |
+| `DB_POOL_MAX` | PostgreSQL pool size; defaults to 5 | No |
+| `RATE_LIMIT_HASH_SECRET` | Stable HMAC key for client-IP digests across deploys/instances | Recommended |
+| `GEMINI_API_KEY` | Enables Gemini responses; without it the rule-based assistant fallback is used | Optional |
+| `CASHFREE_ENABLED` | Must be the literal string `true` to enable checkout | Only for payment testing |
+| `CASHFREE_ENV` | `sandbox` or `production`; use `sandbox` for staging | Only for payment testing |
+| `CASHFREE_APP_ID` | Cashfree sandbox app ID | Only for payment testing |
+| `CASHFREE_SECRET_KEY` | Cashfree sandbox secret | Only for payment testing |
+| `PUBLIC_APP_URL` | HTTPS public URL used to validate Cashfree checkout origin | Only for payment testing |
+| `DATABASE_URL_DIRECT` | Direct (non-pooled) connection for migrations/admin bootstrap | One-off operations only |
+
+Do not store secrets in Git, issue comments, screenshots, or chat messages. Configure them in the Render service Environment page. Never copy production credentials into staging.
+
+### Current staging configuration audit
+
+The Render environment-variable listing exposes key names only and omits variables inherited from linked environment groups. At the time of review, the direct service keys returned were `DATABASE_URL`, `NODE_ENV`, and `NPM_CONFIG_PRODUCTION`. This does not prove whether linked groups provide additional keys.
+
+Cashfree remains unverified end-to-end until the staging sandbox keys and an HTTPS `PUBLIC_APP_URL` are configured. The server intentionally leaves Cashfree unavailable if any required setting is missing or invalid. Gemini is optional; without `GEMINI_API_KEY`, the assistant uses its rule-based fallback.
+
+## Database migration safety
+
+- Staging migration `0004_shared_rate_limits` is applied on the Neon development branch.
+- Application runtime uses `DATABASE_URL`; schema migrations should prefer `DATABASE_URL_DIRECT`.
+- Before running a migration, verify the selected Neon project, branch and database. Never run staging migration commands against production.
+- Do not seed invented service, testimonial, client, property, or gallery content. Admin-approved business data must come from the owner.
+
+## Render health check
+
+The application exposes `GET /healthz`, returning a minimal liveness response. The Render staging service's Health Check Path is currently blank. Set it manually in the staging service Dashboard:
+
+1. Open the staging service Settings.
+2. Set Health Check Path to `/healthz`.
+3. Save and verify the next service health check.
+
+This setting was not changed through automation during this review.
+
+## Manual browser QA still required
+
+- [ ] Admin login, logout, session expiry, and role-based access.
+- [ ] Admin service CMS: create draft, edit, publish/unpublish, reload, and verify persistence.
+- [ ] Gallery CMS: add/edit/remove an approved image URL and verify public visibility only after approval.
+- [ ] Property CMS: create/edit/publish/unpublish and verify public property filters/details.
+- [ ] Public service details, hash navigation, browser back, and mobile layout.
+- [ ] General enquiry flow when no service is selected; verify Price on Request remains protected.
+- [ ] Contact, property enquiry, and AI lead capture; verify records appear in admin.
+- [ ] Cashfree sandbox checkout, success, failure, webhook signature, duplicate webhook, and amount mismatch.
+- [ ] Confirm CSP only after inventorying all external script, style, image, font, and payment origins; do not enable a restrictive policy before browser testing.
+
+## Integration status boundaries
+
+- A visible Telegram/enquiry-assistant UI is not proof of server-side Telegram message delivery.
+- Gmail/Google Sheets delivery is not considered active unless a server-side integration, credentials, and an end-to-end test are verified.
+- Do not claim a booking is confirmed merely because a public enquiry was submitted.
