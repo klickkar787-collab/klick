@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
@@ -11,19 +11,20 @@ import { AboutSection } from './components/public/AboutSection';
 import { TrustSection } from './components/public/TrustSection';
 import { ServiceDetailView } from './components/public/ServiceDetailView';
 import { PropertyPage } from './components/public/PropertyPage';
-import { CustomerPortal } from './components/customer/CustomerPortal';
-import { ProviderPortal } from './components/provider/ProviderPortal';
-import { AdminDashboard } from './components/admin/AdminDashboard';
 import { WhatsAppWidget } from './components/common/WhatsAppWidget';
-import { TelegramBotModal } from './components/common/TelegramBotModal';
 import { AIChatbotWidget } from './components/common/AIChatbotWidget';
-import { GSTInvoiceModal } from './components/invoicing/GSTInvoiceModal';
-import { QuotationModal } from './components/invoicing/QuotationModal';
-import { BookingModal } from './components/public/BookingModal';
-import { LoginModal } from './components/auth/LoginModal';
+
+const CustomerPortal = lazy(() => import('./components/customer/CustomerPortal').then((m) => ({ default: m.CustomerPortal })));
+const ProviderPortal = lazy(() => import('./components/provider/ProviderPortal').then((m) => ({ default: m.ProviderPortal })));
+const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
+const TelegramBotModal = lazy(() => import('./components/common/TelegramBotModal').then((m) => ({ default: m.TelegramBotModal })));
+const GSTInvoiceModal = lazy(() => import('./components/invoicing/GSTInvoiceModal').then((m) => ({ default: m.GSTInvoiceModal })));
+const QuotationModal = lazy(() => import('./components/invoicing/QuotationModal').then((m) => ({ default: m.QuotationModal })));
+const BookingModal = lazy(() => import('./components/public/BookingModal').then((m) => ({ default: m.BookingModal })));
+const LoginModal = lazy(() => import('./components/auth/LoginModal').then((m) => ({ default: m.LoginModal })));
 
 const AppContent: React.FC = () => {
-  const { activeNav, role } = useApp();
+  const { activeNav, role, isTelegramModalOpen, selectedInvoice, selectedQuotation, isBookingModalOpen, isAuthModalOpen } = useApp();
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 font-sans selection:bg-blue-600 selection:text-white">
@@ -33,14 +34,14 @@ const AppContent: React.FC = () => {
       {/* Main Content routing based on activeNav */}
       <main className="flex-1">
         {activeNav === 'customer-portal' ? (
-          <CustomerPortal />
+          <Suspense fallback={null}><CustomerPortal /></Suspense>
         ) : activeNav === 'portal' ? (
           role === 'admin' ? (
-            <AdminDashboard />
+            <Suspense fallback={null}><AdminDashboard /></Suspense>
           ) : role === 'provider' ? (
-            <ProviderPortal />
+            <Suspense fallback={null}><ProviderPortal /></Suspense>
           ) : (
-            <CustomerPortal />
+            <Suspense fallback={null}><CustomerPortal /></Suspense>
           )
         ) : activeNav === 'about' ? (
           <>
@@ -90,11 +91,11 @@ const AppContent: React.FC = () => {
       {/* Modals & Floating Widgets */}
       <WhatsAppWidget />
       <AIChatbotWidget />
-      <TelegramBotModal />
-      <GSTInvoiceModal />
-      <QuotationModal />
-      <BookingModal />
-      <LoginModal />
+      {isTelegramModalOpen && <Suspense fallback={null}><TelegramBotModal /></Suspense>}
+      {selectedInvoice && <Suspense fallback={null}><GSTInvoiceModal /></Suspense>}
+      {selectedQuotation && <Suspense fallback={null}><QuotationModal /></Suspense>}
+      {isBookingModalOpen && <Suspense fallback={null}><BookingModal /></Suspense>}
+      {isAuthModalOpen && <Suspense fallback={null}><LoginModal /></Suspense>}
     </div>
   );
 };
