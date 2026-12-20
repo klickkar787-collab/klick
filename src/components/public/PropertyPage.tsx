@@ -25,7 +25,7 @@ function formatPropertyPrice(value: number | null | undefined): string {
 }
 
 export const PropertyPage: React.FC = () => {
-  const { properties, propertyLoadStatus, retryPropertyLoad } = useApp();
+  const { properties, propertyLoadStatus, retryPropertyLoad, setActiveNav } = useApp();
   const [category, setCategory] = useState<'all' | PropertyCategory>('all');
   const [search, setSearch] = useState('');
   const [area, setArea] = useState('');
@@ -152,6 +152,12 @@ export const PropertyPage: React.FC = () => {
           <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-12 text-center">
             <h2 className="font-bold text-slate-800">No Properties Found</h2>
             <p className="text-sm text-slate-500 mt-2">Abhi is filter ke liye koi published listing available nahi hai.</p>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              {(category !== 'all' || search.trim() || area) && (
+                <button type="button" onClick={() => { setCategory('all'); setSearch(''); setArea(''); }} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">Clear filters</button>
+              )}
+              <button type="button" onClick={() => setActiveNav('contact')} className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-700">Send a property enquiry</button>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
