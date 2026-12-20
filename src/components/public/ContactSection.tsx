@@ -6,17 +6,14 @@ import {
   MapPin,
   Phone,
   Mail,
-  Globe,
   ExternalLink,
   Send,
   CheckCircle,
   Clock,
-  Building,
-  ShieldCheck,
 } from 'lucide-react';
 
 export const ContactSection: React.FC = () => {
-  const { addTelegramLead, settings } = useApp();
+  const { addTelegramLead } = useApp();
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('+91 ');
@@ -58,13 +55,13 @@ export const ContactSection: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
           <span className="text-xs font-bold text-blue-700 uppercase tracking-widest bg-blue-50 px-3 py-1 rounded-full">
-            Connect With Our Engineering Team
+            Connect With KlickKar
           </span>
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
             Contact KlickKar.com
           </h2>
           <p className="text-sm text-slate-600">
-            Headquartered in Noida, serving Delhi NCR with dedicated factory fabrication and on-site engineering crews.
+            KlickKar's registered office is in Noida. Service availability is reviewed against the project location and confirmed scope.
           </p>
         </div>
 
@@ -130,19 +127,15 @@ export const ContactSection: React.FC = () => {
                 <div>
                   <div className="font-bold text-slate-900">Working Hours:</div>
                   <div className="text-slate-600">
-                    Monday to Saturday: 09:00 AM – 07:00 PM (Emergency 24x7)
+                    Please contact the team to confirm current availability and response hours.
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Google Business Profile & Shop Code */}
+            {/* Public business profile link */}
             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs space-y-2">
               <div className="flex justify-between items-center">
-                <span className="text-slate-500">Official Shop Code:</span>
-                <span className="font-mono font-bold text-blue-800">{OFFICIAL_COMPANY_DETAILS.shopCode}</span>
-              </div>
-              <div className="flex justify-between items-center pt-2 border-t border-slate-200">
                 <span className="text-slate-500">Google Business:</span>
                 <a
                   href={OFFICIAL_COMPANY_DETAILS.googleProfileUrl}
@@ -150,7 +143,7 @@ export const ContactSection: React.FC = () => {
                   rel="noreferrer"
                   className="text-blue-600 hover:underline font-semibold flex items-center gap-1"
                 >
-                  <span>Verified Profile</span>
+                  <span>Open profile</span>
                   <ExternalLink className="w-3 h-3" />
                 </a>
               </div>

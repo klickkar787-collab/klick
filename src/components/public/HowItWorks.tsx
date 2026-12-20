@@ -16,25 +16,25 @@ export const HowItWorks: React.FC = () => {
     {
       num: '01',
       title: 'Submit Requirement or Chat',
-      desc: 'Tell us your project scope via our website booking, WhatsApp widget (+91 96546 10640), or our interactive Telegram Bot.',
+      desc: 'Choose a service or property category, then share the location and details of your requirement.',
       icon: <FileText className="w-6 h-6 text-blue-600" />,
     },
     {
       num: '02',
-      title: 'Site Visit & CAD Engineering',
-      desc: 'Our Noida licensed site engineer inspects your location within 24-48 hours, records exact laser measurements, and drafts CAD designs.',
+      title: 'Requirement Review',
+      desc: 'The team reviews the information and may request further details or coordinate a site visit, subject to project needs and availability.',
       icon: <Compass className="w-6 h-6 text-indigo-600" />,
     },
     {
       num: '03',
-      title: 'Transparent GST Quotation',
-      desc: 'Receive an itemized commercial quotation with transparent material grades, labour breakdown, and statutory GST calculations.',
+      title: 'Written Quotation',
+      desc: 'Review the proposed scope, specifications, applicable taxes, pricing and commercial terms before confirming.',
       icon: <FileCheck2 className="w-6 h-6 text-amber-600" />,
     },
     {
       num: '04',
-      title: 'Factory Fabrication & Delivery',
-      desc: 'Heavy fabrication carried out at our dedicated factory. Final installation, testing handover, and instant GST Tax Invoice generation.',
+      title: 'Project Execution & Handover',
+      desc: 'After approval, the work is arranged according to the agreed scope, schedule and written terms.',
       icon: <Truck className="w-6 h-6 text-emerald-600" />,
     },
   ];
@@ -50,8 +50,7 @@ export const HowItWorks: React.FC = () => {
             How KlickKar Works
           </h2>
           <p className="text-sm text-slate-600">
-            From initial site measurement in Noida to final factory handover, experience seamless
-            engineering with complete peace of mind.
+            From the first enquiry to the agreed next steps, the process is based on clear requirements and written confirmation.
           </p>
         </div>
 
@@ -92,7 +91,7 @@ export const HowItWorks: React.FC = () => {
             onClick={() => setIsBookingModalOpen(true)}
             className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-3 rounded-xl text-sm shadow-md transition-all cursor-pointer"
           >
-            <span>Book Your Free Inspection Now</span>
+            <span>Send a Project Enquiry</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
