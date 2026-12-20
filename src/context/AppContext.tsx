@@ -444,6 +444,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const [bookings, setBookings] = useState<Booking[]>(() => {
+    if (!import.meta.env.DEV) return [];
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.BOOKINGS);
       return saved ? JSON.parse(saved) : (import.meta.env.DEV ? INITIAL_BOOKINGS : []);
@@ -453,6 +454,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [quotations, setQuotations] = useState<Quotation[]>(() => {
+    if (!import.meta.env.DEV) return [];
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.QUOTATIONS);
       return saved ? JSON.parse(saved) : (import.meta.env.DEV ? INITIAL_QUOTATIONS : []);
@@ -462,6 +464,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [invoices, setInvoices] = useState<GSTInvoice[]>(() => {
+    if (!import.meta.env.DEV) return [];
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.INVOICES);
       return saved ? JSON.parse(saved) : (import.meta.env.DEV ? INITIAL_INVOICES : []);
@@ -471,6 +474,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [leads, setLeads] = useState<TelegramLead[]>(() => {
+    if (!import.meta.env.DEV) return [];
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.LEADS);
       if (!saved) return import.meta.env.DEV ? sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS) : [];
@@ -486,6 +490,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const propertyLeadsRequestRef = useRef(false);
 
   const [aiSessions, setAiSessions] = useState<AIChatSession[]>(() => {
+    if (!import.meta.env.DEV) return [];
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.AI_SESSIONS);
       return saved ? JSON.parse(saved) : (import.meta.env.DEV ? INITIAL_AI_SESSIONS : []);
@@ -495,6 +500,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [payments, setPayments] = useState<PaymentRecord[]>(() => {
+    if (!import.meta.env.DEV) return [];
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.PAYMENTS);
       return saved ? JSON.parse(saved) : (import.meta.env.DEV ? INITIAL_PAYMENTS : []);
@@ -704,8 +710,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Sync with LocalStorage
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(payments));
+    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(payments));
   }, [payments]);
+  useEffect(() => {
+    if (import.meta.env.DEV) return;
+    // Remove legacy production browser caches; operational records are loaded only from authenticated APIs.
+    [STORAGE_KEYS.BOOKINGS, STORAGE_KEYS.QUOTATIONS, STORAGE_KEYS.INVOICES,
+      STORAGE_KEYS.LEADS, STORAGE_KEYS.PAYMENTS, STORAGE_KEYS.AI_SESSIONS]
+      .forEach((key) => localStorage.removeItem(key));
+  }, []);
+
   useEffect(() => {
     // Remove legacy browser-stored identity and plaintext demo-account data.
     localStorage.removeItem(STORAGE_KEYS.AUTH_USER);
@@ -825,24 +839,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [siteContent]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.BOOKINGS, JSON.stringify(bookings));
+    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.BOOKINGS, JSON.stringify(bookings));
   }, [bookings]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.QUOTATIONS, JSON.stringify(quotations));
+    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.QUOTATIONS, JSON.stringify(quotations));
   }, [quotations]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.INVOICES, JSON.stringify(invoices));
+    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.INVOICES, JSON.stringify(invoices));
   }, [invoices]);
 
   useEffect(() => {
-    // Database enquiries stay server-backed; retain only explicitly local website-preview leads.
-    localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(sanitizeLocalPreviewLeads(leads)));
+    // Production workflow and lead data stays server-backed, never in browser storage.
+    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(sanitizeLocalPreviewLeads(leads)));
   }, [leads]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.AI_SESSIONS, JSON.stringify(aiSessions));
+    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.AI_SESSIONS, JSON.stringify(aiSessions));
   }, [aiSessions]);
 
   useEffect(() => {
@@ -901,7 +915,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCurrentUser(null);
     setRole('customer');
     setUsers([]);
-    setLeads((previous) => previous.filter((lead) => Boolean(lead.telegramChatId)));
+    setProviders(import.meta.env.DEV ? INITIAL_PROVIDERS : []);
+    setBookings(import.meta.env.DEV ? INITIAL_BOOKINGS : []);
+    setQuotations(import.meta.env.DEV ? INITIAL_QUOTATIONS : []);
+    setInvoices(import.meta.env.DEV ? INITIAL_INVOICES : []);
+    setLeads(import.meta.env.DEV ? sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS) : []);
+    setPayments(import.meta.env.DEV ? INITIAL_PAYMENTS : []);
+    setPayments(import.meta.env.DEV ? INITIAL_PAYMENTS : []);
+    setAiSessions(import.meta.env.DEV ? INITIAL_AI_SESSIONS : []);
     setActiveNav('home');
   };
 
@@ -2076,6 +2097,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setServices(INITIAL_SERVICES);
     setOffers(INITIAL_OFFERS);
     setSiteContent(INITIAL_SITE_CONTENT);
+    setProviders(import.meta.env.DEV ? INITIAL_PROVIDERS : []);
     setBookings(import.meta.env.DEV ? INITIAL_BOOKINGS : []);
     setQuotations(import.meta.env.DEV ? INITIAL_QUOTATIONS : []);
     setInvoices(import.meta.env.DEV ? INITIAL_INVOICES : []);
