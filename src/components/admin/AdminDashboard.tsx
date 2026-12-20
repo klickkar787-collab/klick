@@ -345,9 +345,9 @@ export const AdminDashboard: React.FC = () => {
     setServiceHsn('');
     setServicePrice(0);
     setServiceUnit('per project');
-    setServiceImg('https://images.unsplash.com/photo-1541888946425-d0fbb1861593?q=80&w=800');
+    setServiceImg('');
     setServiceDesc('');
-    setServiceFeatures('Heavy-duty grade materials\nPrecision engineering\n1-Year comprehensive warranty');
+    setServiceFeatures('');
     setServicePopular(false);
     setServicePriceOnRequest(true);
     setShowServiceModal(true);
@@ -1039,13 +1039,21 @@ export const AdminDashboard: React.FC = () => {
                 Review draft services, publish approved entries, or add and edit service details. Unpublished drafts stay hidden from the public website.
               </p>
             </div>
-            <button
-              onClick={openNewServiceModal}
-              className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add New Service</span>
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => {
+                if (!window.confirm('Import the 41 home, handyman and cleaning service entries as unpublished drafts with Price on Request?')) return;
+                const count = importServiceDrafts(HOME_SERVICE_DRAFTS);
+                setServiceImportMessage(`${count} draft services added. Review each entry before publishing.`);
+              }} className="border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs px-4 py-2 rounded-xl cursor-pointer">
+                Import 41 Draft Services
+              </button>
+              <button
+                onClick={openNewServiceModal}
+                className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add New Service</span>
+              </button>
             </div>
           </div>
           {serviceImportMessage && <p role="status" className="text-xs text-emerald-700">{serviceImportMessage}</p>}
@@ -1068,7 +1076,7 @@ export const AdminDashboard: React.FC = () => {
                     </span>
                     <span className={`absolute top-2.5 right-2.5 ${s.published === false ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'} text-[10px] font-bold px-2 py-0.5 rounded-full uppercase`}>{s.published === false ? 'Draft' : 'Published'}</span>
                     {s.popular && (
-                      <span className="absolute top-2.5 right-2.5 bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
+                      <span className="absolute top-10 right-2.5 bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
                         Popular
                       </span>
                     )}
