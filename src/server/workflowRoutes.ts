@@ -188,7 +188,7 @@ export async function lockActiveProviderForAssignment(client: PoolClient, provid
     if (!account.rows[0]) return null;
   }
   const provider = await client.query(
-    `SELECT id,display_name FROM service_providers
+    `SELECT id,display_name,user_id FROM service_providers
      WHERE id=$1 AND status='active' AND user_id IS NOT DISTINCT FROM $2 FOR UPDATE`,
     [providerId, userId],
   );
