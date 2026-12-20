@@ -184,12 +184,12 @@ export const ProviderPortal: React.FC = () => {
   const handleSaveQuotation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBookingForQuote || quoteSaving) return;
-    setQuoteSaving(true);
     setQuoteSaveError('');
     if (!placeOfSupply) {
       setQuoteSaveError('Select the actual GST place of supply before sending this quotation.');
       return;
     }
+    setQuoteSaving(true);
     try {
       const subtotal = quoteItems.reduce((acc, it) => acc + it.amount, 0);
       const taxableAfterDiscount = Math.max(0, subtotal - discountVal);
