@@ -39,11 +39,12 @@ export const BookingModal: React.FC = () => {
   const [submittedRequestReference, setSubmittedRequestReference] = useState<string | null>(null);
 
   useEffect(() => {
-    if (preselectedServiceId) {
+    if (preselectedServiceId && services.some((service) => service.id === preselectedServiceId)) {
       setServiceId(preselectedServiceId);
-      const s = services.find((srv) => srv.id === preselectedServiceId);
+    } else if (services.length > 0 && (serviceId === 'general' || !services.some((service) => service.id === serviceId))) {
+      setServiceId(services[0].id);
     }
-  }, [preselectedServiceId, services]);
+  }, [preselectedServiceId, services, serviceId]);
 
   if (!isBookingModalOpen) return null;
 
