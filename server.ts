@@ -12,6 +12,7 @@ import { createWorkflowRouter } from './src/server/workflowRoutes.ts';
 import { createCashfreeRouter } from './src/server/cashfreeRoutes.ts';
 import { normalizeCapturedLead, type CapturedLead } from './src/server/leadCapture.ts';
 import { securityHeaders } from './src/server/securityHeaders.ts';
+import { isChatRateLimited } from './src/server/chatRateLimit.ts';
 
 dotenv.config();
 
@@ -28,32 +29,6 @@ app.get('/healthz', (_req: Request, res: Response) => {
   return res.status(200).json({ status: 'ok' });
 });
 const port = parseInt(process.env.PORT || '3000', 10);
-
-const chatAttempts = new Map<string, { count: number; resetAt: number }>();
-const CHAT_RATE_WINDOW_MS = 10 * 60 * 1000;
-const CHAT_RATE_MAX_ATTEMPTS = 30;
-const MAX_CHAT_RATE_ENTRIES = 10_000;
-
-function isChatRateLimited(req: Request): boolean {
-  const now = Date.now();
-  const key = req.ip || req.socket.remoteAddress || 'unknown';
-  const current = chatAttempts.get(key);
-  if (!current || current.resetAt <= now) {
-    if (chatAttempts.size >= MAX_CHAT_RATE_ENTRIES) {
-      for (const [entryKey, entry] of chatAttempts) {
-        if (entry.resetAt <= now) chatAttempts.delete(entryKey);
-      }
-      if (chatAttempts.size >= MAX_CHAT_RATE_ENTRIES) {
-        const oldestKey = chatAttempts.keys().next().value;
-        if (oldestKey) chatAttempts.delete(oldestKey);
-      }
-    }
-    chatAttempts.set(key, { count: 1, resetAt: now + CHAT_RATE_WINDOW_MS });
-    return false;
-  }
-  current.count += 1;
-  return current.count > CHAT_RATE_MAX_ATTEMPTS;
-}
 
 // Bounded payload size supports up to 20 x 2,000 UTF-16-code-unit chat messages, including JSON escaping overhead.
 app.use(express.json({
