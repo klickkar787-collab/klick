@@ -42,6 +42,15 @@ export function cashfreeWebhookShouldRetrySettlement(kind: string): boolean {
   return kind !== 'paid' && kind !== 'already_paid';
 }
 
+export function isCashfreeWebhookTimestampFresh(timestamp: string, nowMs = Date.now(), toleranceMs = 5 * 60 * 1000): boolean {
+  if (!/^\\d{10,16}$/.test(timestamp) || !Number.isFinite(nowMs) || !Number.isFinite(toleranceMs) || toleranceMs < 0) return false;
+  const numericTimestamp = Number(timestamp);
+  const timestampMs = timestamp.length === 10 ? numericTimestamp * 1000 : numericTimestamp;
+  if (!Number.isFinite(timestampMs)) return false;
+  const ageMs = nowMs - timestampMs;
+  return ageMs >= -60 * 1000 && ageMs <= toleranceMs;
+}
+
 export function verifyCashfreeWebhookSignature(signature: string, timestamp: string, rawBody: Buffer, secret: string): boolean {
   if (!signature || !timestamp || !rawBody.length || !secret || !/^\d{10,16}$/.test(timestamp)) return false;
   try {
@@ -350,7 +359,8 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     if (!config) return res.status(503).end();
     const signature = req.get('x-webhook-signature') || '';
     const timestamp = req.get('x-webhook-timestamp') || '';
-    if (!req.rawBody || !verifyCashfreeWebhookSignature(signature, timestamp, req.rawBody, config.secretKey)) {
+    if (!isCashfreeWebhookTimestampFresh(timestamp)
+      || !req.rawBody || !verifyCashfreeWebhookSignature(signature, timestamp, req.rawBody, config.secretKey)) {
       return res.status(401).json({ error: 'Invalid webhook signature.' });
     }
     const payload = req.body as Record<string, any>;
