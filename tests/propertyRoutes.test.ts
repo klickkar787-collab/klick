@@ -638,3 +638,53 @@ test('admin enquiry CSV export validates filters and returns a no-store CSV for 
     assert.ok(csv.includes('"Name","Phone","Enquiry Type","Requirement","Location","Budget","Status","Created At"'));
   });
 });
+
+test('public lead endpoints enforce independent five-attempt windows before payload validation', async () => {
+  const pool = {
+    connect: async () => {
+      throw new Error('Database should not be reached for malformed lead submissions');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const routes = [
+    { path: '/api/properties/enquiries', ip: '198.51.100.172' },
+    { path: '/api/properties/contact-leads', ip: '198.51.100.173' },
+    { path: '/api/properties/ai-leads', ip: '198.51.100.174' },
+  ];
+  try {
+    for (const route of routes) {
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        const response = await fetch(`${baseUrl}${route.path}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: baseUrl,
+            'X-Forwarded-For': route.ip,
+          },
+          body: JSON.stringify({}),
+        });
+        assert.equal(response.status, 400, `${route.path} attempt ${attempt} should reach payload validation`);
+      }
+      const limited = await fetch(`${baseUrl}${route.path}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: baseUrl,
+          'X-Forwarded-For': route.ip,
+        },
+        body: JSON.stringify({}),
+      });
+      assert.equal(limited.status, 429, `${route.path} should reject the sixth attempt`);
+    }
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
