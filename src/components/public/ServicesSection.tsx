@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatINR } from '../../utils/gstHelper';
 import {
-  FileText,
   CheckCircle2,
   ArrowRight,
   ShieldCheck,
@@ -17,7 +16,7 @@ import {
 } from 'lucide-react';
 
 export const ServicesSection: React.FC = () => {
-  const { services, openBookingForService } = useApp();
+  const { services, openBookingForService, setIsBookingModalOpen } = useApp();
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
   const categories = ['All', ...Array.from(new Set(services.map((s) => s.category)))];
@@ -54,16 +53,13 @@ export const ServicesSection: React.FC = () => {
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-12 space-y-3">
           <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest text-blue-700 bg-blue-100/70 px-3 py-1 rounded-full">
-            <span>Direct Factory Solutions</span>
-            <span>•</span>
-            <span>Noida & NCR</span>
+            <span>Explore KlickKar Services</span>
           </div>
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
             Our Core Industrial & Engineering Services
           </h2>
           <p className="text-sm sm:text-base text-slate-600">
-            Backed by Mitaksh Infra (OPC) Pvt Ltd. All solutions come with certified CAD designs,
-            100% genuine raw materials, strict timeline SLA, and GST input credit compliance.
+            Browse the currently published service categories. Share your requirements to receive details and a quotation based on the confirmed scope.
           </p>
         </div>
 
@@ -85,6 +81,22 @@ export const ServicesSection: React.FC = () => {
         </div>
 
         {/* Services Grid */}
+        {filteredServices.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+            <h3 className="text-lg font-bold text-slate-900">{services.length === 0 ? 'Services are being updated' : 'No services in this category'}</h3>
+            <p className="mx-auto mt-2 max-w-xl text-sm text-slate-600">
+              {services.length === 0
+                ? 'The service catalogue will appear here when verified details are published. You can still share a general project enquiry.'
+                : 'Try another category or view all currently published services.'}
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              {services.length > 0 && (
+                <button type="button" onClick={() => setSelectedCategory('All')} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">View all services</button>
+              )}
+              <button type="button" onClick={() => setIsBookingModalOpen(true)} className="rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-700">Send a general enquiry</button>
+            </div>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {filteredServices.map((service) => (
             <div
@@ -151,6 +163,7 @@ export const ServicesSection: React.FC = () => {
             </div>
           ))}
         </div>
+        )}
       </div>
     </section>
   );
