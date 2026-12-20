@@ -72,7 +72,7 @@ export function createAdminRouter(pool: Pool | null): Router {
       );
       return res.json({ users: result.rows.map(toPublicUser) });
     } catch (error) {
-      console.error('Admin user list failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Admin user list failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to load user accounts.' });
     }
   });
@@ -137,7 +137,7 @@ export function createAdminRouter(pool: Pool | null): Router {
       }
       return res.status(201).json({ user: toPublicUser(createdUser) });
     } catch (error) {
-      console.error('Admin user creation failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Admin user creation failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to create user account.' });
     }
   });
@@ -201,7 +201,7 @@ export function createAdminRouter(pool: Pool | null): Router {
         client.release();
       }
     } catch (error) {
-      console.error('Admin user status update failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Admin user status update failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to update account status.' });
     }
   });
@@ -239,7 +239,7 @@ export function createAdminRouter(pool: Pool | null): Router {
         client.release();
       }
     } catch (error) {
-      console.error('Admin password reset failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Admin password reset failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to reset account password.' });
     }
   });
@@ -294,7 +294,7 @@ export function createAdminRouter(pool: Pool | null): Router {
         client.release();
       }
     } catch (error) {
-      console.error('Admin user disable failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Admin user disable failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to disable user account.' });
     }
   });
