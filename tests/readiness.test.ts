@@ -62,3 +62,31 @@ test('concurrent readiness probes share a single database check', async () => {
   assert.equal(first.statusCode, 200);
   assert.equal(second.statusCode, 200);
 });
+
+
+test('readiness caches results for five seconds and refreshes at the TTL boundary', async () => {
+  const originalNow = Date.now;
+  let now = 100_000;
+  let calls = 0;
+  Date.now = () => now;
+  try {
+    const handler = createReadinessHandler(async () => {
+      calls += 1;
+      return true;
+    });
+
+    const first = await invoke(handler);
+    now += 4_999;
+    const cached = await invoke(handler);
+    assert.equal(first.statusCode, 200);
+    assert.equal(cached.statusCode, 200);
+    assert.equal(calls, 1, 'a probe within the cache window reuses the result');
+
+    now += 1;
+    const refreshed = await invoke(handler);
+    assert.equal(refreshed.statusCode, 200);
+    assert.equal(calls, 2, 'a probe at the TTL boundary refreshes the database check');
+  } finally {
+    Date.now = originalNow;
+  }
+});
