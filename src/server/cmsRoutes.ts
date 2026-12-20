@@ -66,6 +66,17 @@ function isOptionalUrl(value: unknown): boolean {
   }
 }
 
+function isOptionalHttpsUrl(value: unknown): boolean {
+  if (value === undefined || value === '') return true;
+  if (typeof value !== 'string' || value.length > 2048) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 function isService(value: unknown): boolean {
   if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'name', 'category', 'hsnSac', 'description', 'basePrice', 'unit', 'imageUrl', 'features', 'popular', 'itemType', 'inStock', 'priceOnRequest'])) return false;
   return isText(value.id, 120)
@@ -78,7 +89,7 @@ function isService(value: unknown): boolean {
     && value.basePrice >= 0
     && isText(value.unit, 80, true)
     && isText(value.imageUrl, 2048, true)
-    && isOptionalUrl(value.imageUrl)
+    && isOptionalHttpsUrl(value.imageUrl)
     && Array.isArray(value.features)
     && value.features.length <= 50
     && value.features.every((feature) => isText(feature, 500, true))
@@ -122,7 +133,7 @@ function isClient(value: unknown): boolean {
   if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'name', 'logoUrl', 'websiteUrl', 'active'])) return false;
   return isText(value.id, 120)
     && isText(value.name, 200)
-    && isOptionalUrl(value.logoUrl)
+    && isOptionalHttpsUrl(value.logoUrl)
     && isOptionalUrl(value.websiteUrl)
     && isOptionalBoolean(value.active);
 }
