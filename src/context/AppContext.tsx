@@ -283,6 +283,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Dynamic Services CMS
   const [services, setServices] = useState<ServiceItem[]>(() => {
+    if (!import.meta.env.DEV) return [];
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.SERVICES);
       return saved ? JSON.parse(saved) : INITIAL_SERVICES;
@@ -293,6 +294,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Dynamic Offers CMS
   const [offers, setOffers] = useState<OfferItem[]>(() => {
+    if (!import.meta.env.DEV) return [];
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.OFFERS);
       return saved ? JSON.parse(saved) : INITIAL_OFFERS;
@@ -770,8 +772,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setSiteContent((previous) => ({ ...previous, ...bundle.siteContent }));
           }
         }
-        // A successful empty response is safe to initialize from local defaults.
-        // A failed request must never unlock autosave and overwrite shared CMS data.
+        } else {
+          // No approved public bundle exists: never expose or publish local demo catalogue data.
+          setServices([]);
+          setOffers([]);
+          setSiteContent(INITIAL_SITE_CONTENT);
+        }
+        // Only a successful CMS response unlocks admin persistence.
         setCmsLoaded(true);
       })
       .catch(() => {
@@ -2094,8 +2101,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setUsers([]);
     setCurrentUser(null);
     setRole('customer');
-    setServices(INITIAL_SERVICES);
-    setOffers(INITIAL_OFFERS);
+    setServices(import.meta.env.DEV ? INITIAL_SERVICES : []);
+    setOffers(import.meta.env.DEV ? INITIAL_OFFERS : []);
     setSiteContent(INITIAL_SITE_CONTENT);
     setProviders(import.meta.env.DEV ? INITIAL_PROVIDERS : []);
     setBookings(import.meta.env.DEV ? INITIAL_BOOKINGS : []);

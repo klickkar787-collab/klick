@@ -1119,10 +1119,10 @@ export const INITIAL_OFFERS: OfferItem[] = [
 
 export const INITIAL_SITE_CONTENT: SiteContent = {
   heroTagline: 'NO FIKAR • JUST CLICK KAR',
-  heroHeadline: 'Engineering, Fabrication & Prefabrication Excellence',
-  heroSubheadline: 'From Heavy-Duty Insulated Porta Cabins & Automated Gates to Turnkey Civil Renovation — Delivered with Precision, Guaranteed Timelines, and 100% GST Invoicing across Noida & Delhi NCR.',
-  announcementBar: 'Mitaksh Infra (OPC) Pvt Ltd • ISO Certified Engineering • Noida & Delhi NCR',
-  aboutHeadline: 'Engineering Reliability & Modern Infrastructure Since 2025',
-  aboutDescription: 'KlickKar.com, a flagship brand of Mitaksh Infra (OPC) Private Limited, delivers integrated engineering fabrication, smart Italian automation, portable structures, and industrial facility solutions.',
-  footerNotice: 'Mitaksh Infra (OPC) Private Limited — Registered Office: House no 605, Plot no 4, Vill Sardarpur, Noida, UP – 201301. All projects protected under statutory contracts & GST guidelines.',
+  heroHeadline: 'Engineering Services & Property Enquiries',
+  heroSubheadline: 'Explore currently published services and property listings. Share your requirements for review and receive a quotation based on the confirmed scope.',
+  announcementBar: 'KlickKar • Service and Property Enquiries',
+  aboutHeadline: 'About KlickKar',
+  aboutDescription: 'KlickKar brings service enquiries and property listings together in one place. Explore the relevant category and share your requirements for review.',
+  footerNotice: 'KlickKar — Service enquiries and property listings. Project scope and commercial terms are confirmed in writing.',
 };
