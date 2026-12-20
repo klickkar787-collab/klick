@@ -228,3 +228,23 @@ test('CMS bundle rejects duplicate IDs in every rendered collection', () => {
   duplicateClient.siteContent.clients!.push({ ...duplicateClient.siteContent.clients![0] });
   assert.equal(isBundle(duplicateClient), false);
 });
+
+
+test('public CMS read fails closed when stored bundle does not match the published schema', async () => {
+  const pool = {
+    query: async () => ({ rows: [{ content: { services: [], offers: [], siteContent: { privateApiKey: 'must-not-be-served' } } }], rowCount: 1 }),
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/cms', createCmsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/cms`);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'Site content is temporarily unavailable.' });
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
