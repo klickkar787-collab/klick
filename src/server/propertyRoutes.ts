@@ -452,7 +452,7 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
       try {
         await pool.query(`INSERT INTO audit_log (actor_user_id, action, entity_type, metadata) VALUES ($1, 'lead.exported', 'lead', $2::jsonb)`,
           [res.locals.authUser.id, JSON.stringify({ source, status, searchApplied: Boolean(search), rowCount: rows.length })]);
-      } catch (auditError) { console.error('Lead export audit write failed:', auditError instanceof Error ? auditError.message : 'Unknown error'); }
+      } catch (auditError) { console.error('Lead export audit write failed:', auditError instanceof Error ? auditError.name : 'UnknownError'); }
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="klickkar-enquiries-${new Date().toISOString().slice(0, 10)}.csv"`);
