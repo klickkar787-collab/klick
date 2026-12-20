@@ -19,6 +19,7 @@ async function collectAssets(directory) {
 }
 
 const assets = await collectAssets(outputDirectory);
+if (assets.length === 0) throw new Error('No production client assets were found to inspect.');
 const leaks = [];
 for (const asset of assets) {
   const content = await readFile(asset, 'utf8');
