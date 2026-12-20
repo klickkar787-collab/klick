@@ -210,7 +210,7 @@ export function createAuthRouter(pool: Pool | null): Router {
         user: toPublicUser({ ...user, last_login_at: new Date() }),
       });
     } catch (error) {
-      console.error('Authentication login failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Authentication login failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
     }
   });
@@ -271,7 +271,7 @@ export function createAuthRouter(pool: Pool | null): Router {
       return res.status(201).json({ user: toPublicUser(user) });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
-      console.error('Authentication registration failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Authentication registration failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Account registration is temporarily unavailable.' });
     } finally {
       client?.release();
@@ -302,7 +302,7 @@ export function createAuthRouter(pool: Pool | null): Router {
       }
       return res.json({ user: toPublicUser(user) });
     } catch (error) {
-      console.error('Authentication session lookup failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Authentication session lookup failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
     }
   });
@@ -320,7 +320,7 @@ export function createAuthRouter(pool: Pool | null): Router {
           [hashSessionToken(token)],
         );
       } catch (error) {
-        console.error('Authentication logout failed:', error instanceof Error ? error.message : 'Unknown error');
+        console.error('Authentication logout failed:', error instanceof Error ? error.name : 'UnknownError');
         return res.status(503).json({ error: 'Could not end the session. Please try again.' });
       }
     }
@@ -354,7 +354,7 @@ export function requireAuthenticated(pool: Pool, allowedRoles?: UserRow['role'])
       res.locals.authUser = toPublicUser(user);
       return next();
     } catch (error) {
-      console.error('Authentication middleware failed:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('Authentication middleware failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
     }
   };
