@@ -108,12 +108,13 @@ async function createQuotation(client: PoolClient, input: NonNullable<ReturnType
      FROM bookings WHERE id=$1 FOR UPDATE`, [input.bookingId]);
   const booking = bookingResult.rows[0];
   if (!booking) return { kind: 'booking_not_found' as const };
-  if (!canAssignProviderToBooking(booking.status)) return { kind: 'booking_terminal' as const };
-  if (!booking.customer_name || !booking.customer_phone || !booking.location) return { kind: 'booking_incomplete' as const };
+  // Verify provider ownership before returning booking state or completeness details.
   if (actorRole === 'provider') {
     const assigned = await lockActiveProviderForAssignment(client, String(booking.assigned_provider_id || ''));
     if (!assigned || assigned.user_id !== actorId) return { kind: 'not_assigned' as const };
   }
+  if (!canAssignProviderToBooking(booking.status)) return { kind: 'booking_terminal' as const };
+  if (!booking.customer_name || !booking.customer_phone || !booking.location) return { kind: 'booking_incomplete' as const };
   const id = randomUUID();
   const quoteNumber = `KK-QT-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
   const metadata = {
@@ -475,7 +476,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         await client.query('ROLLBACK');
         if (result.kind === 'booking_not_found') return res.status(404).json({ error: 'Booking not found.' });
         if (result.kind === 'booking_terminal') return res.status(409).json({ error: 'Completed, cancelled or rejected bookings cannot receive new quotations.' });
-        if (result.kind === 'not_assigned') return res.status(403).json({ error: 'This booking is not assigned to your provider account.' });
+        if (result.kind === 'not_assigned') return res.status(404).json({ error: 'Booking not found.' });
         return res.status(400).json({ error: 'Booking needs customer name, phone and billing location before a quotation can be created.' });
       }
       await client.query('COMMIT');
