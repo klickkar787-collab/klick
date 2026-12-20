@@ -95,7 +95,7 @@ export const ContactSection: React.FC = () => {
                   <Phone className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="font-bold text-slate-900">Phone & WhatsApp:</div>
+                  <div className="font-bold text-slate-900">Phone:</div>
                   <a
                     href={`tel:${OFFICIAL_COMPANY_DETAILS.phone.replace(/\s+/g, '')}`}
                     className="text-blue-600 hover:underline font-semibold"

@@ -43,7 +43,7 @@ export const Hero: React.FC = () => {
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <button onClick={() => setIsBookingModalOpen(true)} className="flex cursor-pointer items-center gap-2 rounded-xl bg-blue-600 px-6 py-3.5 text-sm font-extrabold text-white shadow-lg transition-all hover:bg-blue-500"><span>Request Project Quotation</span><ArrowRight className="h-4 w-4" /></button>
               <button onClick={() => { setRole('customer'); setActiveNav('customer-portal'); }} className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-600 bg-slate-800 px-5 py-3.5 text-sm font-bold text-white transition-all hover:bg-slate-700"><span aria-hidden="true">👤</span><span>Open Customer Portal</span></button>
-              <button onClick={() => setIsTelegramModalOpen(true)} className="flex cursor-pointer items-center gap-2 rounded-xl bg-[#229ED9] px-5 py-3.5 text-sm font-bold text-white shadow-md transition-all hover:bg-[#1E88E5]"><Send className="h-4 w-4" /><span>Telegram Bot</span></button>
+              <button onClick={() => setIsTelegramModalOpen(true)} className="flex cursor-pointer items-center gap-2 rounded-xl bg-[#229ED9] px-5 py-3.5 text-sm font-bold text-white shadow-md transition-all hover:bg-[#1E88E5]"><Send className="h-4 w-4" /><span>Enquiry Assistant</span></button>
               <a href={`tel:${OFFICIAL_COMPANY_DETAILS.phone.replace(/\s+/g, '')}`} className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-3.5 text-sm font-semibold text-slate-300 transition-all hover:bg-slate-800"><PhoneCall className="h-4 w-4 text-emerald-400" /><span>Call {OFFICIAL_COMPANY_DETAILS.phone}</span></a>
             </div>
           </div>
