@@ -180,7 +180,12 @@ export function createCmsRouter(pool: Pool | null): Router {
       const result = await pool.query<{ content: Record<string, unknown> }>(
         "SELECT content FROM site_content WHERE content_key = 'public_bundle' AND is_public = true LIMIT 1",
       );
-      return res.json({ bundle: result.rows[0]?.content ?? null });
+      const content = result.rows[0]?.content ?? null;
+      if (content !== null && !isBundle(content)) {
+        console.error('Public CMS read rejected invalid stored bundle.');
+        return res.status(503).json({ error: 'Site content is temporarily unavailable.' });
+      }
+      return res.json({ bundle: content });
     } catch (error) {
       console.error('Public CMS read failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to load site content.' });
