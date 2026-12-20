@@ -19,16 +19,28 @@ function sameOrigin(req: Request): boolean {
   } catch { return false; }
 }
 
+export function validateCashfreePublicUrl(value: string, environment: string): string | null {
+  if (environment !== 'sandbox' && environment !== 'production') return null;
+  try {
+    const parsed = new URL(value.trim());
+    if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password
+      || parsed.pathname !== '/' || parsed.search || parsed.hash) return null;
+    const origin = parsed.origin;
+    if (environment === 'production' && origin !== 'https://www.klickkar.com') return null;
+    return origin;
+  } catch { return null; }
+}
+
 function cashfreeConfig() {
   const appId = process.env.CASHFREE_APP_ID?.trim();
   const secretKey = process.env.CASHFREE_SECRET_KEY;
   const environment = process.env.CASHFREE_ENV;
   if (process.env.CASHFREE_ENABLED !== 'true' || !appId || !secretKey
     || (environment !== 'sandbox' && environment !== 'production')) return null;
-  const publicUrl = process.env.PUBLIC_APP_URL || '';
-  if (environment === 'production' && publicUrl !== 'https://www.klickkar.com') return null;
+  const publicUrl = validateCashfreePublicUrl(process.env.PUBLIC_APP_URL || '', environment);
+  if (!publicUrl) return null;
   return {
-    appId, secretKey, environment,
+    appId, secretKey, environment, publicUrl,
     baseUrl: environment === 'production' ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg',
   };
 }
@@ -276,7 +288,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       if (!/^\d{10}$/.test(phone)) return await respond(400, { error: 'A valid 10-digit customer phone number is required on the account.' });
 
       const orderId = `kk_${Date.now()}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
-      const baseUrl = process.env.PUBLIC_APP_URL || `${req.protocol}://${req.get('host')}`;
+      const baseUrl = config.publicUrl;
       const order = await cashfreeFetch(config, '/orders', {
         method: 'POST',
         body: JSON.stringify({
