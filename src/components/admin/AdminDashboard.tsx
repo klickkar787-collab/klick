@@ -144,6 +144,7 @@ export const AdminDashboard: React.FC = () => {
   const [serviceFeatures, setServiceFeatures] = useState('');
   const [servicePopular, setServicePopular] = useState(false);
   const [servicePriceOnRequest, setServicePriceOnRequest] = useState(false);
+  const [serviceValidationError, setServiceValidationError] = useState('');
 
   // Offers Management States
   const [showOfferModal, setShowOfferModal] = useState(false);
@@ -332,6 +333,7 @@ export const AdminDashboard: React.FC = () => {
 
   // Handlers for Services
   const openNewServiceModal = () => {
+    setServiceValidationError('');
     setEditingService(null);
     setServiceName('');
     setServiceCategory('Prefabrication');
@@ -347,6 +349,7 @@ export const AdminDashboard: React.FC = () => {
   };
 
   const openEditServiceModal = (s: ServiceItem) => {
+    setServiceValidationError('');
     setEditingService(s);
     setServiceName(s.name);
     setServiceCategory(s.category);
@@ -363,34 +366,67 @@ export const AdminDashboard: React.FC = () => {
 
   const handleSaveService = (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanName = serviceName.trim();
+    const cleanCategory = serviceCategory.trim();
+    const cleanHsn = serviceHsn.trim();
+    const cleanUnit = serviceUnit.trim();
+    const cleanDescription = serviceDesc.trim();
+    const imageUrl = serviceImg.trim();
     const featArray = serviceFeatures
       .split('\n')
       .map((f) => f.trim())
       .filter(Boolean);
 
+    if (!cleanName || cleanName.length > 200) {
+      setServiceValidationError('Enter a service name (maximum 200 characters).');
+      return;
+    }
+    if (!cleanCategory || cleanCategory.length > 120 || cleanHsn.length > 40 || cleanUnit.length > 80 || cleanDescription.length > 4000) {
+      setServiceValidationError('Check category, HSN/SAC, pricing unit and description lengths.');
+      return;
+    }
+    if (!Number.isFinite(servicePrice) || servicePrice < 0) {
+      setServiceValidationError('Base price must be a valid non-negative amount.');
+      return;
+    }
+    if (imageUrl) {
+      try {
+        const parsedImageUrl = new URL(imageUrl);
+        if (parsedImageUrl.protocol !== 'https:' || parsedImageUrl.username || parsedImageUrl.password || imageUrl.length > 2048) throw new Error('invalid');
+      } catch {
+        setServiceValidationError('Use a valid public HTTPS image URL.');
+        return;
+      }
+    }
+    if (featArray.length > 50 || featArray.some((feature) => feature.length > 500)) {
+      setServiceValidationError('Add up to 50 features, with no more than 500 characters each.');
+      return;
+    }
+    setServiceValidationError('');
+
     if (editingService) {
       updateService({
         ...editingService,
-        name: serviceName,
-        category: serviceCategory,
-        hsnSac: serviceHsn,
+        name: cleanName,
+        category: cleanCategory,
+        hsnSac: cleanHsn,
         basePrice: Number(servicePrice),
-        unit: serviceUnit,
-        imageUrl: serviceImg || editingService.imageUrl,
-        description: serviceDesc,
+        unit: cleanUnit,
+        imageUrl: imageUrl || editingService.imageUrl,
+        description: cleanDescription,
         features: featArray,
         popular: servicePopular,
         priceOnRequest: servicePriceOnRequest,
       });
     } else {
       addService({
-        name: serviceName,
-        category: serviceCategory,
-        hsnSac: serviceHsn,
+        name: cleanName,
+        category: cleanCategory,
+        hsnSac: cleanHsn,
         basePrice: Number(servicePrice),
-        unit: serviceUnit,
-        imageUrl: serviceImg || 'https://images.unsplash.com/photo-1541888946425-d0fbb1861593?q=80&w=800',
-        description: serviceDesc,
+        unit: cleanUnit,
+        imageUrl: imageUrl || 'https://images.unsplash.com/photo-1541888946425-d0fbb1861593?q=80&w=800',
+        description: cleanDescription,
         features: featArray,
         popular: servicePopular,
         priceOnRequest: servicePriceOnRequest,
@@ -963,6 +999,10 @@ export const AdminDashboard: React.FC = () => {
             </button>
           </div>
 
+          <div className={`rounded-lg border px-3 py-2 text-xs font-semibold ${cmsSaveStatus === 'saved' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : cmsSaveStatus === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : cmsSaveStatus === 'saving' ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-slate-200 bg-slate-50 text-slate-600'}`} role="status">
+            {cmsSaveStatus === 'saved' ? 'Service changes synced to shared CMS.' : cmsSaveStatus === 'error' ? 'CMS save failed. Changes are not confirmed as saved.' : cmsSaveStatus === 'saving' ? 'Saving service changes…' : 'Changes will sync after saving.'}
+            {cmsSaveStatus === 'error' && <button type="button" onClick={retryCmsSave} className="ml-2 underline">Retry save</button>}
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {services.map((s) => (
               <div
@@ -2182,6 +2222,7 @@ export const AdminDashboard: React.FC = () => {
                 </label>
               </div>
 
+              {serviceValidationError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{serviceValidationError}</p>}
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
                 <button
                   type="button"
