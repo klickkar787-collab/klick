@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applySecurityHeaders } from '../src/server/securityHeaders.ts';
+import { applySecurityHeaders, noStore } from '../src/server/securityHeaders.ts';
 
 function collectHeaders(isSecure: boolean): Map<string, string> {
   const headers = new Map<string, string>();
@@ -37,4 +37,19 @@ test('report-only CSP allows known frontend dependencies without enforcing a bre
 test('HSTS is set only when the request is confirmed secure', () => {
   const headers = collectHeaders(true);
   assert.equal(headers.get('Strict-Transport-Security'), 'max-age=15552000');
+});
+
+
+test('private response middleware disables browser and intermediary caching', () => {
+  const headers = new Map<string, string>();
+  const response = {
+    setHeader(name: string, value: string | number | readonly string[]) {
+      headers.set(name, String(value));
+      return response;
+    },
+  };
+  let continued = false;
+  noStore({} as never, response as never, (() => { continued = true; }) as never);
+  assert.equal(headers.get('Cache-Control'), 'no-store');
+  assert.equal(continued, true);
 });
