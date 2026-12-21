@@ -30,6 +30,7 @@ test('report-only CSP allows known frontend dependencies without enforcing a bre
   assert.match(csp, /https:\/\/fonts\.googleapis\.com/);
   assert.match(csp, /https:\/\/fonts\.gstatic\.com/);
   assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /report-uri \/api\/security\/csp-report/);
   assert.doesNotMatch(csp, /upgrade-insecure-requests/);
 });
 
