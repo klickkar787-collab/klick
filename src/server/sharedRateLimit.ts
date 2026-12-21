@@ -81,8 +81,8 @@ export async function isSharedRateLimited(
     }
 
     const rawCount = result.rows[0]?.hit_count;
-    // A real INSERT ... RETURNING always yields a row; this also tolerates small test doubles.
-    if (rawCount === undefined) return false;
+    // Missing RETURNING data is an unexpected limiter failure; fail closed.
+    if (rawCount === undefined) return true;
     const hitCount = Number(rawCount);
     return !Number.isFinite(hitCount) || hitCount > maxAttempts;
   } catch (error) {
