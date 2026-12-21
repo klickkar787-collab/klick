@@ -12,6 +12,7 @@ const CSP_REPORT_ONLY = [
   "img-src 'self' data: blob: https:",
   // Report-only first: inventory any gateway or approved CMS origins before enforcing a narrower list.
   "connect-src 'self' https:",
+  "report-uri /api/security/csp-report",
   "frame-src 'self' https:",
 ].join('; ');
 
