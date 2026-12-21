@@ -55,7 +55,7 @@ export function cashfreeWebhookShouldRetrySettlement(kind: string): boolean {
 }
 
 export function isCashfreeWebhookTimestampFresh(timestamp: string, nowMs = Date.now(), toleranceMs = 5 * 60 * 1000): boolean {
-  if (!/^\d{10,16}$/.test(timestamp) || !Number.isFinite(nowMs) || !Number.isFinite(toleranceMs) || toleranceMs < 0) return false;
+  if (!/^\\d{10,16}$/.test(timestamp) || !Number.isFinite(nowMs) || !Number.isFinite(toleranceMs) || toleranceMs < 0) return false;
   const numericTimestamp = Number(timestamp);
   const timestampMs = timestamp.length === 10 ? numericTimestamp * 1000 : numericTimestamp;
   if (!Number.isFinite(timestampMs)) return false;
@@ -64,7 +64,7 @@ export function isCashfreeWebhookTimestampFresh(timestamp: string, nowMs = Date.
 }
 
 export function verifyCashfreeWebhookSignature(signature: string, timestamp: string, rawBody: Buffer, secret: string): boolean {
-  if (!signature || !timestamp || !rawBody.length || !secret || !/^\d{10,16}$/.test(timestamp)) return false;
+  if (!signature || !timestamp || !rawBody.length || !secret || !/^\\d{10,16}$/.test(timestamp)) return false;
   try {
     const expected = createHmac('sha256', secret).update(timestamp).update(rawBody).digest();
     const received = Buffer.from(signature, 'base64');
@@ -211,6 +211,10 @@ export async function acquireInvoiceCheckoutLock(pool: Pool, invoiceId: string):
 
 export function createCashfreeRouter(pool: Pool | null): Router {
   const router = Router();
+  router.use((_req: Request, res: Response, next: (error?: unknown) => void) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   if (!pool) {
     router.all('*', (_req, res) => res.status(503).json({ error: 'Payment service unavailable.' }));
     return router;
@@ -285,7 +289,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       const outstanding = Math.round((Number(invoice.total) - Number(paidResult.rows[0].paid)) * 100) / 100;
       if (!Number.isFinite(outstanding) || outstanding <= 0) return await respond(409, { error: 'No outstanding invoice balance remains.' });
       const phone = String(invoice.customer_phone || '').replace(/[^0-9]/g, '').slice(-10);
-      if (!/^\d{10}$/.test(phone)) return await respond(400, { error: 'A valid 10-digit customer phone number is required on the account.' });
+      if (!/^\\d{10}$/.test(phone)) return await respond(400, { error: 'A valid 10-digit customer phone number is required on the account.' });
 
       const orderId = `kk_${Date.now()}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
       const baseUrl = config.publicUrl;
@@ -343,7 +347,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     next();
   }, requireAuthenticated(pool), async (req: Request, res: Response) => {
     const orderId = typeof req.params.orderId === 'string' ? req.params.orderId : '';
-    if (!/^kk_\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).json({ error: 'Invalid payment order reference.' });
+    if (!/^kk_\\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).json({ error: 'Invalid payment order reference.' });
     const config = cashfreeConfig();
     if (!config) return res.status(503).json({ error: 'Online checkout is not enabled for this environment.' });
     try {
@@ -379,7 +383,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     const orderId = payload?.data?.order?.order_id;
     const paymentStatus = payload?.data?.payment?.payment_status;
     const cfPaymentId = payload?.data?.payment?.cf_payment_id;
-    if (typeof orderId !== 'string' || !/^kk_\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).end();
+    if (typeof orderId !== 'string' || !/^kk_\\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).end();
     if (paymentStatus !== 'SUCCESS') return res.status(200).json({ received: true });
     try {
       const verifiedOrder = await cashfreeFetch(config, `/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
