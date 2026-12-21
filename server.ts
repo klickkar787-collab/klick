@@ -31,7 +31,7 @@ app.use(securityHeaders);
 app.use('/api', noStore);
 
 // Lightweight liveness endpoint for Render health checks; intentionally exposes no service internals.
-app.get('/healthz', (_req: Request, res: Response) => {
+app.get('/healthz', noStore, (_req: Request, res: Response) => {
   return res.status(200).json({ status: 'ok' });
 });
 
