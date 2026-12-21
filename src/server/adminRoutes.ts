@@ -2,6 +2,7 @@ import { Router, Request, Response, RequestHandler } from 'express';
 import type { Pool } from 'pg';
 import { hashPassword } from './authCrypto.ts';
 import { requireAuthenticated } from './authRoutes.ts';
+import { getRuntimeDatabaseTargetStatus } from './runtimeDatabaseTarget.ts';
 
 type DbUser = {
   id: string;
@@ -61,6 +62,26 @@ export function createAdminRouter(pool: Pool | null): Router {
     ? requireAuthenticated(pool, 'admin')
     : (_req, res) => { res.status(503).json({ error: 'Authentication service is temporarily unavailable.' }); };
   router.use(adminOnly);
+
+  // Admin-only diagnostic: verify the app runtime is connected to its intended Neon branch.
+  // Never return the branch ID or connection string to the client.
+  router.get('/system/database-target', async (_req: Request, res: Response) => {
+    if (!pool) return res.status(503).json({ status: 'unavailable' });
+    try {
+      const target = await getRuntimeDatabaseTargetStatus(
+        pool,
+        process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID,
+      );
+      return res.status(target.connectedToExpectedBranch ? 200 : 503).json({
+        status: target.connectedToExpectedBranch ? 'verified' : 'unverified',
+        expectedBranchConfigured: target.expectedBranchConfigured,
+        connectedToExpectedBranch: target.connectedToExpectedBranch,
+      });
+    } catch (error) {
+      console.error('Admin database target check failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ status: 'unavailable' });
+    }
+  });
 
   router.get('/users', async (_req: Request, res: Response) => {
     if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
