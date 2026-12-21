@@ -52,6 +52,7 @@ test('readiness hides database errors and never returns connection details', asy
   assert.deepEqual(result, {
     statusCode: 503,
     body: { status: 'not_ready' },
+    headers: { 'Cache-Control': 'no-store' },
   });
   assert.doesNotMatch(JSON.stringify(result.body), /sensitive connection detail/);
 });
