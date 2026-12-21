@@ -37,6 +37,8 @@ export function createReadinessHandler(checkDatabase: DatabaseCheck): RequestHan
   }
 
   return async (_req, res) => {
+    // Readiness can change independently of the internal probe cache; intermediaries must not cache this response.
+    res.setHeader('Cache-Control', 'no-store');
     const ready = await isReady();
     return res.status(ready ? 200 : 503).json({
       status: ready ? 'ready' : 'not_ready',
