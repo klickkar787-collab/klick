@@ -13,6 +13,7 @@ import { createWorkflowRouter } from './src/server/workflowRoutes.ts';
 import { createCashfreeRouter } from './src/server/cashfreeRoutes.ts';
 import { normalizeCapturedLead, type CapturedLead } from './src/server/leadCapture.ts';
 import { securityHeaders } from './src/server/securityHeaders.ts';
+import { createCspReportRouter } from './src/server/cspReportRoutes.ts';
 import { isSharedRateLimited } from './src/server/sharedRateLimit.ts';
 
 dotenv.config();
@@ -45,6 +46,7 @@ app.use('/api/cms', createCmsRouter(pool));
 app.use('/api/properties', createPropertyRouter(pool));
 app.use('/api/workflows', createWorkflowRouter(pool));
 app.use('/api/cashfree', createCashfreeRouter(pool));
+app.use('/api/security/csp-report', createCspReportRouter(pool));
 
 const apiKey = process.env.GEMINI_API_KEY;
 let aiClient: GoogleGenAI | null = null;
