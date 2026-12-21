@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { checkDatabaseConnection, pool } from './src/server/db.ts';
 import { createReadinessHandler } from './src/server/readiness.ts';
+import { createLivenessHandler } from './src/server/liveness.ts';
 import { createAuthRouter } from './src/server/authRoutes.ts';
 import { createAdminRouter } from './src/server/adminRoutes.ts';
 import { createCmsRouter } from './src/server/cmsRoutes.ts';
@@ -31,9 +32,7 @@ app.use(securityHeaders);
 app.use('/api', noStore);
 
 // Lightweight liveness endpoint for Render health checks; intentionally exposes no service internals.
-app.get('/healthz', noStore, (_req: Request, res: Response) => {
-  return res.status(200).json({ status: 'ok' });
-});
+app.get('/healthz', createLivenessHandler());
 
 // Database readiness is separate from liveness; Render continues to use /healthz.
 app.get('/readyz', createReadinessHandler(checkDatabaseConnection));
