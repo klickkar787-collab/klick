@@ -573,3 +573,44 @@ test('runtime database target diagnostic is admin-only, no-store, and exposes no
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('runtime database target diagnostic fails closed when the runtime database query errors', async () => {
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('current_setting')) throw new Error('Simulated database connection failure');
+      return { rows: [adminRow] };
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/system/database-target`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { status: 'unavailable' });
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
