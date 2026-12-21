@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { Pool } from 'pg';
 import { hashPassword } from '../src/server/authCrypto.ts';
+import { verifyNeonBranchTarget } from './databaseTarget.ts';
 
 const connectionString = process.env.DATABASE_URL_DIRECT || process.env.DATABASE_URL;
 const email = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
@@ -23,6 +24,7 @@ const pool = new Pool({ connectionString: databaseUrl, max: 1, connectionTimeout
 async function main() {
   const client = await pool.connect();
   try {
+    await verifyNeonBranchTarget(client, 'Admin bootstrap');
     await client.query('BEGIN');
     await client.query("SELECT pg_advisory_xact_lock(hashtext('klickkar_admin_bootstrap'))");
     const existing = await client.query("SELECT id FROM user_accounts WHERE role = 'admin' LIMIT 1");

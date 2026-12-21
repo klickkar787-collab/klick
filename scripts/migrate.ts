@@ -4,6 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
+import { verifyNeonBranchTarget } from './databaseTarget.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const migrationsDir = path.resolve(here, '../db/migrations');
@@ -30,6 +31,7 @@ async function main() {
 
   const client = await pool.connect();
   try {
+    await verifyNeonBranchTarget(client, 'Database migrations');
     await client.query('BEGIN');
     await client.query("SELECT pg_advisory_xact_lock(hashtext('klickkar_schema_migrations'))");
     await client.query(`
