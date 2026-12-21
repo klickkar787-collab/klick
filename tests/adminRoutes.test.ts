@@ -513,3 +513,63 @@ test('admin account status change rolls back when its audit record cannot be wri
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('runtime database target diagnostic is admin-only, no-store, and exposes no branch identifier', async () => {
+  const expectedBranch = 'br-falling-thunder-a14kjtu7';
+  const previousExpectedBranch = process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
+  process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID = expectedBranch;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const queries: string[] = [];
+  const pool = {
+    query: async (sql: string) => {
+      queries.push(sql);
+      if (sql.includes('current_setting')) return { rows: [{ branch_id: expectedBranch }] };
+      return { rows: [adminRow] };
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const unauthenticated = await fetch(`${baseUrl}/api/admin/system/database-target`);
+    assert.equal(unauthenticated.status, 401);
+    assert.equal(unauthenticated.headers.get('cache-control'), 'no-store');
+    assert.equal(queries.some((sql) => sql.includes('current_setting')), false);
+
+    const authenticated = await fetch(`${baseUrl}/api/admin/system/database-target`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(authenticated.status, 200);
+    assert.equal(authenticated.headers.get('cache-control'), 'no-store');
+    const payload = await authenticated.json();
+    assert.deepEqual(payload, {
+      status: 'verified',
+      expectedBranchConfigured: true,
+      connectedToExpectedBranch: true,
+    });
+    assert.equal(JSON.stringify(payload).includes(expectedBranch), false);
+    assert.equal(queries.filter((sql) => sql.includes('current_setting')).length, 1);
+  } finally {
+    if (previousExpectedBranch === undefined) delete process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
+    else process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID = previousExpectedBranch;
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
