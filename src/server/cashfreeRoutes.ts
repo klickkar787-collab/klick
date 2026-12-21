@@ -2,6 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Router, Request, Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
+import { isSharedRateLimited } from './sharedRateLimit.ts';
 
 const API_VERSION = '2025-01-01';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -222,6 +223,9 @@ export function createCashfreeRouter(pool: Pool | null): Router {
 
   router.post('/orders', requireAuthenticated(pool), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (await isSharedRateLimited(pool, req, 'cashfree:orders', 15 * 60 * 1000, 10)) {
+      return res.status(429).json({ error: 'Too many checkout attempts. Please try again later.' });
+    }
     const user = res.locals.authUser;
     if (user.role !== 'customer') return res.status(403).json({ error: 'Customer sign-in is required to pay an invoice.' });
     const invoiceId = typeof req.body?.invoiceId === 'string' ? req.body.invoiceId.trim() : '';
@@ -346,6 +350,9 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     next();
   }, requireAuthenticated(pool), async (req: Request, res: Response) => {
+    if (await isSharedRateLimited(pool, req, 'cashfree:verify', 10 * 60 * 1000, 30)) {
+      return res.status(429).json({ error: 'Too many payment verification requests. Please try again later.' });
+    }
     const orderId = typeof req.params.orderId === 'string' ? req.params.orderId : '';
     if (!/^kk_\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).json({ error: 'Invalid payment order reference.' });
     const config = cashfreeConfig();
