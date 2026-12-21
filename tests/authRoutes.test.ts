@@ -191,9 +191,11 @@ test('login rechecks account status under lock before creating a session', async
     release: () => undefined,
   };
   const pool = {
-    query: async (sql: string) => sql.includes('FROM user_accounts')
-      ? { rows: [user], rowCount: 1 }
-      : { rows: [], rowCount: 0 },
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : sql.includes('FROM user_accounts')
+        ? { rows: [user], rowCount: 1 }
+        : { rows: [], rowCount: 0 },
     connect: async () => client,
   } as unknown as Pool;
 
@@ -241,7 +243,9 @@ test('login rejects a password hash changed before the account row is locked', a
     release: () => undefined,
   };
   const pool = {
-    query: async () => ({ rows: [user], rowCount: 1 }),
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [user], rowCount: 1 },
     connect: async () => client,
   } as unknown as Pool;
 
