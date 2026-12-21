@@ -3,6 +3,8 @@ import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import express from 'express';
 import { acquireInvoiceCheckoutLock, cashfreeWebhookShouldRetrySettlement, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl } from '../src/server/cashfreeRoutes.ts';
+import { createSessionToken, hashSessionToken } from '../src/server/authCrypto.ts';
+import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 test('Cashfree webhook signature verifies timestamp plus exact raw body', () => {
   const secret = 'sandbox-test-secret';
@@ -199,5 +201,72 @@ test('Cashfree webhook rejects an invalid signature before database or gateway a
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+  }
+});
+
+
+test('Cashfree checkout creation and verification are protected by shared rate limits', async () => {
+  const token = createSessionToken();
+  const rateLimitBuckets: string[] = [];
+  const user = {
+    id: '123e4567-e89b-42d3-a456-426614174000',
+    email: 'customer@example.com',
+    full_name: 'Test Customer',
+    phone: '9876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date(),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM user_sessions s')) {
+        assert.equal(values?.[0], hashSessionToken(token));
+        return { rows: [user] };
+      }
+      if (sql.includes('INSERT INTO rate_limit_counters')) {
+        rateLimitBuckets.push(String(values?.[0]));
+        return { rows: [{ hit_count: 999 }] };
+      }
+      throw new Error('Unexpected database query in rate-limit test');
+    },
+  } as any;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cashfree test server');
+  const origin = `http://127.0.0.1:${address.port}`;
+  const headers = {
+    'Content-Type': 'application/json',
+    Origin: origin,
+    Cookie: `${SESSION_COOKIE_NAME}=${token}`,
+  };
+
+  try {
+    const checkout = await fetch(`${origin}/api/cashfree/orders`, {
+      method: 'POST', headers, body: JSON.stringify({ invoiceId: 'not-reached' }),
+    });
+    assert.equal(checkout.status, 429);
+    assert.deepEqual(await checkout.json(), {
+      error: 'Too many checkout attempts. Please try again later.',
+    });
+
+    const verification = await fetch(
+      `${origin}/api/cashfree/verify/kk_1766000000000_abcdef0123456789`,
+      { method: 'POST', headers, body: '{}', },
+    );
+    assert.equal(verification.status, 429);
+    assert.deepEqual(await verification.json(), {
+      error: 'Too many payment verification requests. Please try again later.',
+    });
+    assert.deepEqual(rateLimitBuckets, ['cashfree:orders', 'cashfree:verify']);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
