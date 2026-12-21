@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import express from 'express';
+import type { Pool } from 'pg';
+import { createCspReportRouter, sanitizeCspReport } from '../src/server/cspReportRoutes.ts';
+
+test('CSP report sanitization drops full paths, query strings and source snippets', () => {
+  const reports = sanitizeCspReport({
+    'csp-report': {
+      'effective-directive': 'img-src',
+      disposition: 'report',
+      'status-code': 200,
+      'blocked-uri': 'https://images.example.test/private/photo.png?token=secret',
+      'document-uri': 'https://klickkar.com/account?email=private@example.test',
+      'source-file': 'https://klickkar.com/assets/app.js?session=secret',
+      'script-sample': 'private script contents',
+    },
+  });
+  assert.deepEqual(reports, [{
+    directive: 'img-src',
+    disposition: 'report',
+    statusCode: 200,
+    blockedUri: 'https://images.example.test',
+  }]);
+});
+
+test('CSP report endpoint accepts legacy report bodies and does not cache responses', async () => {
+  const pool = {
+    query: async () => ({ rows: [{ hit_count: 1 }], rowCount: 1 }),
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/security/csp-report', createCspReportRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CSP report test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/security/csp-report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/csp-report' },
+      body: JSON.stringify({ 'csp-report': { 'effective-directive': 'script-src', 'blocked-uri': 'inline' } }),
+    });
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
