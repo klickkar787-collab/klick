@@ -6,7 +6,12 @@ import { createReadinessHandler } from '../src/server/readiness.ts';
 async function invoke(handler: ReturnType<typeof createReadinessHandler>) {
   let statusCode = 0;
   let body: unknown;
+  const headers: Record<string, string> = {};
   const response = {
+    setHeader(name: string, value: string) {
+      headers[name] = value;
+      return this;
+    },
     status(code: number) {
       statusCode = code;
       return this;
@@ -18,7 +23,7 @@ async function invoke(handler: ReturnType<typeof createReadinessHandler>) {
   };
 
   await handler({} as Request, response as unknown as Response, () => {});
-  return { statusCode, body };
+  return { statusCode, body, headers };
 }
 
 test('readiness returns ready only when the database check succeeds', async () => {
@@ -26,6 +31,7 @@ test('readiness returns ready only when the database check succeeds', async () =
   assert.deepEqual(result, {
     statusCode: 200,
     body: { status: 'ready' },
+    headers: { 'Cache-Control': 'no-store' },
   });
 });
 
@@ -34,6 +40,7 @@ test('readiness returns a generic unavailable response when the database is not 
   assert.deepEqual(result, {
     statusCode: 503,
     body: { status: 'not_ready' },
+    headers: { 'Cache-Control': 'no-store' },
   });
 });
 
