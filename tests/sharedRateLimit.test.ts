@@ -47,6 +47,11 @@ test('shared limiter fails closed when PostgreSQL is unavailable', async () => {
   assert.equal(await isSharedRateLimited(brokenPool, requestFor('203.0.113.13'), 'public:chat', 600_000, 30), true);
 });
 
+test('shared limiter fails closed when PostgreSQL returns no counter row', async () => {
+  const emptyPool = { query: async () => ({ rows: [], rowCount: 0 }) } as unknown as Pool;
+  assert.equal(await isSharedRateLimited(emptyPool, requestFor('203.0.113.15'), 'auth:login', 900_000, 10), true);
+});
+
 test('successful login reset deletes only the active bucket for the client', async () => {
   const statements: string[] = [];
   const pool = { query: async (sql: string) => { statements.push(sql); return { rows: [], rowCount: 1 }; } } as unknown as Pool;
