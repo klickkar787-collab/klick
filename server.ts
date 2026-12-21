@@ -25,6 +25,8 @@ const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(securityHeaders);
+// API responses may contain account, enquiry, payment, or operational data; never cache them.
+app.use('/api', noStore);
 
 // Lightweight liveness endpoint for Render health checks; intentionally exposes no service internals.
 app.get('/healthz', (_req: Request, res: Response) => {
@@ -86,7 +88,7 @@ Important accuracy rules:
 `;
 
 // AI Chatbot Route
-app.post('/api/chat', noStore, async (req: Request, res: Response) => {
+app.post('/api/chat', async (req: Request, res: Response) => {
   if (await isSharedRateLimited(pool, req, 'public:chat', 10 * 60 * 1000, 30)) {
     return res.status(429).json({ error: 'Too many chat requests. Please try again in a few minutes.' });
   }
