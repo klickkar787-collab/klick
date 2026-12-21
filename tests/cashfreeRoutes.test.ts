@@ -32,6 +32,7 @@ test('Cashfree routes remain disabled when no database is configured', async () 
   try {
     const response = await fetch(`http://127.0.0.1:${address.port}/api/cashfree/orders`, { method: 'POST' });
     assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
