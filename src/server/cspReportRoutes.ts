@@ -28,10 +28,10 @@ export function sanitizeCspReport(value: unknown): Report[] {
 
   return reports.slice(0, 10).map((report) => {
     const sanitized: Report = {};
-    const directive = shortText(report['effective-directive'] ?? report['violated-directive'], 120);
+    const directive = shortText(report['effective-directive'] ?? report.effectiveDirective ?? report['violated-directive'], 120);
     const disposition = shortText(report.disposition, 24);
-    const statusCode = report['status-code'];
-    const blocked = shortText(report['blocked-uri'], 2048);
+    const statusCode = report['status-code'] ?? report.statusCode;
+    const blocked = shortText(report['blocked-uri'] ?? report.blockedURL, 2048);
     if (directive) sanitized.directive = directive;
     if (disposition) sanitized.disposition = disposition;
     if (typeof statusCode === 'number' && Number.isInteger(statusCode) && statusCode >= 0 && statusCode <= 999) {
