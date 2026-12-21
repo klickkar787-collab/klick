@@ -24,6 +24,27 @@ test('CSP report sanitization drops full paths, query strings and source snippet
   }]);
 });
 
+test('CSP report sanitization accepts modern Reporting API camelCase fields', () => {
+  const reports = sanitizeCspReport([{
+    type: 'csp-violation',
+    age: 12,
+    url: 'https://klickkar.com/private/page?session=secret',
+    body: {
+      effectiveDirective: 'connect-src',
+      disposition: 'report',
+      statusCode: 200,
+      blockedURL: 'https://api.example.test/private/path?token=secret',
+      sourceFile: 'https://klickkar.com/assets/private.js',
+    },
+  }]);
+  assert.deepEqual(reports, [{
+    directive: 'connect-src',
+    disposition: 'report',
+    statusCode: 200,
+    blockedUri: 'https://api.example.test',
+  }]);
+});
+
 test('CSP report endpoint accepts legacy report bodies and does not cache responses', async () => {
   const pool = {
     query: async () => ({ rows: [{ hit_count: 1 }], rowCount: 1 }),
