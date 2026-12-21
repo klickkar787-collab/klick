@@ -32,6 +32,11 @@ export function applySecurityHeaders(
   }
 }
  
+export function noStore(_req: Request, res: Response, next: NextFunction): void {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+}
+
 export function securityHeaders(req: Request, res: Response, next: NextFunction): void {
   applySecurityHeaders(res, req.secure);
   next();
