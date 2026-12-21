@@ -14,6 +14,8 @@ test('Cashfree webhook signature verifies timestamp plus exact raw body', () => 
   assert.equal(verifyCashfreeWebhookSignature(signature, timestamp, rawBody, secret), true);
   assert.equal(verifyCashfreeWebhookSignature(signature, timestamp, Buffer.from(rawBody.toString() + ' '), secret), false);
   assert.equal(verifyCashfreeWebhookSignature(signature, 'bad-timestamp', rawBody, secret), false);
+  assert.equal(verifyCashfreeWebhookSignature(`${signature}!`, timestamp, rawBody, secret), false, 'trailing invalid characters are rejected');
+  assert.equal(verifyCashfreeWebhookSignature(` ${signature}`, timestamp, rawBody, secret), false, 'non-canonical whitespace is rejected');
   assert.equal(verifyCashfreeWebhookSignature('invalid', timestamp, rawBody, secret), false);
 });
 

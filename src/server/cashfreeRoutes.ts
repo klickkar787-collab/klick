@@ -69,7 +69,9 @@ export function verifyCashfreeWebhookSignature(signature: string, timestamp: str
   try {
     const expected = createHmac('sha256', secret).update(timestamp).update(rawBody).digest();
     const received = Buffer.from(signature, 'base64');
-    return received.length === expected.length && timingSafeEqual(received, expected);
+    // Node's base64 decoder ignores some malformed characters; require canonical encoding.
+    if (received.length !== expected.length || received.toString('base64') !== signature) return false;
+    return timingSafeEqual(received, expected);
   } catch { return false; }
 }
 
