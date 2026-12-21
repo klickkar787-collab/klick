@@ -15,6 +15,7 @@ import { normalizeCapturedLead, type CapturedLead } from './src/server/leadCaptu
 import { noStore, securityHeaders } from './src/server/securityHeaders.ts';
 import { createCspReportRouter } from './src/server/cspReportRoutes.ts';
 import { isSharedRateLimited } from './src/server/sharedRateLimit.ts';
+import { apiNotFound } from './src/server/apiNotFound.ts';
 
 dotenv.config();
 
@@ -173,6 +174,9 @@ app.post('/api/chat', async (req: Request, res: Response) => {
     });
   }
 });
+
+// Return JSON for unknown API paths instead of falling through to the SPA document.
+app.use('/api', apiNotFound);
 
 // Vite middleware in dev or static files in production
 async function startServer() {
