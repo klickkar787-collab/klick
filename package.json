@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "db:migrate": "tsx scripts/migrate.ts",
-    "test": "tsx --test tests/indianMobile.test.ts tests/sharedRateLimit.test.ts tests/authCrypto.test.ts tests/authRoutes.test.ts tests/propertyRoutes.test.ts tests/cmsRoutes.test.ts tests/adminRoutes.test.ts tests/leadPreview.test.ts tests/leadCapture.test.ts tests/leadConversion.test.ts tests/workflowRoutes.test.ts tests/cashfreeRoutes.test.ts tests/securityHeaders.test.ts tests/cspReportRoutes.test.ts tests/readiness.test.ts tests/apiNotFound.test.ts",
+    "test": "tsx --test tests/indianMobile.test.ts tests/sharedRateLimit.test.ts tests/authCrypto.test.ts tests/authRoutes.test.ts tests/propertyRoutes.test.ts tests/cmsRoutes.test.ts tests/adminRoutes.test.ts tests/leadPreview.test.ts tests/leadCapture.test.ts tests/leadConversion.test.ts tests/workflowRoutes.test.ts tests/cashfreeRoutes.test.ts tests/securityHeaders.test.ts tests/cspReportRoutes.test.ts tests/readiness.test.ts tests/apiNotFound.test.ts tests/apiBodyParserError.test.ts",
     "db:bootstrap-admin": "tsx scripts/bootstrap-admin.ts"
   },
   "dependencies": {

@@ -16,6 +16,7 @@ import { noStore, securityHeaders } from './src/server/securityHeaders.ts';
 import { createCspReportRouter } from './src/server/cspReportRoutes.ts';
 import { isSharedRateLimited } from './src/server/sharedRateLimit.ts';
 import { apiNotFound } from './src/server/apiNotFound.ts';
+import { apiBodyParserError } from './src/server/apiBodyParserError.ts';
 
 dotenv.config();
 
@@ -175,6 +176,8 @@ app.post('/api/chat', async (req: Request, res: Response) => {
   }
 });
 
+// Normalize malformed/oversized API JSON errors before handling unknown API paths.
+app.use(apiBodyParserError);
 // Return JSON for unknown API paths instead of falling through to the SPA document.
 app.use('/api', apiNotFound);
 
