@@ -229,6 +229,19 @@ test('property create rejects malformed, blank and oversized image or feature en
   });
 });
 
+test('property create accepts decimal prices but rejects non-decimal numeric string formats', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` };
+    for (const askingPrice of ['0x10', '1e6', '+100', '1,000', '-100']) {
+      const response = await fetch(`${baseUrl}/api/properties`, {
+        method: 'POST', headers, body: JSON.stringify({ property: { ...propertyInput, askingPrice } }),
+      });
+      assert.equal(response.status, 400, `Expected ${askingPrice} to be rejected`);
+    }
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
+
 test('property create rejects non-numeric prices and credential-bearing image URLs', async () => {
   await withPropertyServer(async (baseUrl, poolState) => {
     const invalidPrice = await fetch(`${baseUrl}/api/properties`, {
