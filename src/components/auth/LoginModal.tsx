@@ -346,6 +346,7 @@ export const LoginModal: React.FC = () => {
                   <input
                     type="text"
                     value={regName}
+                    maxLength={160}
                     onChange={(e) => setRegName(e.target.value)}
                     required
                     placeholder="e.g. Ramesh Kumar"
@@ -360,6 +361,7 @@ export const LoginModal: React.FC = () => {
                   <input
                     type="tel"
                     value={regPhone}
+                    maxLength={40}
                     onChange={(e) => setRegPhone(e.target.value)}
                     required
                     placeholder="+91 98110 00000"
@@ -404,6 +406,7 @@ export const LoginModal: React.FC = () => {
                   <input
                     type="text"
                     value={regCompany}
+                    maxLength={160}
                     onChange={(e) => setRegCompany(e.target.value)}
                     placeholder="For B2B GST billing"
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
