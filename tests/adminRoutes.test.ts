@@ -754,3 +754,63 @@ test('admin user disable rolls back session revocation and provider deactivation
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('admin self-disable and malformed account IDs are rejected before opening a transaction', async () => {
+  let connectionAttempts = 0;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow] }),
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('Rejected admin account mutation must not open a transaction');
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const headers = {
+    'Content-Type': 'application/json',
+    Origin: baseUrl,
+    Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+  };
+
+  try {
+    const responses = await Promise.all([
+      fetch(`${baseUrl}/api/admin/users/${actorId}/status`, {
+        method: 'PATCH', headers, body: JSON.stringify({ status: 'Suspended' }),
+      }),
+      fetch(`${baseUrl}/api/admin/users/${actorId}`, { method: 'DELETE', headers }),
+      fetch(`${baseUrl}/api/admin/users/not-a-uuid/status`, {
+        method: 'PATCH', headers, body: JSON.stringify({ status: 'Disabled' }),
+      }),
+      fetch(`${baseUrl}/api/admin/users/not-a-uuid/password`, {
+        method: 'PATCH', headers, body: JSON.stringify({ password: 'a-valid-length-test-password' }),
+      }),
+      fetch(`${baseUrl}/api/admin/users/not-a-uuid`, { method: 'DELETE', headers }),
+    ]);
+
+    assert.deepEqual(responses.map((response) => response.status), [400, 400, 400, 400, 400]);
+    assert.ok(responses.every((response) => response.headers.get('cache-control') === 'no-store'));
+    assert.equal(connectionAttempts, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
