@@ -109,7 +109,7 @@ export function createAdminRouter(pool: Pool | null): Router {
     const companyName = typeof body?.companyName === 'string' ? body.companyName.trim() : null;
     const role = body?.role === 'provider' || body?.role === 'customer' ? body.role : null;
 
-    if (!name || name.length > 160 || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !role) {
+    if (!name || name.length > 160 || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length > 40 || (companyName !== null && companyName.length > 160) || !role) {
       return res.status(400).json({ error: 'Enter a valid name, email, and account role.' });
     }
     if (password.length < 12 || password.length > 256) {
