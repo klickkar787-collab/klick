@@ -469,3 +469,26 @@ test('duplicate customer registration rolls back without creating a session', as
     assert.equal(releaseCalls, 1);
   }, '127.0.0.10', pool);
 });
+
+test('logout database failure keeps the session cookie intact and returns no-store', async () => {
+  const pool = {
+    query: async () => { throw new Error('simulated session revocation failure'); },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=session-that-could-not-be-revoked`,
+      },
+    });
+
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+      error: 'Could not end the session. Please try again.',
+    });
+    assert.equal(response.headers.get('set-cookie'), null);
+  }, '127.0.0.11', pool);
+});
