@@ -425,3 +425,47 @@ test('auth registration and logout reject untrusted Origin before database acces
     }
   });
 });
+
+test('duplicate customer registration rolls back without creating a session', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes('INSERT INTO user_accounts')) return { rows: [], rowCount: 0 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releaseCalls += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({
+        name: 'Existing Customer',
+        email: 'existing@example.test',
+        phone: '+91 9876543210',
+        password: 'a-long-test-password',
+      }),
+    });
+
+    assert.equal(response.status, 409);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+      error: 'An account with this email already exists. Please log in.',
+    });
+    assert.ok(statements.includes('BEGIN'));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
+    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.some((sql) => sql.includes('INSERT INTO user_sessions')), false);
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(releaseCalls, 1);
+  }, '127.0.0.10', pool);
+});
