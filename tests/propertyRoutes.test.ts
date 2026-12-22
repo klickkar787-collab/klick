@@ -248,6 +248,22 @@ test('property mutations reject missing or non-canonical Origin values before da
   });
 });
 
+test('property create rejects non-object property payloads before opening a database transaction', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` };
+    for (const property of [[], null, 'not-an-object']) {
+      const response = await fetch(`${baseUrl}/api/properties`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ property }),
+      });
+      assert.equal(response.status, 400);
+      assert.match(response.headers.get('cache-control') || '', /no-store/);
+    }
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
+
 test('property create rejects oversized or malformed image and feature arrays', async () => {
   await withPropertyServer(async (baseUrl, poolState) => {
     const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` };
