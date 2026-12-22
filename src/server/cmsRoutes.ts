@@ -196,6 +196,7 @@ export function createCmsRouter(pool: Pool | null): Router {
   const router = Router();
 
   router.get('/', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
     if (!pool) return res.status(503).json({ error: 'CMS service is temporarily unavailable.' });
     try {
       const result = await pool.query<{ content: Record<string, unknown> }>(
