@@ -54,6 +54,25 @@ test('auth login rejects missing or mismatched Origin before database access', a
       body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
     });
     assert.equal(sameHostWrongScheme.status, 403);
+
+    const originsWithUnexpectedComponents = [
+      `${baseUrl}/unexpected-path`,
+      `${baseUrl}?next=attacker`,
+      'null',
+      baseUrl.replace('http://', 'http://user@'),
+    ];
+    const malformedOriginResponses = await Promise.all(originsWithUnexpectedComponents.map((origin) =>
+      fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: origin,
+        },
+        body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
+      }),
+    ));
+    assert.deepEqual(malformedOriginResponses.map((response) => response.status), [403, 403, 403, 403]);
+    assert.ok(malformedOriginResponses.every((response) => response.headers.get('cache-control') === 'no-store'));
   });
 });
 
