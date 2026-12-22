@@ -176,6 +176,7 @@ test('admin property update rejects an invalid UUID before database writes', asy
       body: JSON.stringify({ property: propertyInput }),
     });
     assert.equal(response.status, 400);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
     assert.equal(poolState.getConnectCalls(), 0);
   });
 });
