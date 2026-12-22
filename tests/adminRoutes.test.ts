@@ -11,6 +11,7 @@ const actorId = '223e4567-e89b-42d3-a456-426614174001';
 
 test('admin cannot disable the last active administrator', async () => {
   const clientQueries: string[] = [];
+  let releasedConnections = 0;
   const adminRow = {
     id: actorId,
     email: 'admin@example.test',
@@ -31,7 +32,7 @@ test('admin cannot disable the last active administrator', async () => {
         if (sql.includes('SELECT id FROM user_accounts')) return { rows: [{ id: adminId }], rowCount: 1 };
         return { rows: [], rowCount: 1 };
       },
-      release: () => undefined,
+      release: () => { releasedConnections += 1; },
     }),
   } as unknown as Pool;
 
@@ -67,7 +68,11 @@ test('admin cannot disable the last active administrator', async () => {
       },
     });
     assert.equal(disableResponse.status, 409);
+    assert.equal(disableResponse.headers.get('cache-control'), 'no-store');
     assert.equal(clientQueries.some((sql) => sql.includes("UPDATE user_accounts SET status = 'disabled'")), false);
+    assert.equal(clientQueries.filter((sql) => sql === 'ROLLBACK').length, 2);
+    assert.equal(clientQueries.includes('COMMIT'), false);
+    assert.equal(releasedConnections, 2);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
