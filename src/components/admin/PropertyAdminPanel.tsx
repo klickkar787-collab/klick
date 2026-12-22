@@ -42,7 +42,7 @@ function isValidHttpsUrl(value: string): boolean {
 function priceLabel(value: number | null): string {
   return value === null || !Number.isFinite(value) || value <= 0
     ? 'Price on Request'
-    : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value);
+    : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
 }
 
 export const PropertyAdminPanel: React.FC = () => {
