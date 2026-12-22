@@ -43,10 +43,28 @@ export const TelegramBotModal: React.FC = () => {
   ]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const pendingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const interactionGenerationRef = useRef(0);
+
+  const cancelPendingUiWork = () => {
+    interactionGenerationRef.current += 1;
+    if (pendingTimeoutRef.current !== null) {
+      clearTimeout(pendingTimeoutRef.current);
+      pendingTimeoutRef.current = null;
+    }
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  useEffect(() => () => {
+    interactionGenerationRef.current += 1;
+    if (pendingTimeoutRef.current !== null) {
+      clearTimeout(pendingTimeoutRef.current);
+      pendingTimeoutRef.current = null;
+    }
+  }, []);
 
   if (!isTelegramModalOpen) return null;
 
@@ -55,12 +73,15 @@ export const TelegramBotModal: React.FC = () => {
 
   const handleSend = async () => {
     if (!inputVal.trim() || isSubmitting || step >= 5) return;
+    const interactionGeneration = interactionGenerationRef.current;
     const userText = inputVal.trim();
     setInputVal('');
     setMessages((prev) => [...prev, { sender: 'user', text: userText, time: getTime() }]);
     if (step === 4) setIsSubmitting(true);
 
-    setTimeout(async () => {
+    pendingTimeoutRef.current = setTimeout(async () => {
+      pendingTimeoutRef.current = null;
+      if (interactionGeneration !== interactionGenerationRef.current) return;
       if (step === 0) {
         setFormData((prev) => ({ ...prev, name: userText }));
         setMessages((prev) => [...prev, { sender: 'bot', text: `Pleasure to connect with you, ${userText}! What is your 10-digit mobile number?`, time: getTime() }]);
@@ -93,20 +114,26 @@ export const TelegramBotModal: React.FC = () => {
             budget: finalData.budget,
             initialMessage: `Website enquiry assistant submission. Service: ${finalData.serviceRequired}. Customer-provided budget: ${finalData.budget}.`,
           });
+          if (interactionGeneration !== interactionGenerationRef.current) return;
           setFormData(finalData);
           setMessages((prev) => [...prev, { sender: 'bot', text: `Thank you, ${finalData.name}! Your enquiry has been saved for the KlickKar team. Reference: KK-ENQ-${lead.id.slice(0, 8).toUpperCase()}. This is not a confirmed booking. No Telegram message was sent.`, time: getTime() }]);
           setStep(5);
         } catch (error) {
+          if (interactionGeneration !== interactionGenerationRef.current) return;
           setInputVal(userText);
           setMessages((prev) => [...prev, { sender: 'bot', text: error instanceof Error ? error.message : 'Unable to save your enquiry. Please try again.', time: getTime() }]);
         } finally {
-          setIsSubmitting(false);
+          if (interactionGeneration === interactionGenerationRef.current) {
+            setIsSubmitting(false);
+          }
         }
       }
     }, 600);
   };
 
   const handleReset = () => {
+    cancelPendingUiWork();
+    setIsSubmitting(false);
     setStep(0);
     setFormData({
       name: '',
@@ -150,13 +177,18 @@ export const TelegramBotModal: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={handleReset}
-              className="p-1.5 text-sky-100 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+              disabled={isSubmitting}
+              className="p-1.5 text-sky-100 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               title="Reset Chat"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
             <button
-              onClick={() => setIsTelegramModalOpen(false)}
+              onClick={() => {
+                cancelPendingUiWork();
+                setIsSubmitting(false);
+                setIsTelegramModalOpen(false);
+              }}
               className="p-1.5 text-sky-100 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
