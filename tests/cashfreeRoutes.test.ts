@@ -261,6 +261,60 @@ test('Cashfree checkout rejects invalid invoice input before shared rate-limit d
   }
 });
 
+test('Cashfree verification rejects malformed order references before shared rate-limit database access', async () => {
+  const token = createSessionToken();
+  const user = {
+    id: '123e4567-e89b-42d3-a456-426614174000',
+    email: 'customer@example.com',
+    full_name: 'Test Customer',
+    phone: '9876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date(),
+    last_login_at: null,
+  };
+  let rateLimitQueries = 0;
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM user_sessions s')) {
+        assert.equal(values?.[0], hashSessionToken(token));
+        return { rows: [user] };
+      }
+      if (sql.includes('INSERT INTO rate_limit_counters')) {
+        rateLimitQueries += 1;
+        return { rows: [{ hit_count: 1 }] };
+      }
+      throw new Error('Unexpected database query in invalid verification test');
+    },
+  } as any;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cashfree test server');
+  const origin = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${origin}/api/cashfree/verify/not-a-valid-order`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: origin,
+        Cookie: `${SESSION_COOKIE_NAME}=${token}`,
+      },
+      body: '{}',
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: 'Invalid payment order reference.' });
+    assert.equal(rateLimitQueries, 0, 'malformed order references must not consume a shared rate-limit query');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('Cashfree checkout creation and verification are protected by shared rate limits', async () => {
   const token = createSessionToken();
   const rateLimitBuckets: string[] = [];
