@@ -253,7 +253,7 @@ export const PropertyAdminPanel: React.FC = () => {
                 <input value={form.builtUpArea} onChange={(e) => setField('builtUpArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 2,000 sq ft" />
               </label>
               <label className="text-xs font-bold text-slate-700">Asking price (₹)
-                <input type="number" inputMode="numeric" min="0" max="999999999999" step="0.01" value={form.askingPrice ?? ''} onChange={(e) => setField('askingPrice', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Blank / 0 = Price on Request" />
+                <input type="number" inputMode="decimal" min="0" max="999999999999" step="0.01" value={form.askingPrice ?? ''} onChange={(e) => setField('askingPrice', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Blank / 0 = Price on Request" />
               </label>
               <label className="text-xs font-bold text-slate-700">Availability
                 <input readOnly value="Available for Sale" className="mt-1 w-full border rounded-lg p-2.5 bg-slate-50 font-normal" />
