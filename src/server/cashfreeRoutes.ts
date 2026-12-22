@@ -353,7 +353,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     next();
   }, requireAuthenticated(pool), async (req: Request, res: Response) => {
     const orderId = typeof req.params.orderId === 'string' ? req.params.orderId : '';
-    if (!/^kk_\\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).json({ error: 'Invalid payment order reference.' });
+    if (!/^kk_\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).json({ error: 'Invalid payment order reference.' });
     if (await isSharedRateLimited(pool, req, 'cashfree:verify', 10 * 60 * 1000, 30)) {
       return res.status(429).json({ error: 'Too many payment verification requests. Please try again later.' });
     }
