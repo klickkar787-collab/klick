@@ -194,6 +194,32 @@ test('admin property create rejects a mismatched Origin before database writes',
 });
 
 
+test('property create rejects missing or non-canonical Origin values before database writes', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const headers = {
+      'Content-Type': 'application/json',
+      Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+    };
+    const invalidOrigins = [
+      undefined,
+      `${baseUrl}/unexpected-path`,
+      `${baseUrl}?unexpected=query`,
+      `https://user:password@${new URL(baseUrl).host}`,
+    ];
+
+    for (const origin of invalidOrigins) {
+      const requestHeaders = origin === undefined ? headers : { ...headers, Origin: origin };
+      const response = await fetch(`${baseUrl}/api/properties`, {
+        method: 'POST',
+        headers: requestHeaders,
+        body: JSON.stringify({ property: propertyInput }),
+      });
+      assert.equal(response.status,  403, `Expected Origin ${origin ?? '(missing)'} to be rejected`);
+    }
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
+
 test('property create rejects oversized or malformed image and feature arrays', async () => {
   await withPropertyServer(async (baseUrl, poolState) => {
     const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` };
