@@ -716,6 +716,19 @@ test('customer registration rejects invalid input before rate limiting or databa
         phone: '+91 9876543210',
         password: 'a-long-test-password',
       },
+      {
+        name: 'Oversized Phone',
+        email: 'oversized-phone@example.test',
+        phone: '9'.repeat(41),
+        password: 'a-long-test-password',
+      },
+      {
+        name: 'Oversized Company',
+        email: 'oversized-company@example.test',
+        phone: '+91 9876543210',
+        companyName: 'C'.repeat(161),
+        password: 'a-long-test-password',
+      },
     ];
 
     for (const body of invalidRequests) {
