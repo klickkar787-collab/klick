@@ -1120,3 +1120,67 @@ test('AI lead capture returns the existing recent lead without inserting duplica
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('non-admin accounts cannot read or mutate the admin property inventory', async () => {
+  let authenticationLookups = 0;
+  let transactionAttempts = 0;
+  const providerRow = {
+    id: '323e4567-e89b-42d3-a456-426614174002',
+    email: 'provider@example.test',
+    full_name: 'Test Provider',
+    phone: null,
+    company_name: null,
+    role: 'provider',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) {
+        authenticationLookups += 1;
+        return { rows: [providerRow] };
+      }
+      throw new Error('Non-admin request must not reach the property inventory query');
+    },
+    connect: async () => {
+      transactionAttempts += 1;
+      throw new Error('Non-admin request must not open a property mutation transaction');
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const inventory = await fetch(`${baseUrl}/api/properties/admin`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=provider-session` },
+    });
+    assert.equal(inventory.status, 403);
+    assert.match(inventory.headers.get('cache-control') || '', /no-store/);
+    assert.equal(authenticationLookups, 1);
+
+    const mutation = await fetch(`${baseUrl}/api/properties`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=provider-session`,
+      },
+      body: JSON.stringify({ property: propertyInput }),
+    });
+    assert.equal(mutation.status, 403);
+    assert.match(mutation.headers.get('cache-control') || '', /no-store/);
+    assert.equal(authenticationLookups, 2);
+    assert.equal(transactionAttempts, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
