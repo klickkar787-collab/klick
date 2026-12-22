@@ -732,3 +732,38 @@ test('customer registration rejects invalid input before rate limiting or databa
     assert.equal(connectionAttempts, 0);
   }, '127.0.0.16', pool);
 });
+
+test('login rejects malformed input before shared rate-limit database access', async () => {
+  let rateLimitQueries = 0;
+  const pool = {
+    query: async () => {
+      rateLimitQueries += 1;
+      return { rows: [{ hit_count: 1 }], rowCount: 1 };
+    },
+    connect: async () => {
+      throw new Error('database connection must not be acquired for invalid login input');
+    },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const invalidBodies = [
+      null,
+      { email: 'not-an-email', password: 'a-very-long-test-password' },
+      { email: 'valid@example.test', password: 'short' },
+      { email: '', password: 'a-very-long-test-password' },
+    ];
+
+    for (const body of invalidBodies) {
+      const response = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, 400);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal(response.headers.get('set-cookie'), null);
+    }
+
+    assert.equal(rateLimitQueries, 0, 'malformed login requests must not consume shared rate-limit queries');
+  }, '127.0.0.17', pool);
+});
