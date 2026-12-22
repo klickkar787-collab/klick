@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+      - security-hardening-dev
 
 # Cancel superseded runs on the same branch or pull request.
 concurrency:
