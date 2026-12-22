@@ -18,6 +18,7 @@ import { createCspReportRouter } from './src/server/cspReportRoutes.ts';
 import { isSharedRateLimited } from './src/server/sharedRateLimit.ts';
 import { apiNotFound } from './src/server/apiNotFound.ts';
 import { apiBodyParserError } from './src/server/apiBodyParserError.ts';
+import { sanitizeChatHistory } from './src/server/chatHistory.ts';
 
 dotenv.config();
 
@@ -103,14 +104,11 @@ app.post('/api/chat', async (req: Request, res: Response) => {
     if (aiClient) {
       const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
 
-      if (Array.isArray(history)) {
-        for (const item of history.slice(-8)) {
-          if (!item || typeof item.text !== 'string' || !item.text.trim()) continue;
-          contents.push({
-            role: item.role === 'user' ? 'user' : 'model',
-            parts: [{ text: item.text.slice(0, 4000) }],
-          });
-        }
+      for (const item of sanitizeChatHistory(history)) {
+        contents.push({
+          role: item.role,
+          parts: [{ text: item.text }],
+        });
       }
 
       contents.push({
