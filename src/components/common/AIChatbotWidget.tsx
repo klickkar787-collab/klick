@@ -46,6 +46,7 @@ export const AIChatbotWidget: React.FC = () => {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const submissionInFlightRef = useRef(false);
+  const requestGenerationRef = useRef(0);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -65,6 +66,7 @@ export const AIChatbotWidget: React.FC = () => {
     const text = (textToSend || input).trim();
     if (!text || submissionInFlightRef.current) return;
     submissionInFlightRef.current = true;
+    const requestGeneration = requestGenerationRef.current;
 
     setInput('');
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -90,6 +92,7 @@ export const AIChatbotWidget: React.FC = () => {
       });
 
       const data = await res.json();
+      if (requestGeneration !== requestGenerationRef.current) return;
       const replyText = data.reply || 'Thank you for reaching out. Our engineering team is available at +91 96546 10640.';
 
       const updatedLead = data.extractedLead
@@ -121,6 +124,7 @@ export const AIChatbotWidget: React.FC = () => {
       };
       saveAiChatSession(sessionObj);
     } catch (err) {
+      if (requestGeneration !== requestGenerationRef.current) return;
       console.error('Failed to call AI chat endpoint:', err);
       const fallbackReply = 'Namaste! We are glad to help. Please feel free to call our Noida engineering desk at +91 96546 10640 or share your project details for review.';
       setMessages((prev) => [
@@ -132,8 +136,10 @@ export const AIChatbotWidget: React.FC = () => {
         },
       ]);
     } finally {
-      submissionInFlightRef.current = false;
-      setLoading(false);
+      if (requestGeneration === requestGenerationRef.current) {
+        submissionInFlightRef.current = false;
+        setLoading(false);
+      }
     }
   };
 
@@ -185,6 +191,9 @@ export const AIChatbotWidget: React.FC = () => {
             </span>
             <button
               onClick={() => {
+                requestGenerationRef.current += 1;
+                submissionInFlightRef.current = false;
+                setLoading(false);
                 setMessages([
                   {
                     role: 'model',
