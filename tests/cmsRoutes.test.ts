@@ -359,6 +359,7 @@ test('public CMS read fails closed when stored bundle does not match the publish
   try {
     const response = await fetch(`http://127.0.0.1:${address.port}/api/cms`);
     assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), { error: 'Site content is temporarily unavailable.' });
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
