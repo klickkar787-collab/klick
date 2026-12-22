@@ -421,7 +421,7 @@ test('CMS admin write rolls back and releases its client when the content upsert
     }),
     connect: async () => ({
       query: async (sql: string) => {
-        statements.push(sql.replace(/\\s+/g, ' ').trim().match(/^INSERT INTO ([\\w]+)/)?.[1] ?? sql.trim());
+        statements.push(sql.replace(/\s+/g, ' ').trim().match(/^INSERT INTO ([\w]+)/)?.[1] ?? sql.trim());
         if (sql.includes('INSERT INTO site_content')) throw new Error('simulated content upsert failure');
         return { rows: [], rowCount: 1 };
       },
