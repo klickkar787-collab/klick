@@ -27,6 +27,14 @@ async function withAuthServer(run: (baseUrl: string) => Promise<void>, clientHos
 }
 
 test('auth login rejects missing or mismatched Origin before database access', async () => {
+  let databaseConnections = 0;
+  const pool = {
+    connect: async () => {
+      databaseConnections += 1;
+      throw new Error('Origin validation must run before database access');
+    },
+  } as unknown as Pool;
+
   await withAuthServer(async (baseUrl) => {
     const missingOrigin = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
@@ -73,7 +81,8 @@ test('auth login rejects missing or mismatched Origin before database access', a
     ));
     assert.deepEqual(malformedOriginResponses.map((response) => response.status), [403, 403, 403, 403]);
     assert.ok(malformedOriginResponses.every((response) => response.headers.get('cache-control') === 'no-store'));
-  });
+    assert.equal(databaseConnections, 0);
+  }, '127.0.0.1', pool);
 });
 
 test('auth endpoints fail closed when the database is not configured', async () => {
