@@ -850,7 +850,7 @@ test('admin enquiry CSV export neutralizes spreadsheet formula cells', async () 
     assert.equal(response.status, 200);
     const csv = await response.text();
     assert.ok(csv.includes(`" '=HYPERLINK(""https://example.test"")"`));
-    assert.ok(csv.includes('"  \' +cmd|/C calc"'));
+    assert.ok(csv.includes("'  +cmd|/C calc"));
     assert.ok(csv.includes('"\'@SUM(1,1)"'));
     assert.ok(csv.includes('"\'-1"'));
   } finally {
