@@ -52,6 +52,7 @@ export const PropertyAdminPanel: React.FC = () => {
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [visibilityChangeId, setVisibilityChangeId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -154,6 +155,19 @@ export const PropertyAdminPanel: React.FC = () => {
     }
   };
 
+  const togglePublished = async (property: PropertyListing) => {
+    if (visibilityChangeId || deletingId) return;
+    setVisibilityChangeId(property.id);
+    setError('');
+    try {
+      await updateProperty({ ...property, isPublished: !property.isPublished });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Property visibility update nahi ho payi.');
+    } finally {
+      setVisibilityChangeId(null);
+    }
+  };
+
   const setField = <K extends keyof PropertyForm>(key: K, value: PropertyForm[K]) => {
     setForm((previous) => ({ ...previous, [key]: value }));
   };
@@ -192,7 +206,16 @@ export const PropertyAdminPanel: React.FC = () => {
               {property.isSample && <p className="text-[10px] text-amber-800 font-semibold">Demo Showcase / Reference Architecture</p>}
               <div className="flex gap-2 pt-2">
                 <button type="button" onClick={() => openEdit(property)} className="flex-1 px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">Edit</button>
-                <button type="button" onClick={() => remove(property)} disabled={deletingId !== null} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">{deletingId === property.id ? 'Deleting…' : 'Delete'}</button>
+                <button
+                  type="button"
+                  onClick={() => void togglePublished(property)}
+                  disabled={visibilityChangeId !== null || deletingId !== null}
+                  aria-label={property.isPublished ? `Unpublish ${property.title}` : `Publish ${property.title}`}
+                  className="flex-1 px-3 py-2 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {visibilityChangeId === property.id ? 'Updating…' : property.isPublished ? 'Unpublish' : 'Publish'}
+                </button>
+                <button type="button" onClick={() => remove(property)} disabled={deletingId !== null || visibilityChangeId !== null} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">{deletingId === property.id ? 'Deleting…' : 'Delete'}</button>
               </div>
             </div>
           </article>
