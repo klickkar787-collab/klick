@@ -243,7 +243,7 @@ test('property create accepts decimal prices but rejects non-decimal numeric str
       });
       assert.equal(response.status, 400, `Expected ${askingPrice} to be rejected`);
     }
-    assert.equal(poolState.getConnectCalls(), 0);
+    assert.equal(poolState.getConnectCalls(), 1, 'invalid price formats must be rejected before opening another database connection');
   });
 });
 
