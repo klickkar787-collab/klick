@@ -125,7 +125,7 @@ test('CMS admin write rolls back and releases its client when audit logging fail
     }),
     connect: async () => ({
       query: async (sql: string) => {
-        statements.push(sql.trim().split(/\\s+/).slice(0, 2).join(' '));
+        statements.push(sql.trim().split(/\s+/).slice(0, 2).join(' '));
         if (sql.includes('INSERT INTO audit_log')) throw new Error('simulated audit write failure');
         return { rows: [], rowCount: 1 };
       },
