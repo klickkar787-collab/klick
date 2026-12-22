@@ -34,7 +34,7 @@ function createPool() {
   return { pool, getConnectCalls: () => connectCalls };
 }
 
-test('CMS admin write rejects same-host cross-scheme Origin before database writes', async () => {
+test('CMS admin write rejects missing and non-canonical Origin values before database writes', async () => {
   const poolState = createPool();
   const app = express();
   app.use(express.json());
@@ -44,19 +44,22 @@ test('CMS admin write rejects same-host cross-scheme Origin before database writ
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
   const baseUrl = `http://127.0.0.1:${address.port}`;
+  const invalidOrigins = [undefined, `https://127.0.0.1:${address.port}`, `${baseUrl}/unexpected-path`, `${baseUrl}?unexpected=query`, `http://user:password@127.0.0.1:${address.port}`];
   try {
-    const response = await fetch(`${baseUrl}/api/cms`, {
-      method: 'PUT',
-      headers: {
+    for (const origin of invalidOrigins) {
+      const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-        Origin: `https://127.0.0.1:${address.port}`,
         Cookie: `${SESSION_COOKIE_NAME}=test-session`,
-      },
-      body: JSON.stringify({
-        bundle: { services: [], offers: [], siteContent: {} },
-      }),
-    });
-    assert.equal(response.status, 403);
+      };
+      if (origin !== undefined) headers.Origin = origin;
+      const response = await fetch(`${baseUrl}/api/cms`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ bundle: { services: [], offers: [], siteContent: {} } }),
+      });
+      assert.equal(response.status, 403);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+    }
     assert.equal(poolState.getConnectCalls(), 0);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -307,6 +310,7 @@ test('CMS admin write rejects unauthenticated requests before opening a database
       body: JSON.stringify({ bundle: validCmsBundle }),
     });
     assert.equal(response.status, 401);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), { error: 'Authentication required.' });
     assert.equal(connectCalls, 0);
   } finally {
