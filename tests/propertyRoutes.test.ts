@@ -528,6 +528,32 @@ test('admin enquiry status and note mutations reject cross-origin and invalid-ID
   });
 });
 
+test('admin enquiry mutations reject invalid status and blank notes before opening a transaction', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const validId = '123e4567-e89b-42d3-a456-426614174000';
+    const headers = {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+    };
+
+    const invalidStatus = await fetch(`${baseUrl}/api/properties/enquiries/admin/${validId}/status`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'Delete Everything' }),
+    });
+    assert.equal(invalidStatus.status, 400);
+
+    const blankNote = await fetch(`${baseUrl}/api/properties/enquiries/admin/${validId}/notes`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ message: '   ' }),
+    });
+    assert.equal(blankNote.status, 400);
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
+
 test('property create and update roll back when their audit records cannot be written', async () => {
   const adminUser = {
     id: '123e4567-e89b-42d3-a456-426614174099',
