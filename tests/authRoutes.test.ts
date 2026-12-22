@@ -747,7 +747,7 @@ test('login rejects malformed input before shared rate-limit database access', a
 
   await withAuthServer(async (baseUrl) => {
     const invalidBodies = [
-      null,
+      {},
       { email: 'not-an-email', password: 'a-very-long-test-password' },
       { email: 'valid@example.test', password: 'short' },
       { email: '', password: 'a-very-long-test-password' },
