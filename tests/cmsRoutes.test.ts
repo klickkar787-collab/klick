@@ -134,6 +134,34 @@ test('CMS admin write response is not cacheable', async () => {
   }
 });
 
+test('CMS admin write rejects invalid bundles before opening a database transaction', async () => {
+  const poolState = createPool();
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cms', createCmsRouter(poolState.pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/cms`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ bundle: { services: [], offers: [], siteContent: {}, privateField: 'must-not-persist' } }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(poolState.getConnectCalls(), 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('CMS bundle accepts valid existing service, offer and site content shapes', () => {
   assert.equal(isBundle(validCmsBundle), true);
 });
