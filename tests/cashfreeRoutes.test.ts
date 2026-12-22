@@ -207,6 +207,60 @@ test('Cashfree webhook rejects an invalid signature before database or gateway a
 });
 
 
+test('Cashfree checkout rejects invalid invoice input before shared rate-limit database access', async () => {
+  const token = createSessionToken();
+  const user = {
+    id: '123e4567-e89b-42d3-a456-426614174000',
+    email: 'customer@example.com',
+    full_name: 'Test Customer',
+    phone: '9876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date(),
+    last_login_at: null,
+  };
+  let rateLimitQueries = 0;
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM user_sessions s')) {
+        assert.equal(values?.[0], hashSessionToken(token));
+        return { rows: [user] };
+      }
+      if (sql.includes('INSERT INTO rate_limit_counters')) {
+        rateLimitQueries += 1;
+        return { rows: [{ hit_count: 1 }] };
+      }
+      throw new Error('Unexpected database query in invalid checkout test');
+    },
+  } as any;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cashfree test server');
+  const origin = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${origin}/api/cashfree/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: origin,
+        Cookie: `${SESSION_COOKIE_NAME}=${token}`,
+      },
+      body: JSON.stringify({ invoiceId: 'not-a-uuid' }),
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: 'A valid invoice is required.' });
+    assert.equal(rateLimitQueries, 0, 'invalid invoice input must not consume a shared rate-limit query');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('Cashfree checkout creation and verification are protected by shared rate limits', async () => {
   const token = createSessionToken();
   const rateLimitBuckets: string[] = [];
@@ -252,7 +306,7 @@ test('Cashfree checkout creation and verification are protected by shared rate l
 
   try {
     const checkout = await fetch(`${origin}/api/cashfree/orders`, {
-      method: 'POST', headers, body: JSON.stringify({ invoiceId: 'not-reached' }),
+      method: 'POST', headers, body: JSON.stringify({ invoiceId: '123e4567-e89b-42d3-a456-426614174000' }),
     });
     assert.equal(checkout.status, 429);
     assert.deepEqual(await checkout.json(), {
