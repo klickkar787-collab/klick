@@ -42,6 +42,7 @@ test('auth login rejects missing or mismatched Origin before database access', a
       body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
     });
     assert.equal(missingOrigin.status, 403);
+    assert.equal(missingOrigin.headers.get('cache-control'), 'no-store');
 
     const mismatchedOrigin = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
@@ -52,6 +53,7 @@ test('auth login rejects missing or mismatched Origin before database access', a
       body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
     });
     assert.equal(mismatchedOrigin.status, 403);
+    assert.equal(mismatchedOrigin.headers.get('cache-control'), 'no-store');
 
     const sameHostWrongScheme = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
@@ -62,6 +64,7 @@ test('auth login rejects missing or mismatched Origin before database access', a
       body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
     });
     assert.equal(sameHostWrongScheme.status, 403);
+    assert.equal(sameHostWrongScheme.headers.get('cache-control'), 'no-store');
 
     const originsWithUnexpectedComponents = [
       `${baseUrl}/unexpected-path`,
