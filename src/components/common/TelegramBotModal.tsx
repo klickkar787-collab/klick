@@ -187,6 +187,7 @@ export const TelegramBotModal: React.FC = () => {
             <button
               onClick={() => {
                 cancelPendingUiWork();
+                if (!submissionInFlightRef.current) setIsSubmitting(false);
                 setIsTelegramModalOpen(false);
               }}
               className="p-1.5 text-sky-100 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
