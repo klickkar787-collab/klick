@@ -231,7 +231,7 @@ export function createAuthRouter(pool: Pool | null): Router {
     const companyName = typeof body.companyName === 'string' ? body.companyName.trim() : null;
     const password = typeof body.password === 'string' ? body.password : '';
 
-    if (!name || name.length > 160 || !phone || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!name || name.length > 160 || !phone || phone.length > 40 || (companyName !== null && companyName.length > 160) || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'Enter your name, a valid email, and phone number.' });
     }
     if (password.length < 12 || password.length > 256) {
