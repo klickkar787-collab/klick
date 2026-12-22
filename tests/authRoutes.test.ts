@@ -398,3 +398,30 @@ test('logout revokes only the presented session and clears the browser cookie', 
   }, '127.0.0.9', pool);
 });
 
+test('auth registration and logout reject untrusted Origin before database access', async () => {
+  await withAuthServer(async (baseUrl) => {
+    const invalidOrigins = ['https://attacker.example', 'null', `${baseUrl}/unexpected-path`];
+
+    for (const origin of invalidOrigins) {
+      const registration = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: origin },
+        body: JSON.stringify({
+          name: 'Test Customer',
+          email: 'customer@example.test',
+          phone: '9999999999',
+          password: 'a-long-test-password',
+        }),
+      });
+      assert.equal(registration.status, 403);
+      assert.equal(registration.headers.get('cache-control'), 'no-store');
+
+      const logout = await fetch(`${baseUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: { Origin: origin },
+      });
+      assert.equal(logout.status, 403);
+      assert.equal(logout.headers.get('cache-control'), 'no-store');
+    }
+  });
+});
