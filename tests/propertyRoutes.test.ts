@@ -236,14 +236,18 @@ test('property create accepts decimal prices but rejects non-decimal numeric str
       method: 'POST', headers, body: JSON.stringify({ property: { ...propertyInput, askingPrice: '125000.75' } }),
     });
     assert.equal(decimalPrice.status, 201);
-    assert.equal(poolState.getConnectCalls(), 1);
+    const numericDecimalPrice = await fetch(`${baseUrl}/api/properties`, {
+      method: 'POST', headers, body: JSON.stringify({ property: { ...propertyInput, askingPrice: 125000.75 } }),
+    });
+    assert.equal(numericDecimalPrice.status, 201);
+    assert.equal(poolState.getConnectCalls(), 2);
     for (const askingPrice of ['0x10', '1e6', '+100', '1,000', '-100', '125000.755', 125000.755]) {
       const response = await fetch(`${baseUrl}/api/properties`, {
         method: 'POST', headers, body: JSON.stringify({ property: { ...propertyInput, askingPrice } }),
       });
       assert.equal(response.status, 400, `Expected ${askingPrice} to be rejected`);
     }
-    assert.equal(poolState.getConnectCalls(), 1, 'invalid price formats must be rejected before opening another database connection');
+    assert.equal(poolState.getConnectCalls(), 2, 'invalid price formats must be rejected before opening another database connection');
   });
 });
 
