@@ -9,7 +9,7 @@ import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 const adminId = '123e4567-e89b-42d3-a456-426614174000';
 const actorId = '223e4567-e89b-42d3-a456-426614174001';
 
-test('admin password reset rejects non-string password payloads before opening a transaction', async () => {
+test('admin password reset rejects malformed payloads and out-of-range password lengths before opening a transaction', async () => {
   let connectionAttempts = 0;
   const adminRow = {
     id: actorId,
@@ -40,7 +40,7 @@ test('admin password reset rejects non-string password payloads before opening a
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   try {
-    for (const password of [[], null, 42, {}]) {
+    for (const password of [[], null, 42, {}, '', 'x'.repeat(11), 'x'.repeat(257)]) {
       const response = await fetch(`${baseUrl}/api/admin/users/${adminId}/password`, {
         method: 'PATCH',
         headers: {
