@@ -9,6 +9,57 @@ import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 const adminId = '123e4567-e89b-42d3-a456-426614174000';
 const actorId = '223e4567-e89b-42d3-a456-426614174001';
 
+test('admin password reset rejects non-string password payloads before opening a transaction', async () => {
+  let connectionAttempts = 0;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow], rowCount: 1 }),
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('Invalid password payload must not open a transaction');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    for (const password of [[], null, 42, {}]) {
+      const response = await fetch(`${baseUrl}/api/admin/users/${adminId}/password`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: baseUrl,
+          Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        },
+        body: JSON.stringify({ password }),
+      });
+      assert.equal(response.status, 400);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+    }
+    assert.equal(connectionAttempts, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
 test('admin cannot disable the last active administrator', async () => {
   const clientQueries: string[] = [];
   let releasedConnections = 0;
