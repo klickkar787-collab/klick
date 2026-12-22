@@ -194,7 +194,7 @@ test('admin property create rejects a mismatched Origin before database writes',
 });
 
 
-test('property create rejects missing or non-canonical Origin values before database writes', async () => {
+test('property mutations reject missing or non-canonical Origin values before database writes', async () => {
   await withPropertyServer(async (baseUrl, poolState) => {
     const headers = {
       'Content-Type': 'application/json',
@@ -206,15 +206,23 @@ test('property create rejects missing or non-canonical Origin values before data
       `${baseUrl}?unexpected=query`,
       `https://user:password@${new URL(baseUrl).host}`,
     ];
+    const propertyId = '123e4567-e89b-42d3-a456-426614174000';
+    const mutations = [
+      { method: 'POST', path: '/api/properties', body: JSON.stringify({ property: propertyInput }) },
+      { method: 'PUT', path: `/api/properties/${propertyId}`, body: JSON.stringify({ property: propertyInput }) },
+      { method: 'DELETE', path: `/api/properties/${propertyId}` },
+    ];
 
-    for (const origin of invalidOrigins) {
-      const requestHeaders = origin === undefined ? headers : { ...headers, Origin: origin };
-      const response = await fetch(`${baseUrl}/api/properties`, {
-        method: 'POST',
-        headers: requestHeaders,
-        body: JSON.stringify({ property: propertyInput }),
-      });
-      assert.equal(response.status,  403, `Expected Origin ${origin ?? '(missing)'} to be rejected`);
+    for (const mutation of mutations) {
+      for (const origin of invalidOrigins) {
+        const requestHeaders = origin === undefined ? headers : { ...headers, Origin: origin };
+        const response = await fetch(`${baseUrl}${mutation.path}`, {
+          method: mutation.method,
+          headers: requestHeaders,
+          ...(mutation.body ? { body: mutation.body } : {}),
+        });
+        assert.equal(response.status, 403, `Expected ${mutation.method} to reject Origin ${origin ?? '(missing)'}`);
+      }
     }
     assert.equal(poolState.getConnectCalls(), 0);
   });
