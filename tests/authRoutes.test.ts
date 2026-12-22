@@ -681,3 +681,49 @@ test('customer registration releases its connection when the transaction cannot 
     assert.equal(response.headers.get('set-cookie'), null);
   }, '127.0.0.15', pool);
 });
+
+test('customer registration rejects invalid input before acquiring a database connection', async () => {
+  let connectionAttempts = 0;
+  const pool = {
+    query: async () => ({ rows: [{ hit_count: 1 }], rowCount: 1 }),
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('database connection must not be acquired for invalid input');
+    },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const invalidRequests = [
+      {
+        name: 'Invalid Email',
+        email: 'not-an-email',
+        phone: '+91 9876543210',
+        password: 'a-long-test-password',
+      },
+      {
+        name: 'Short Password',
+        email: 'short-password@example.test',
+        phone: '+91 9876543210',
+        password: 'short',
+      },
+      {
+        name: 'Missing Name',
+        email: 'missing-name@example.test',
+        phone: '+91 9876543210',
+        password: 'a-long-test-password',
+      },
+    ];
+
+    for (const body of invalidRequests) {
+      const response = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, 400);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal(response.headers.get('set-cookie'), null);
+    }
+    assert.equal(connectionAttempts, 0);
+  }, '127.0.0.16', pool);
+});
