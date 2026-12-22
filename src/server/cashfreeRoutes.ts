@@ -225,13 +225,13 @@ export function createCashfreeRouter(pool: Pool | null): Router {
 
   router.post('/orders', requireAuthenticated(pool), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
-    if (await isSharedRateLimited(pool, req, 'cashfree:orders', 15 * 60 * 1000, 10)) {
-      return res.status(429).json({ error: 'Too many checkout attempts. Please try again later.' });
-    }
     const user = res.locals.authUser;
     if (user.role !== 'customer') return res.status(403).json({ error: 'Customer sign-in is required to pay an invoice.' });
     const invoiceId = typeof req.body?.invoiceId === 'string' ? req.body.invoiceId.trim() : '';
     if (!UUID.test(invoiceId)) return res.status(400).json({ error: 'A valid invoice is required.' });
+    if (await isSharedRateLimited(pool, req, 'cashfree:orders', 15 * 60 * 1000, 10)) {
+      return res.status(429).json({ error: 'Too many checkout attempts. Please try again later.' });
+    }
     const config = cashfreeConfig();
     if (!config) return res.status(503).json({ error: 'Online checkout is not enabled for this environment yet.' });
 
