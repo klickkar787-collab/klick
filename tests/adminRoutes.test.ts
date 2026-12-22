@@ -1110,7 +1110,8 @@ test('admin account creation rejects privileged or invalid roles before opening 
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   try {
-    const invalidAccounts = [
+    const invalidAccounts: unknown[] = [
+      [],
       ...['admin', 'superadmin', '', null].map((role) => ({
         name: 'Attempted Privileged User', email: 'attempt@example.test',
         password: 'a-long-test-password', role,
