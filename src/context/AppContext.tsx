@@ -1,4 +1,5 @@
 import { normalizeCapturedLead } from '../server/leadCapture';
+import { hasCmsBundleChanged, serializeCmsBundle } from '../utils/cmsPersistence';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   UserRole,
@@ -308,6 +309,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const cmsSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const cmsSaveVersion = useRef(0);
+  const lastPersistedCmsPayloadRef = useRef<string | null>(null);
   const aiLeadSubmissionRef = useRef<Set<string>>(new Set());
   // Synchronous guard closes the gap before React state reflects a conversion.
   const convertedLeadIdsRef = useRef<Set<string>>(new Set());
@@ -796,19 +798,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
       .then((payload) => {
         if (!active) return;
+        let loadedServices = services;
+        let loadedOffers = offers;
+        let loadedSiteContent = siteContent;
         if (payload?.bundle) {
           const bundle = payload.bundle as { services?: ServiceItem[]; offers?: OfferItem[]; siteContent?: Partial<SiteContent> };
-          if (Array.isArray(bundle.services)) setServices(bundle.services);
-          if (Array.isArray(bundle.offers)) setOffers(bundle.offers);
+          if (Array.isArray(bundle.services)) loadedServices = bundle.services;
+          if (Array.isArray(bundle.offers)) loadedOffers = bundle.offers;
           if (bundle.siteContent && typeof bundle.siteContent === 'object') {
-            setSiteContent((previous) => ({ ...previous, ...bundle.siteContent }));
+            loadedSiteContent = { ...siteContent, ...bundle.siteContent };
           }
         } else {
           // No approved public bundle exists: never expose or publish local demo catalogue data.
-          setServices([]);
-          setOffers([]);
-          setSiteContent(INITIAL_SITE_CONTENT);
+          loadedServices = [];
+          loadedOffers = [];
+          loadedSiteContent = INITIAL_SITE_CONTENT;
         }
+        setServices(loadedServices);
+        setOffers(loadedOffers);
+        setSiteContent(loadedSiteContent);
+        // Treat the server response as the saved baseline so login/hydration alone
+        // cannot trigger a redundant PUT. Failed edits remain eligible for retry.
+        lastPersistedCmsPayloadRef.current = serializeCmsBundle({
+          services: loadedServices,
+          offers: loadedOffers,
+          siteContent: loadedSiteContent as unknown as Record<string, unknown>,
+        });
         // Only a successful CMS response unlocks admin persistence.
         setCmsLoaded(true);
       })
@@ -823,7 +838,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const savingAdminId = currentUser.id;
     const version = ++cmsSaveVersion.current;
-    const payload = JSON.stringify({ bundle: { services, offers, siteContent } });
+    const payload = serializeCmsBundle({
+      services,
+      offers,
+      siteContent: siteContent as unknown as Record<string, unknown>,
+    });
+    if (!hasCmsBundleChanged(payload, lastPersistedCmsPayloadRef.current)) return;
     const controller = new AbortController();
     let active = true;
     setCmsSaveStatus('saving');
@@ -847,6 +867,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             throw new Error(result?.error || 'CMS save failed');
           }
           if (active && activeAdminUserIdRef.current === savingAdminId && version === cmsSaveVersion.current) {
+            lastPersistedCmsPayloadRef.current = payload;
             setCmsSaveStatus('saved');
           }
         })
