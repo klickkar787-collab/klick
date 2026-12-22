@@ -44,6 +44,7 @@ export const TelegramBotModal: React.FC = () => {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const pendingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const submissionInFlightRef = useRef(false);
   const interactionGenerationRef = useRef(0);
 
   const cancelPendingUiWork = () => {
@@ -72,7 +73,7 @@ export const TelegramBotModal: React.FC = () => {
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   const handleSend = async () => {
-    if (!inputVal.trim() || isSubmitting || step >= 5 || pendingTimeoutRef.current !== null) return;
+    if (!inputVal.trim() || isSubmitting || submissionInFlightRef.current || step >= 5 || pendingTimeoutRef.current !== null) return;
     const interactionGeneration = interactionGenerationRef.current;
     const userText = inputVal.trim();
     setInputVal('');
@@ -106,6 +107,7 @@ export const TelegramBotModal: React.FC = () => {
       } else if (step === 4) {
         const finalData = { ...formData, budget: userText };
         try {
+          submissionInFlightRef.current = true;
           const lead = await addTelegramLead({
             name: finalData.name,
             phone: finalData.phone,
@@ -123,9 +125,8 @@ export const TelegramBotModal: React.FC = () => {
           setInputVal(userText);
           setMessages((prev) => [...prev, { sender: 'bot', text: error instanceof Error ? error.message : 'Unable to save your enquiry. Please try again.', time: getTime() }]);
         } finally {
-          if (interactionGeneration === interactionGenerationRef.current) {
-            setIsSubmitting(false);
-          }
+          submissionInFlightRef.current = false;
+          setIsSubmitting(false);
         }
       }
     }, 600);
@@ -186,7 +187,6 @@ export const TelegramBotModal: React.FC = () => {
             <button
               onClick={() => {
                 cancelPendingUiWork();
-                setIsSubmitting(false);
                 setIsTelegramModalOpen(false);
               }}
               className="p-1.5 text-sky-100 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
