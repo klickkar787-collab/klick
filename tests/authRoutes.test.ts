@@ -515,3 +515,70 @@ test('logout without a session cookie clears stale browser state without queryin
     assert.equal(databaseCalls, 0);
   }, '127.0.0.12', pool);
 });
+
+test('customer registration creates the account and session atomically', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const createdAt = new Date('2026-12-22T10:00:00.000Z');
+  const user = {
+    id: 'customer-registered-1',
+    email: 'newcustomer@example.test',
+    full_name: 'New Customer',
+    phone: '+91 9876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'test-password-hash',
+    created_at: createdAt,
+    last_login_at: null,
+  };
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes('INSERT INTO user_accounts')) return { rows: [user], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releaseCalls += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({
+        name: '  New Customer  ',
+        email: ' NewCustomer@Example.Test ',
+        phone: ' +91 9876543210 ',
+        password: 'a-long-test-password',
+      }),
+    });
+
+    assert.equal(response.status, 201);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.full_name,
+        phone: user.phone,
+        role: 'customer',
+        status: 'Active',
+        createdAt: '2026-12-22',
+      },
+    });
+    const cookie = response.headers.get('set-cookie') || '';
+    assert.match(cookie, new RegExp(`^${SESSION_COOKIE_NAME}=[^;]+; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`));
+    assert.ok(statements.indexOf('BEGIN') >= 0);
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_sessions')));
+    assert.ok(statements.indexOf('COMMIT') > statements.findIndex((sql) => sql.includes('INSERT INTO user_sessions')));
+    assert.equal(statements.includes('ROLLBACK'), false);
+    assert.equal(releaseCalls, 1);
+  }, '127.0.0.13', pool);
+});
