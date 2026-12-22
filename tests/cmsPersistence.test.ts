@@ -23,3 +23,31 @@ test('a CMS edit or missing persisted snapshot requires a save', () => {
   assert.equal(hasCmsBundleChanged(edited, loaded), true);
   assert.equal(hasCmsBundleChanged(loaded, null), true);
 });
+
+test('CMS persistence detects nested site-content edits', () => {
+  const loaded = serializeCmsBundle(initial);
+  const edited = serializeCmsBundle({
+    ...initial,
+    siteContent: { ...initial.siteContent, testimonials: [{ id: 'testimonial-1', quote: 'Updated' }] },
+  });
+  assert.equal(hasCmsBundleChanged(edited, loaded), true);
+});
+
+test('CMS persistence detects service and offer ordering changes', () => {
+  const first = serializeCmsBundle({
+    services: [{ id: 'a' }, { id: 'b' }],
+    offers: [{ id: 'offer-a' }, { id: 'offer-b' }],
+    siteContent: {},
+  });
+  const reordered = serializeCmsBundle({
+    services: [{ id: 'b' }, { id: 'a' }],
+    offers: [{ id: 'offer-b' }, { id: 'offer-a' }],
+    siteContent: {},
+  });
+  assert.equal(hasCmsBundleChanged(reordered, first), true);
+});
+
+test('CMS serializer preserves the complete bundle envelope for API persistence', () => {
+  const serialized = serializeCmsBundle(initial);
+  assert.deepEqual(JSON.parse(serialized), { bundle: initial });
+});
