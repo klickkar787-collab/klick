@@ -697,7 +697,8 @@ test('customer registration rejects invalid input before rate limiting or databa
   } as unknown as Pool;
 
   await withAuthServer(async (baseUrl) => {
-    const invalidRequests = [
+    const invalidRequests: unknown[] = [
+      [],
       {
         name: 'Invalid Email',
         email: 'not-an-email',
@@ -759,7 +760,8 @@ test('login rejects malformed input before shared rate-limit database access', a
   } as unknown as Pool;
 
   await withAuthServer(async (baseUrl) => {
-    const invalidBodies = [
+    const invalidBodies: unknown[] = [
+      [],
       {},
       { email: 'not-an-email', password: 'a-very-long-test-password' },
       { email: 'valid@example.test', password: 'short' },
