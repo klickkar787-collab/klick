@@ -87,7 +87,7 @@ function parseProperty(value: unknown): PropertyInput | null {
     ? null
     : typeof normalizedPrice === 'number'
       ? normalizedPrice
-      : typeof normalizedPrice === 'string' && /^\d+(?:\.\d+)?$/.test(normalizedPrice)
+      : typeof normalizedPrice === 'string' && /^\d+(?:\.\d{1,2})?$/.test(normalizedPrice)
         ? Number(normalizedPrice)
         : Number.NaN;
   if (raw.imageUrl !== undefined && raw.imageUrl !== null
@@ -104,7 +104,8 @@ function parseProperty(value: unknown): PropertyInput | null {
   const features = rawFeatures.map((item) => safeText(item, 240));
   if (!title || !category || !CATEGORIES.has(category) || !location) return null;
   if (availability !== AVAILABILITY) return null;
-  if (askingPrice !== null && (!Number.isFinite(askingPrice) || askingPrice < 0 || askingPrice > 999999999999)) return null;
+  if (askingPrice !== null && (!Number.isFinite(askingPrice) || askingPrice < 0 || askingPrice > 999999999999
+    || Math.abs(askingPrice * 100 - Math.round(askingPrice * 100)) > 1e-7)) return null;
   if ((rawImageUrl && !imageUrl) || rawAdditionalImages.some((value, index) => safeText(value, 2048) && !additionalImages[index])) return null;
   const description = safeText(raw.description, MAX_TEXT);
   return {
