@@ -72,7 +72,7 @@ export const TelegramBotModal: React.FC = () => {
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   const handleSend = async () => {
-    if (!inputVal.trim() || isSubmitting || step >= 5) return;
+    if (!inputVal.trim() || isSubmitting || step >= 5 || pendingTimeoutRef.current !== null) return;
     const interactionGeneration = interactionGenerationRef.current;
     const userText = inputVal.trim();
     setInputVal('');
