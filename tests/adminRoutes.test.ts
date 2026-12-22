@@ -907,3 +907,88 @@ test('admin provider creation rolls back the account when provider profile creat
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('admin provider creation commits the account, provider profile, and audit record together', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const createdProvider = {
+    id: adminId,
+    email: 'provider@example.test',
+    full_name: 'New Provider',
+    phone: '9999999999',
+    company_name: null,
+    role: 'provider',
+    status: 'active',
+    created_at: new Date('2026-12-22T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow] }),
+    connect: async () => ({
+      query: async (sql: string) => {
+        statements.push(sql);
+        if (sql.includes('INSERT INTO user_accounts')) return { rows: [createdProvider], rowCount: 1 };
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => { releaseCalls += 1; },
+    }),
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({
+        name: 'New Provider',
+        email: 'provider@example.test',
+        password: 'a-long-provider-password',
+        phone: '9999999999',
+        role: 'provider',
+      }),
+    });
+    assert.equal(response.status, 201);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const payload = await response.json();
+    assert.equal(payload.user.id, adminId);
+    assert.equal(payload.user.role, 'provider');
+    const begin = statements.indexOf('BEGIN');
+    const accountInsert = statements.findIndex((sql) => sql.includes('INSERT INTO user_accounts'));
+    const profileInsert = statements.findIndex((sql) => sql.includes('INSERT INTO service_providers'));
+    const auditInsert = statements.findIndex((sql) => sql.includes('INSERT INTO audit_log'));
+    const commit = statements.indexOf('COMMIT');
+    assert.ok(begin >= 0);
+    assert.ok(accountInsert > begin);
+    assert.ok(profileInsert > accountInsert);
+    assert.ok(auditInsert > profileInsert);
+    assert.ok(commit > auditInsert);
+    assert.equal(statements.includes('ROLLBACK'), false);
+    assert.equal(releaseCalls, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
