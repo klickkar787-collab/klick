@@ -45,6 +45,7 @@ export const AIChatbotWidget: React.FC = () => {
   }>({});
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const submissionInFlightRef = useRef(false);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -62,7 +63,8 @@ export const AIChatbotWidget: React.FC = () => {
 
   const handleSendMessage = async (textToSend?: string) => {
     const text = (textToSend || input).trim();
-    if (!text || loading) return;
+    if (!text || submissionInFlightRef.current) return;
+    submissionInFlightRef.current = true;
 
     setInput('');
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -130,6 +132,7 @@ export const AIChatbotWidget: React.FC = () => {
         },
       ]);
     } finally {
+      submissionInFlightRef.current = false;
       setLoading(false);
     }
   };
