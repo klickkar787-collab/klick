@@ -711,7 +711,7 @@ test('admin user disable rolls back session revocation and provider deactivation
     query: async () => ({ rows: [adminRow] }),
     connect: async () => ({
       query: async (sql: string) => {
-        statements.push(sql.replace(/\\s+/g, ' ').trim());
+        statements.push(sql.replace(/\s+/g, ' ').trim());
         if (sql.includes('SELECT id FROM user_accounts')) {
           return { rows: [{ id: actorId }, { id: adminId }], rowCount: 2 };
         }
