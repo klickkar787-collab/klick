@@ -640,3 +640,44 @@ test('customer registration rolls back the account when session creation fails',
     assert.equal(response.headers.get('set-cookie'), null);
   }, '127.0.0.14', pool);
 });
+
+test('customer registration releases its connection when the transaction cannot begin', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql === 'BEGIN') throw new Error('simulated transaction begin failure');
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releaseCalls += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({
+        name: 'Begin Failure',
+        email: 'beginfailure@example.test',
+        phone: '+91 9876543210',
+        password: 'a-long-test-password',
+      }),
+    });
+
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+      error: 'Account registration is temporarily unavailable.',
+    });
+    assert.deepEqual(statements, ['BEGIN', 'ROLLBACK']);
+    assert.equal(releaseCalls, 1);
+    assert.equal(response.headers.get('set-cookie'), null);
+  }, '127.0.0.15', pool);
+});
