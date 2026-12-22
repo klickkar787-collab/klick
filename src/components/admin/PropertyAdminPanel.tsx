@@ -117,8 +117,9 @@ export const PropertyAdminPanel: React.FC = () => {
       setError('Plot area aur built-up area maximum 120 characters ke ho sakte hain.');
       return;
     }
-    if (form.askingPrice !== null && (!Number.isFinite(form.askingPrice) || form.askingPrice < 0 || form.askingPrice > 999999999999)) {
-      setError('Asking price 0 se 999,999,999,999 ke beech honi chahiye; blank ya 0 = Price on Request.');
+    if (form.askingPrice !== null && (!Number.isFinite(form.askingPrice) || form.askingPrice < 0 || form.askingPrice > 999999999999
+      || Math.abs(form.askingPrice * 100 - Math.round(form.askingPrice * 100)) > 1e-7)) {
+      setError('Asking price 0 se 999,999,999,999 ke beech aur maximum 2 decimal places tak honi chahiye; blank ya 0 = Price on Request.');
       return;
     }
     setSaving(true);
