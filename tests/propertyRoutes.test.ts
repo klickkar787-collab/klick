@@ -114,6 +114,7 @@ test('property create, update and delete reject unauthenticated requests before 
       body: JSON.stringify({ property: propertyInput }),
     });
     assert.equal(create.status, 401);
+    assert.match(create.headers.get('cache-control') || '', /no-store/);
 
     const update = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
       method: 'PUT',
@@ -121,12 +122,14 @@ test('property create, update and delete reject unauthenticated requests before 
       body: JSON.stringify({ property: propertyInput }),
     });
     assert.equal(update.status, 401);
+    assert.match(update.headers.get('cache-control') || '', /no-store/);
 
     const remove = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
       method: 'DELETE',
       headers: { Origin: baseUrl },
     });
     assert.equal(remove.status, 401);
+    assert.match(remove.headers.get('cache-control') || '', /no-store/);
     assert.equal(connectCalls, 0);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -177,6 +180,21 @@ test('admin property update rejects an invalid UUID before database writes', asy
   });
 });
 
+test('admin property delete rejects an invalid UUID before database writes', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const response = await fetch(`${baseUrl}/api/properties/not-a-uuid`, {
+      method: 'DELETE',
+      headers: {
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+    });
+    assert.equal(response.status, 400);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
+
 test('admin property create rejects a mismatched Origin before database writes', async () => {
   await withPropertyServer(async (baseUrl, poolState) => {
     const response = await fetch(`${baseUrl}/api/properties`, {
@@ -222,6 +240,7 @@ test('property mutations reject missing or non-canonical Origin values before da
           ...(mutation.body ? { body: mutation.body } : {}),
         });
         assert.equal(response.status, 403, `Expected ${mutation.method} to reject Origin ${origin ?? '(missing)'}`);
+        assert.match(response.headers.get('cache-control') || '', /no-store/);
       }
     }
     assert.equal(poolState.getConnectCalls(), 0);
