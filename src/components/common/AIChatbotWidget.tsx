@@ -194,6 +194,7 @@ export const AIChatbotWidget: React.FC = () => {
                 requestGenerationRef.current += 1;
                 submissionInFlightRef.current = false;
                 setLoading(false);
+                setCapturedLeadData({});
                 setMessages([
                   {
                     role: 'model',
