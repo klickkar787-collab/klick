@@ -251,6 +251,22 @@ test('property create accepts decimal prices but rejects non-decimal numeric str
   });
 });
 
+test('property update rejects prices with more than two decimal places before database writes', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const response = await fetch(`${baseUrl}/api/properties/123e4567-e89b-42d3-a456-426614174000`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ property: { ...propertyInput, askingPrice: 125000.755 } }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
+
 test('property create rejects non-numeric prices and credential-bearing image URLs', async () => {
   await withPropertyServer(async (baseUrl, poolState) => {
     const invalidPrice = await fetch(`${baseUrl}/api/properties`, {
