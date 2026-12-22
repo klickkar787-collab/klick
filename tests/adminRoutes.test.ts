@@ -889,9 +889,13 @@ test('admin self-disable and malformed account IDs are rejected before opening a
         method: 'PATCH', headers, body: JSON.stringify({ password: 'a-valid-length-test-password' }),
       }),
       fetch(`${baseUrl}/api/admin/users/not-a-uuid`, { method: 'DELETE', headers }),
+      ...[[], { status: [] }, { status: 'active' }, { status: 'suspended' }].map((body) => fetch(
+        `${baseUrl}/api/admin/users/${adminId}/status`,
+        { method: 'PATCH', headers, body: JSON.stringify(body) },
+      )),
     ]);
 
-    assert.deepEqual(responses.map((response) => response.status), [400, 400, 400, 400, 400]);
+    assert.deepEqual(responses.map((response) => response.status), [400, 400, 400, 400, 400, 400, 400, 400, 400]);
     assert.ok(responses.every((response) => response.headers.get('cache-control') === 'no-store'));
     assert.equal(connectionAttempts, 0);
   } finally {
