@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - security-hardening-dev
+      - 'work/**'
   pull_request:
     branches:
       - main
