@@ -707,7 +707,7 @@ test('customer registration rejects invalid input before acquiring a database co
         password: 'short',
       },
       {
-        name: 'Missing Name',
+        name: '',
         email: 'missing-name@example.test',
         phone: '+91 9876543210',
         password: 'a-long-test-password',
