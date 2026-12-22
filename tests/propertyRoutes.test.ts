@@ -484,6 +484,50 @@ test('admin property enquiry pagination rejects incomplete cursors before queryi
 });
 
 
+test('admin enquiry status and note mutations reject cross-origin and invalid-ID requests before database writes', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const validId = '123e4567-e89b-42d3-a456-426614174000';
+    const crossOriginHeaders = {
+      'Content-Type': 'application/json',
+      Origin: 'https://attacker.example',
+      Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+    };
+    const sameOriginHeaders = {
+      ...crossOriginHeaders,
+      Origin: baseUrl,
+    };
+
+    const crossOriginStatus = await fetch(`${baseUrl}/api/properties/enquiries/admin/${validId}/status`, {
+      method: 'PATCH',
+      headers: crossOriginHeaders,
+      body: JSON.stringify({ status: 'Contacted' }),
+    });
+    assert.equal(crossOriginStatus.status, 403);
+
+    const crossOriginNote = await fetch(`${baseUrl}/api/properties/enquiries/admin/${validId}/notes`, {
+      method: 'POST',
+      headers: crossOriginHeaders,
+      body: JSON.stringify({ message: 'Internal follow-up' }),
+    });
+    assert.equal(crossOriginNote.status, 403);
+
+    const invalidStatusId = await fetch(`${baseUrl}/api/properties/enquiries/admin/not-a-uuid/status`, {
+      method: 'PATCH',
+      headers: sameOriginHeaders,
+      body: JSON.stringify({ status: 'Contacted' }),
+    });
+    assert.equal(invalidStatusId.status, 400);
+
+    const invalidNoteId = await fetch(`${baseUrl}/api/properties/enquiries/admin/not-a-uuid/notes`, {
+      method: 'POST',
+      headers: sameOriginHeaders,
+      body: JSON.stringify({ message: 'Internal follow-up' }),
+    });
+    assert.equal(invalidNoteId.status, 400);
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
+
 test('property create and update roll back when their audit records cannot be written', async () => {
   const adminUser = {
     id: '123e4567-e89b-42d3-a456-426614174099',
