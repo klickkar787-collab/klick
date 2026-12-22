@@ -803,6 +803,61 @@ test('admin enquiry CSV export validates filters and returns a no-store CSV for 
   });
 });
 
+test('admin enquiry CSV export neutralizes spreadsheet formula cells', async () => {
+  const adminUser = {
+    id: '123e4567-e89b-42d3-a456-426614174099',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [adminUser], rowCount: 1 };
+      if (sql.includes('SELECT l.name')) return {
+        rows: [{
+          name: '=HYPERLINK("https://example.test")',
+          phone: '  +cmd|/C calc',
+          source: 'contact_form',
+          service_required: '@SUM(1,1)',
+          location: 'Noida',
+          budget: '-1',
+          status: 'New',
+          created_at: new Date('2026-12-18T00:00:00.000Z'),
+        }],
+        rowCount: 1,
+      };
+      return { rows: [], rowCount: 1 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CSV export test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/admin/export.csv`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 200);
+    const csv = await response.text();
+    assert.ok(csv.includes(`" '=HYPERLINK(""https://example.test"")"`));
+    assert.ok(csv.includes('"  \' +cmd|/C calc"'));
+    assert.ok(csv.includes('"\'@SUM(1,1)"'));
+    assert.ok(csv.includes('"\'-1"'));
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('public lead endpoints enforce independent five-attempt windows before payload validation', async () => {
   const pool = {
     connect: async () => {
