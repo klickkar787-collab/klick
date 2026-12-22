@@ -237,7 +237,7 @@ test('property create accepts decimal prices but rejects non-decimal numeric str
     });
     assert.equal(decimalPrice.status, 201);
     assert.equal(poolState.getConnectCalls(), 1);
-    for (const askingPrice of ['0x10', '1e6', '+100', '1,000', '-100', '125000.755']) {
+    for (const askingPrice of ['0x10', '1e6', '+100', '1,000', '-100', '125000.755', 125000.755]) {
       const response = await fetch(`${baseUrl}/api/properties`, {
         method: 'POST', headers, body: JSON.stringify({ property: { ...propertyInput, askingPrice } }),
       });
