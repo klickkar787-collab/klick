@@ -1313,7 +1313,7 @@ test('property update and delete roll back and release connections when the list
   };
   const client = {
     query: async (sql: string) => {
-      statements.push(sql.replace(/\\s+/g, ' ').trim());
+      statements.push(sql.replace(/\s+/g, ' ').trim());
       if (sql.includes('UPDATE property_listings')) return { rows: [], rowCount: 0 };
       if (sql.includes('DELETE FROM property_listings')) return { rows: [], rowCount: 0 };
       return { rows: [], rowCount: 1 };
