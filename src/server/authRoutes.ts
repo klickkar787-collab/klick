@@ -220,11 +220,6 @@ export function createAuthRouter(pool: Pool | null): Router {
     if (!isSameOrigin(req)) {
       return res.status(403).json({ error: 'Request origin could not be verified.' });
     }
-    if (await isSharedRateLimited(pool, req, 'auth:registration', 60 * 60 * 1000, 5)) {
-      return res.status(429).json({ error: 'Too many registration attempts. Please try again in about an hour.' });
-    }
-    if (!requireDatabase(res, pool)) return;
-
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return res.status(400).json({ error: 'A JSON object is required.' });
@@ -242,6 +237,10 @@ export function createAuthRouter(pool: Pool | null): Router {
     if (password.length < 12 || password.length > 256) {
       return res.status(400).json({ error: 'Password must be between 12 and 256 characters.' });
     }
+    if (await isSharedRateLimited(pool, req, 'auth:registration', 60 * 60 * 1000, 5)) {
+      return res.status(429).json({ error: 'Too many registration attempts. Please try again in about an hour.' });
+    }
+    if (!requireDatabase(res, pool)) return;
 
     let client: PoolClient | null = null;
     try {
