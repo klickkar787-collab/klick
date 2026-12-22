@@ -169,7 +169,7 @@ test('admin disabling a provider also marks the provider profile inactive', asyn
         }
         return { rows: [], rowCount: 1 };
       },
-      release: () => undefined,
+      release: () => { released = true; },
     }),
   } as unknown as Pool;
 
@@ -202,6 +202,7 @@ test('admin disabling a provider also marks the provider profile inactive', asyn
 
 test('admin password reset revokes existing sessions in the same transaction', async () => {
   const statements: string[] = [];
+  let released = false;
   const adminRow = {
     id: actorId,
     email: 'admin@example.test',
@@ -246,11 +247,19 @@ test('admin password reset revokes existing sessions in the same transaction', a
       body: JSON.stringify({ password: 'a-new-test-password-long-enough' }),
     });
     assert.equal(response.status, 204);
-    assert.ok(statements.indexOf('BEGIN') >= 0);
-    assert.ok(statements.some((sql) => sql.startsWith('UPDATE user_accounts SET password_hash')));
-    assert.ok(statements.some((sql) => sql.includes('UPDATE user_sessions SET revoked_at')));
-    assert.ok(statements.some((sql) => sql.includes('user.password_reset')));
-    assert.ok(statements.indexOf('COMMIT') > statements.findIndex((sql) => sql.includes('UPDATE user_sessions SET revoked_at')));
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const begin = statements.indexOf('BEGIN');
+    const accountUpdate = statements.findIndex((sql) => sql.startsWith('UPDATE user_accounts SET password_hash'));
+    const sessionRevoke = statements.findIndex((sql) => sql.includes('UPDATE user_sessions SET revoked_at'));
+    const auditInsert = statements.findIndex((sql) => sql.includes('user.password_reset'));
+    const commit = statements.indexOf('COMMIT');
+    assert.ok(begin >= 0);
+    assert.ok(accountUpdate > begin);
+    assert.ok(sessionRevoke > accountUpdate);
+    assert.ok(auditInsert > sessionRevoke);
+    assert.ok(commit > auditInsert);
+    assert.equal(statements.includes('ROLLBACK'), false);
+    assert.equal(released, true);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
@@ -365,11 +374,12 @@ test('admin password reset rolls back when its audit record cannot be written', 
       body: JSON.stringify({ password: 'a-new-test-password-long-enough' }),
     });
     assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.ok(statements.includes('BEGIN'));
     assert.ok(statements.some((sql) => sql.startsWith('UPDATE user_accounts SET password_hash')));
     assert.ok(statements.some((sql) => sql.includes('UPDATE user_sessions SET revoked_at')));
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO audit_log')));
-    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.filter((sql) => sql === 'ROLLBACK').length, 1);
     assert.equal(statements.includes('COMMIT'), false);
     assert.equal(released, true);
   } finally {
