@@ -614,3 +614,79 @@ test('runtime database target diagnostic fails closed when the runtime database 
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('non-admin accounts cannot read admin user records', async () => {
+  let authenticationQueries = 0;
+  const providerRow = {
+    id: actorId,
+    email: 'provider@example.test',
+    full_name: 'Test Provider',
+    phone: null,
+    company_name: null,
+    role: 'provider',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => {
+      authenticationQueries += 1;
+      return { rows: [providerRow] };
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/admin/users`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { error: 'Insufficient permissions.' });
+    // Only the session-to-user authentication lookup may run; the admin handler must not query user records.
+    assert.equal(authenticationQueries, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('suspended accounts cannot enter admin routes', async () => {
+  const suspendedAdmin = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Suspended Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'suspended',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [suspendedAdmin] }),
+  } as unknown as Pool;
+
+  const app = express();
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/admin/users`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
