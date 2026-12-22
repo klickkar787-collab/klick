@@ -125,7 +125,7 @@ test('CMS admin write rolls back and releases its client when audit logging fail
     }),
     connect: async () => ({
       query: async (sql: string) => {
-        statements.push(sql.trim().split(/\s+/).slice(0, 2).join(' '));
+        statements.push(sql.replace(/\s+/g, ' ').trim().match(/^INSERT INTO ([\w]+)/)?.[1] ?? sql.trim());
         if (sql.includes('INSERT INTO audit_log')) throw new Error('simulated audit write failure');
         return { rows: [], rowCount: 1 };
       },
@@ -152,7 +152,7 @@ test('CMS admin write rolls back and releases its client when audit logging fail
     });
     assert.equal(response.status, 503);
     assert.equal(response.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(statements, ['BEGIN', 'INSERT INTO site_content', 'INSERT INTO audit_log', 'ROLLBACK']);
+    assert.deepEqual(statements, ['BEGIN', 'site_content', 'audit_log', 'ROLLBACK']);
     assert.equal(releaseCalls, 1);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
