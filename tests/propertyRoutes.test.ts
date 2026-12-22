@@ -1234,3 +1234,63 @@ test('property create returns a non-cacheable service error when the database co
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test('property update and delete return non-cacheable service errors when database connections are unavailable', async () => {
+  const adminUser = {
+    id: '123e4567-e89b-42d3-a456-426614174099',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  let connectionAttempts = 0;
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions')
+      ? { rows: [adminUser], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('Database connection unavailable');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const propertyId = '123e4567-e89b-42d3-a456-426614174000';
+  const headers = {
+    'Content-Type': 'application/json',
+    Origin: baseUrl,
+    Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+  };
+  try {
+    const update = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ property: propertyInput }),
+    });
+    assert.equal(update.status, 503);
+    assert.match(update.headers.get('cache-control') || '', /no-store/);
+    assert.deepEqual(await update.json(), { error: 'Unable to update property.' });
+
+    const remove = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+      method: 'DELETE',
+      headers: { Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(remove.status, 503);
+    assert.match(remove.headers.get('cache-control') || '', /no-store/);
+    assert.deepEqual(await remove.json(), { error: 'Unable to delete property.' });
+    assert.equal(connectionAttempts, 2);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
