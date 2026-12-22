@@ -87,7 +87,7 @@ function parseProperty(value: unknown): PropertyInput | null {
     ? null
     : typeof normalizedPrice === 'number'
       ? normalizedPrice
-      : typeof normalizedPrice === 'string' && /^\\d+(?:\\.\\d+)?$/.test(normalizedPrice)
+      : typeof normalizedPrice === 'string' && /^\d+(?:\.\d+)?$/.test(normalizedPrice)
         ? Number(normalizedPrice)
         : Number.NaN;
   if (raw.imageUrl !== undefined && raw.imageUrl !== null
