@@ -682,10 +682,14 @@ test('customer registration releases its connection when the transaction cannot 
   }, '127.0.0.15', pool);
 });
 
-test('customer registration rejects invalid input before acquiring a database connection', async () => {
+test('customer registration rejects invalid input before rate limiting or database access', async () => {
+  let rateLimitQueries = 0;
   let connectionAttempts = 0;
   const pool = {
-    query: async () => ({ rows: [{ hit_count: 1 }], rowCount: 1 }),
+    query: async () => {
+      rateLimitQueries += 1;
+      return { rows: [{ hit_count: 1 }], rowCount: 1 };
+    },
     connect: async () => {
       connectionAttempts += 1;
       throw new Error('database connection must not be acquired for invalid input');
@@ -724,6 +728,7 @@ test('customer registration rejects invalid input before acquiring a database co
       assert.equal(response.headers.get('cache-control'), 'no-store');
       assert.equal(response.headers.get('set-cookie'), null);
     }
+    assert.equal(rateLimitQueries, 0);
     assert.equal(connectionAttempts, 0);
   }, '127.0.0.16', pool);
 });
