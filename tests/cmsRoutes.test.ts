@@ -455,3 +455,40 @@ test('CMS admin write rolls back and releases its client when the content upsert
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('public CMS successful reads are not cacheable', async () => {
+  const pool = {
+    query: async () => ({ rows: [{ content: validCmsBundle }], rowCount: 1 }),
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/cms', createCmsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/cms`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { bundle: validCmsBundle });
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('public CMS unavailable response is not cacheable', async () => {
+  const app = express();
+  app.use('/api/cms', createCmsRouter(null));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/cms`);
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
