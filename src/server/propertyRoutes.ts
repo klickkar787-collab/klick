@@ -82,12 +82,14 @@ function parseProperty(value: unknown): PropertyInput | null {
   const location = safeText(raw.location, 240);
   const availability = safeText(raw.availability, 40) || AVAILABILITY;
   const priceValue = raw.askingPrice;
-  const askingPrice = priceValue === null || priceValue === undefined
-    || (typeof priceValue === 'string' && priceValue.trim() === '')
+  const normalizedPrice = typeof priceValue === 'string' ? priceValue.trim() : priceValue;
+  const askingPrice = normalizedPrice === null || normalizedPrice === undefined || normalizedPrice === ''
     ? null
-    : typeof priceValue === 'number' || typeof priceValue === 'string'
-      ? Number(priceValue)
-      : Number.NaN;
+    : typeof normalizedPrice === 'number'
+      ? normalizedPrice
+      : typeof normalizedPrice === 'string' && /^\\d+(?:\\.\\d+)?$/.test(normalizedPrice)
+        ? Number(normalizedPrice)
+        : Number.NaN;
   if (raw.imageUrl !== undefined && raw.imageUrl !== null
     && (typeof raw.imageUrl !== 'string' || raw.imageUrl.length > 2048)) return null;
   const rawImageUrl = typeof raw.imageUrl === 'string' ? raw.imageUrl.trim() : '';
