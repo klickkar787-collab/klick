@@ -144,7 +144,7 @@ export const PropertyAdminPanel: React.FC = () => {
   };
 
   const remove = async (property: PropertyListing) => {
-    if (deletingId) return;
+    if (saving || deletingId || visibilityChangeId) return;
     if (!window.confirm(`“${property.title}” ko permanently delete karna hai?`)) return;
     setDeletingId(property.id);
     setError('');
@@ -158,7 +158,7 @@ export const PropertyAdminPanel: React.FC = () => {
   };
 
   const togglePublished = async (property: PropertyListing) => {
-    if (visibilityChangeId || deletingId) return;
+    if (saving || visibilityChangeId || deletingId) return;
     setVisibilityChangeId(property.id);
     setError('');
     try {
@@ -181,7 +181,7 @@ export const PropertyAdminPanel: React.FC = () => {
           <h2 className="text-xl font-black text-slate-900">KlickKar Properties for Sale</h2>
           <p className="text-xs text-slate-500 mt-1">Five approved categories · Database-backed inventory · Public listing only after publish</p>
         </div>
-        <button type="button" onClick={openNew} disabled={visibilityChangeId !== null || deletingId !== null} className="px-4 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">Add Property</button>
+        <button type="button" onClick={openNew} disabled={saving || visibilityChangeId !== null || deletingId !== null} className="px-4 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">Add Property</button>
       </div>
 
       {error && !showForm && <div role="alert" className="p-3 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs">{error}</div>}
@@ -207,17 +207,17 @@ export const PropertyAdminPanel: React.FC = () => {
               <p className="text-sm font-black text-slate-900">{priceLabel(property.askingPrice)}</p>
               {property.isSample && <p className="text-[10px] text-amber-800 font-semibold">Demo Showcase / Reference Architecture</p>}
               <div className="flex gap-2 pt-2">
-                <button type="button" onClick={() => openEdit(property)} disabled={visibilityChangeId !== null || deletingId !== null} className="flex-1 px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">Edit</button>
+                <button type="button" onClick={() => openEdit(property)} disabled={saving || visibilityChangeId !== null || deletingId !== null} className="flex-1 px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">Edit</button>
                 <button
                   type="button"
                   onClick={() => void togglePublished(property)}
-                  disabled={visibilityChangeId !== null || deletingId !== null}
+                  disabled={saving || visibilityChangeId !== null || deletingId !== null}
                   aria-label={property.isPublished ? `Unpublish ${property.title}` : `Publish ${property.title}`}
                   className="flex-1 px-3 py-2 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {visibilityChangeId === property.id ? 'Updating…' : property.isPublished ? 'Unpublish' : 'Publish'}
                 </button>
-                <button type="button" onClick={() => remove(property)} disabled={deletingId !== null || visibilityChangeId !== null} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">{deletingId === property.id ? 'Deleting…' : 'Delete'}</button>
+                <button type="button" onClick={() => remove(property)} disabled={saving || deletingId !== null || visibilityChangeId !== null} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">{deletingId === property.id ? 'Deleting…' : 'Delete'}</button>
               </div>
             </div>
           </article>
