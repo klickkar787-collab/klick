@@ -131,9 +131,27 @@ test('admin mutation endpoints reject missing and cross-origin requests before o
         method: 'DELETE',
         headers: { Origin: 'https://attacker.example', Cookie: `${SESSION_COOKIE_NAME}=test-session` },
       }),
+      fetch(`${baseUrl}/api/admin/users/${adminId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Origin: `${baseUrl}/unexpected-path`, Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+        body: JSON.stringify({ status: 'Suspended' }),
+      }),
+      fetch(`${baseUrl}/api/admin/users/${adminId}/password`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Origin: `${baseUrl}?next=attacker`, Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+        body: JSON.stringify({ password: 'a-new-long-test-password' }),
+      }),
+      fetch(`${baseUrl}/api/admin/users/${adminId}`, {
+        method: 'DELETE',
+        headers: { Origin: 'null', Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+      }),
+      fetch(`${baseUrl}/api/admin/users/${adminId}`, {
+        method: 'DELETE',
+        headers: { Origin: `http://user@127.0.0.1:${address.port}`, Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+      }),
     ];
     const responses = await Promise.all(requests);
-    assert.deepEqual(responses.map((response) => response.status), [403, 403, 403, 403]);
+    assert.deepEqual(responses.map((response) => response.status), [403, 403, 403, 403, 403, 403, 403, 403]);
     assert.ok(responses.every((response) => response.headers.get('cache-control') === 'no-store'));
     assert.equal(connectionAttempts, 0);
   } finally {
