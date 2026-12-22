@@ -169,7 +169,7 @@ test('admin disabling a provider also marks the provider profile inactive', asyn
         }
         return { rows: [], rowCount: 1 };
       },
-      release: () => { released = true; },
+      release: () => undefined,
     }),
   } as unknown as Pool;
 
@@ -223,7 +223,7 @@ test('admin password reset revokes existing sessions in the same transaction', a
         if (sql.startsWith('UPDATE user_accounts SET password_hash')) return { rows: [], rowCount: 1 };
         return { rows: [], rowCount: 1 };
       },
-      release: () => undefined,
+      release: () => { released = true; },
     }),
   } as unknown as Pool;
 
