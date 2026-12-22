@@ -492,3 +492,26 @@ test('logout database failure keeps the session cookie intact and returns no-sto
     assert.equal(response.headers.get('set-cookie'), null);
   }, '127.0.0.11', pool);
 });
+
+test('logout without a session cookie clears stale browser state without querying the database', async () => {
+  let databaseCalls = 0;
+  const pool = {
+    query: async () => {
+      databaseCalls += 1;
+      throw new Error('database should not be queried without a session cookie');
+    },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { Origin: baseUrl },
+    });
+
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.match(response.headers.get('set-cookie') || '', /Max-Age=0/);
+    assert.match(response.headers.get('set-cookie') || '', /HttpOnly/);
+    assert.equal(databaseCalls, 0);
+  }, '127.0.0.12', pool);
+});
