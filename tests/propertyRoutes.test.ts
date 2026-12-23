@@ -146,6 +146,34 @@ test('admin property inventory response is not cacheable', async () => {
   });
 });
 
+test('property create rejects non-boolean publication flags before database writes', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const headers = {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+    };
+    const invalidProperties = [
+      { ...propertyInput, isSample: 'true' },
+      { ...propertyInput, isSample: 1 },
+      { ...propertyInput, isSample: null },
+      { ...propertyInput, isPublished: 'true' },
+      { ...propertyInput, isPublished: 1 },
+      { ...propertyInput, isPublished: null },
+    ];
+
+    for (const property of invalidProperties) {
+      const response = await fetch(`${baseUrl}/api/properties`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ property }),
+      });
+      assert.equal(response.status, 400);
+    }
+    assert.equal(poolState.getConnectCalls(), 0, 'malformed publication flags must be rejected before database writes');
+  });
+});
+
 test('admin can create a property without a route ID', async () => {
   await withPropertyServer(async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/properties`, {
