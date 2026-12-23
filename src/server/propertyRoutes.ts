@@ -462,10 +462,8 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
         lead.source === 'property_marketplace' ? 'Property For Sale' : lead.source === 'contact_form' ? 'Website Contact Form' : lead.source === 'ai_chat' ? 'AI Chat' : lead.source || 'Other',
         lead.service_required, lead.location, lead.budget, lead.status, lead.created_at]);
       const csv = [columns, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
-      try {
-        await pool.query(`INSERT INTO audit_log (actor_user_id, action, entity_type, metadata) VALUES ($1, 'lead.exported', 'lead', $2::jsonb)`,
-          [res.locals.authUser.id, JSON.stringify({ source, status, searchApplied: Boolean(search), rowCount: rows.length })]);
-      } catch (auditError) { console.error('Lead export audit write failed:', auditError instanceof Error ? auditError.name : 'UnknownError'); }
+      await pool.query(`INSERT INTO audit_log (actor_user_id, action, entity_type, metadata) VALUES ($1, 'lead.exported', 'lead', $2::jsonb)`,
+        [res.locals.authUser.id, JSON.stringify({ source, status, searchApplied: Boolean(search), rowCount: rows.length })]);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="klickkar-enquiries-${new Date().toISOString().slice(0, 10)}.csv"`);
       return res.send('\uFEFF' + csv);
