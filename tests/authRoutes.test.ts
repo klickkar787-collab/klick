@@ -518,6 +518,7 @@ test('logout without a session cookie clears stale browser state without queryin
 
 test('customer registration creates the account and session atomically', async () => {
   const statements: string[] = [];
+  const auditInsertValues: unknown[][] = [];
   let releaseCalls = 0;
   const createdAt = new Date('2026-12-22T10:00:00.000Z');
   const user = {
@@ -533,8 +534,9 @@ test('customer registration creates the account and session atomically', async (
     last_login_at: null,
   };
   const client = {
-    query: async (sql: string) => {
+    query: async (sql: string, values?: unknown[]) => {
       statements.push(sql);
+      if (sql.includes('customer.registered')) auditInsertValues.push(values || []);
       if (sql.includes('INSERT INTO user_accounts')) return { rows: [user], rowCount: 1 };
       return { rows: [], rowCount: 1 };
     },
@@ -578,6 +580,7 @@ test('customer registration creates the account and session atomically', async (
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_sessions')));
     assert.ok(statements.some((sql) => sql.includes("customer.registered")));
+    assert.deepEqual(auditInsertValues, [[user.id, JSON.stringify({ role: 'customer' })]]);
     assert.ok(statements.indexOf('COMMIT') > statements.findIndex((sql) => sql.includes("customer.registered")));
     assert.equal(statements.includes('ROLLBACK'), false);
     assert.equal(releaseCalls, 1);
