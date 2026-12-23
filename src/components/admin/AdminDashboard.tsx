@@ -550,7 +550,12 @@ export const AdminDashboard: React.FC = () => {
     const testimonials = testimonialsDraft.map((item) => ({ ...item, id: item.id.trim(), quote: item.quote.trim(), author: item.author.trim() }));
     const clients = clientsDraft.map((item) => ({ ...item, id: item.id.trim(), name: item.name.trim() }));
     const hasDuplicateIds = (items: Array<{ id: string }>) => new Set(items.map((item) => item.id)).size !== items.length;
-    if (testimonials.length > 100 || clients.length > 100) {\n      setContentValidationError('You can publish up to 100 testimonials and 100 clients.');\n      setContentSavedMsg(false);\n      return;\n    }\n    if (testimonials.some((item) => !item.id || !item.quote || !item.author) || hasDuplicateIds(testimonials)) {
+    if (testimonials.length > 100 || clients.length > 100) {
+      setContentValidationError('You can publish up to 100 testimonials and 100 clients.');
+      setContentSavedMsg(false);
+      return;
+    }
+    if (testimonials.some((item) => !item.id || !item.quote || !item.author) || hasDuplicateIds(testimonials)) {
       setContentValidationError('Each testimonial needs a unique ID, approved quote, and author.');
       setContentSavedMsg(false);
       return;
