@@ -824,7 +824,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           offers: loadedOffers,
           siteContent: loadedSiteContent as unknown as Record<string, unknown>,
         });
-        // Only a successful CMS response unlocks admin persistence.
+        // Clear a prior load error after a successful retry; only a successful CMS response unlocks admin persistence.
+        setCmsSaveStatus('idle');
         setCmsLoaded(true);
       })
       .catch(() => {
