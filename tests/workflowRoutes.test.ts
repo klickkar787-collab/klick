@@ -485,6 +485,82 @@ test('customers cannot create invoices from quotations or through custom invoice
   }
 });
 
+test('custom invoice creation rolls back invoice records when audit logging fails', async () => {
+  const adminRow = {
+    id: '523e4567-e89b-42d3-a456-426614174004',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: '+919876543212',
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const statements: string[] = [];
+  const client = {
+    query: async (sql: string) => {
+      const normalized = sql.trim();
+      statements.push(normalized);
+      if (normalized.startsWith('INSERT INTO invoices')) {
+        return { rows: [{ id: '923e4567-e89b-42d3-a456-426614174008' }], rowCount: 1 };
+      }
+      if (normalized.startsWith('INSERT INTO audit_log')) {
+        throw new Error('audit storage unavailable');
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [adminRow], rowCount: 1 };
+      throw new Error('Unexpected pool query');
+    },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/invoices/custom`, {
+      method: 'POST',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        customerName: 'Test Customer',
+        customerAddress: 'Noida',
+        placeOfSupply: '09-Uttar Pradesh',
+        items: [{
+          description: 'Service', unit: 'Job', quantity: 1, unitPrice: 100,
+          taxableValue: 100, gstRate: 18,
+          cgstRate: 9, cgstAmount: 9, sgstRate: 9, sgstAmount: 9,
+          igstRate: 0, igstAmount: 0, total: 118,
+        }],
+      }),
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'Unable to save manual invoice.' });
+    assert.ok(statements.some((sql) => sql === 'BEGIN'));
+    assert.ok(statements.some((sql) => sql.startsWith('INSERT INTO invoices')));
+    assert.ok(statements.some((sql) => sql.startsWith('INSERT INTO invoice_items')));
+    assert.ok(statements.some((sql) => sql === 'ROLLBACK'));
+    assert.equal(statements.some((sql) => sql === 'COMMIT'), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('manual payment idempotency keys and transaction references are serialized', async () => {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   const client = {
