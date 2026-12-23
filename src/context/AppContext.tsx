@@ -886,15 +886,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [cmsLoaded, currentUser?.id, currentUser?.role, services, offers, siteContent, cmsSaveRetry]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(services));
+    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(services));
   }, [services]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.OFFERS, JSON.stringify(offers));
+    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.OFFERS, JSON.stringify(offers));
   }, [offers]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SITE_CONTENT, JSON.stringify(siteContent));
+    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.SITE_CONTENT, JSON.stringify(siteContent));
   }, [siteContent]);
 
   useEffect(() => {
