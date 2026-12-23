@@ -1097,7 +1097,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const importServiceDrafts = (drafts: ServiceItem[]) => {
     const existingIds = new Set(services.map((service) => service.id));
-    const additions = drafts.filter((service) => !existingIds.has(service.id)).map((service) => ({
+    const availableSlots = Math.max(0, 200 - services.length);
+    const additions = drafts.filter((service) => !existingIds.has(service.id)).slice(0, availableSlots).map((service) => ({
       ...service,
       basePrice: 0,
       priceOnRequest: true,
