@@ -485,6 +485,63 @@ test('CMS admin write rolls back and releases its client when the content upsert
 });
 
 
+test('CMS admin write rolls back published content when audit logging fails', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const pool = {
+    query: async () => ({
+      rows: [{
+        id: '123e4567-e89b-42d3-a456-426614174001',
+        email: 'admin@example.test',
+        full_name: 'Test Admin',
+        phone: null,
+        company_name: null,
+        role: 'admin',
+        status: 'active',
+        password_hash: 'not-used',
+        created_at: new Date('2026-12-18T00:00:00.000Z'),
+        last_login_at: null,
+      }],
+    }),
+    connect: async () => ({
+      query: async (sql: string) => {
+        const statement = sql.replace(/\\s+/g, ' ').trim();
+        statements.push(statement.match(/^(?:INSERT INTO|BEGIN|COMMIT|ROLLBACK) ([\\w]+)/)?.[1] ?? statement);
+        if (sql.includes('INSERT INTO audit_log')) throw new Error('simulated audit log failure');
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => { releaseCalls += 1; },
+    }),
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cms', createCmsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/cms`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ bundle: validCmsBundle }),
+    });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { error: 'Unable to save site content.' });
+    assert.deepEqual(statements, ['BEGIN', 'site_content', 'audit_log', 'ROLLBACK']);
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(releaseCalls, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('public CMS successful reads are not cacheable', async () => {
   const pool = {
     query: async () => ({ rows: [{ content: validCmsBundle }], rowCount: 1 }),
