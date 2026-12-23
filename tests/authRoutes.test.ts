@@ -577,7 +577,8 @@ test('customer registration creates the account and session atomically', async (
     assert.ok(statements.indexOf('BEGIN') >= 0);
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_sessions')));
-    assert.ok(statements.indexOf('COMMIT') > statements.findIndex((sql) => sql.includes('INSERT INTO user_sessions')));
+    assert.ok(statements.some((sql) => sql.includes("customer.registered")));
+    assert.ok(statements.indexOf('COMMIT') > statements.findIndex((sql) => sql.includes("customer.registered")));
     assert.equal(statements.includes('ROLLBACK'), false);
     assert.equal(releaseCalls, 1);
   }, '127.0.0.13', pool);
@@ -781,4 +782,63 @@ test('login rejects malformed input before shared rate-limit database access', a
 
     assert.equal(rateLimitQueries, 0, 'malformed login requests must not consume shared rate-limit queries');
   }, '127.0.0.17', pool);
+});
+
+
+test('customer registration rolls back account and session when audit logging fails', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const user = {
+    id: 'customer-audit-failure',
+    email: 'auditfailure@example.test',
+    full_name: 'Audit Failure',
+    phone: '+91 9876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'test-password-hash',
+    created_at: new Date('2026-12-22T10:00:00.000Z'),
+    last_login_at: null,
+  };
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes('INSERT INTO user_accounts')) return { rows: [user], rowCount: 1 };
+      if (sql.includes('customer.registered')) throw new Error('simulated audit insert failure');
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releaseCalls += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({
+        name: 'Audit Failure',
+        email: 'auditfailure@example.test',
+        phone: '+91 9876543210',
+        password: 'a-long-test-password',
+      }),
+    });
+
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+      error: 'Account registration is temporarily unavailable.',
+    });
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_sessions')));
+    assert.ok(statements.some((sql) => sql.includes('customer.registered')));
+    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(response.headers.get('set-cookie'), null);
+    assert.equal(releaseCalls, 1);
+  }, '127.0.0.14', pool);
 });
