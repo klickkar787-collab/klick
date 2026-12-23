@@ -103,7 +103,9 @@ function parseProperty(value: unknown): PropertyInput | null {
     || !isOptionalBoundedText(raw.availability, 40)
     || !isOptionalBoundedText(raw.plotArea, 120)
     || !isOptionalBoundedText(raw.builtUpArea, 120)
-    || !isOptionalBoundedText(raw.description, MAX_TEXT)) return null;
+    || !isOptionalBoundedText(raw.description, MAX_TEXT)
+    || (raw.isSample !== undefined && typeof raw.isSample !== 'boolean')
+    || (raw.isPublished !== undefined && typeof raw.isPublished !== 'boolean')) return null;
   const title = safeText(raw.title, 180);
   const category = safeText(raw.category, 60);
   const location = safeText(raw.location, 240);
