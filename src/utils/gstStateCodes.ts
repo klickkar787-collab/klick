@@ -39,6 +39,6 @@ export const GST_STATE_CODES: Record<string, string> = {
 };
 
 export function isValidGstPlaceOfSupply(value: string): boolean {
-  const match = /^(\\d{2})-(.+)$/.exec(value);
+  const match = /^(\d{2})-(.+)$/.exec(value);
   return Boolean(match && GST_STATE_CODES[match[1]] === match[2]);
 }
