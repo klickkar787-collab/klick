@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 test('accepts a configured service mapping', () => {
@@ -63,6 +63,20 @@ test('quotation parser rejects invalid dates, totals, and malformed items', () =
   assert.equal(parseQuoteInput({ ...base, discount: 300 }), null);
   assert.equal(parseQuoteInput({ ...base, items: [{ ...base.items[0], quantity: -1 }] }), null);
   assert.equal(parseQuoteInput({ ...base, gstRate: 40 }), null);
+});
+
+test('booking status parser rejects oversized notes instead of silently truncating them', () => {
+  assert.equal(parseBookingStatusInput({ status: 'In Progress', notes: 'x'.repeat(2001) }), null);
+  assert.equal(parseBookingStatusInput({ status: 'In Progress', notes: 42 }), null);
+  assert.equal(parseBookingStatusInput({ status: 'Unknown' }), null);
+  assert.equal(parseBookingStatusInput([]), null);
+  assert.deepEqual(parseBookingStatusInput({ status: 'Requested', notes: '  Customer update  ', progress: 45.126 }), {
+    status: 'Pending',
+    notes: 'Customer update',
+    progress: 45.13,
+  });
+  assert.equal(parseBookingStatusInput({ status: 'In Progress', notes: 'x'.repeat(2000) })?.notes?.length, 2000);
+  assert.equal(parseBookingStatusInput({ status: 'In Progress', progress: 101 }), null);
 });
 
 test('payment parser accepts only confirmed invoice payments with idempotency keys', () => {
