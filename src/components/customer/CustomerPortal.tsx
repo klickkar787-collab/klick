@@ -95,6 +95,22 @@ export const CustomerPortal: React.FC = () => {
     );
   }
 
+  if (currentUser.role !== 'customer' && currentUser.role !== 'admin') {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-16">
+        <div className="bg-white rounded-3xl shadow-xl border border-slate-200 text-center p-8 sm:p-12">
+          <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-amber-100">
+            <Lock className="w-8 h-8" />
+          </div>
+          <h2 className="text-2xl font-black text-slate-900">Customer Portal Access Restricted</h2>
+          <p className="text-sm text-slate-600 mt-2">
+            This portal is available only to customer accounts and authorized administrators.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   // Strict Data Isolation:
   // If customer is logged in, ONLY show their bookings/quotations/invoices!
   const userEmail = currentUser.email.toLowerCase();
