@@ -367,12 +367,12 @@ export const CustomerPortal: React.FC = () => {
                 <div className="mt-4 pt-3 border-t border-slate-100">
                   <div className="flex items-center justify-between text-xs mb-1">
                     <span className="font-semibold text-slate-700">Execution Milestone Progress</span>
-                    <span className="font-bold text-blue-600">{b.progressPercentage || 10}%</span>
+                    <span className="font-bold text-blue-600">{b.progressPercentage ?? 10}%</span>
                   </div>
                   <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                     <div
                       className="bg-blue-600 h-full rounded-full transition-all duration-500"
-                      style={{ width: `${b.progressPercentage || 10}%` }}
+                      style={{ width: `${b.progressPercentage ?? 10}%` }}
                     ></div>
                   </div>
                 </div>
