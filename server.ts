@@ -93,15 +93,21 @@ Important accuracy rules:
 
 // AI Chatbot Route
 app.post('/api/chat', async (req: Request, res: Response) => {
+  // Reject malformed input before touching the shared rate-limit store.
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'A JSON object is required.' });
+  }
+  const message = typeof body.message === 'string' ? body.message : '';
+  if (!message.trim() || message.length > 4000) {
+    return res.status(400).json({ error: 'Message must contain 1 to 4000 characters.' });
+  }
+
   if (await isSharedRateLimited(pool, req, 'public:chat', 10 * 60 * 1000, 30)) {
     return res.status(429).json({ error: 'Too many chat requests. Please try again in a few minutes.' });
   }
   try {
-    const { message, history } = req.body || {};
-
-    if (typeof message !== 'string' || !message.trim() || message.length > 4000) {
-      return res.status(400).json({ error: 'Message must contain 1 to 4000 characters.' });
-    }
+    const history = body.history;
 
     if (aiClient) {
       const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
