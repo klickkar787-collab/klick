@@ -162,13 +162,21 @@ test('property create rejects non-boolean publication flags before database writ
       { ...propertyInput, isPublished: null },
     ];
 
+    const propertyId = '123e4567-e89b-42d3-a456-426614174000';
     for (const property of invalidProperties) {
-      const response = await fetch(`${baseUrl}/api/properties`, {
+      const createResponse = await fetch(`${baseUrl}/api/properties`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ property }),
       });
-      assert.equal(response.status, 400);
+      assert.equal(createResponse.status, 400);
+
+      const updateResponse = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ property }),
+      });
+      assert.equal(updateResponse.status, 400);
     }
     assert.equal(poolState.getConnectCalls(), 0, 'malformed publication flags must be rejected before database writes');
   });
