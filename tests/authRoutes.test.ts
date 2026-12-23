@@ -305,7 +305,7 @@ test('admin authorization rejects missing, revoked, suspended, and non-admin ses
     },
   } as unknown as Pool;
   const app = express();
-  app.get('/admin-only', requireAuthenticated(pool, 'admin'), (_req, res) => res.status(200).json({ ok: true }));
+  app.get('/admin-only', requireAuthenticated(pool, 'admin'), (_req, res) => res.status(200).json({ ok: true, user: res.locals.authUser }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address();
@@ -327,7 +327,9 @@ test('admin authorization rejects missing, revoked, suspended, and non-admin ses
       email: 'customer@example.test',
       full_name: 'Test Customer',
       phone: null,
-      company_name: null,
+      company_name: 'Example Firm',
+      gstin: '09AATCM1473H1Z0',
+      address: 'Sector 62, Noida, Uttar Pradesh',
       role: 'customer',
       status: 'active',
       password_hash: 'not-used',
@@ -336,6 +338,14 @@ test('admin authorization rejects missing, revoked, suspended, and non-admin ses
     };
     const wrongRole = await fetch(`${baseUrl}/admin-only`, { headers: { Cookie: cookie } });
     assert.equal(wrongRole.status, 403);
+    assert.match(lookupSql, /u\.gstin, u\.address/);
+
+    row = { ...row, role: 'admin', status: 'active' };
+    const authorized = await fetch(`${baseUrl}/admin-only`, { headers: { Cookie: cookie } });
+    assert.equal(authorized.status, 200);
+    const authorizedPayload = await authorized.json();
+    assert.equal(authorizedPayload.user.gstin, '09AATCM1473H1Z0');
+    assert.equal(authorizedPayload.user.address, 'Sector 62, Noida, Uttar Pradesh');
 
     row = { ...row, role: 'admin', status: 'suspended' };
     const suspended = await fetch(`${baseUrl}/admin-only`, { headers: { Cookie: cookie } });
