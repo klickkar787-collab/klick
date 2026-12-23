@@ -121,11 +121,23 @@ export const CustomerPortal: React.FC = () => {
     return matchesEmail || matchesPhone;
   });
 
-  const filteredBookings = myBookings.filter(
-    (b) =>
-      b.bookingNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      b.serviceName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      b.customerName.toLowerCase().includes(searchTerm.toLowerCase())
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+  const matchesSearch = (...values: Array<string | null | undefined>) =>
+    !normalizedSearch || values.some((value) => value?.toLowerCase().includes(normalizedSearch));
+
+  const filteredBookings = myBookings.filter((b) =>
+    matchesSearch(b.bookingNumber, b.serviceName, b.customerName, b.status)
+  );
+  const filteredQuotations = myQuotations.filter((q) =>
+    matchesSearch(q.quotationNumber, q.serviceCategory, q.status)
+  );
+  const filteredInvoices = myInvoices.filter((inv) =>
+    matchesSearch(
+      inv.invoiceNumber,
+      inv.paymentStatus,
+      inv.placeOfSupply,
+      ...inv.items.map((item) => item.description)
+    )
   );
 
   const getStatusBadge = (status: string) => {
@@ -350,16 +362,16 @@ export const CustomerPortal: React.FC = () => {
       {/* Tab 2: Quotations */}
       {activeTab === 'quotes' && (
         <div className="space-y-4">
-          {myQuotations.length === 0 ? (
+          {filteredQuotations.length === 0 ? (
             <div className="bg-white rounded-2xl p-12 text-center border border-slate-200">
               <FileCheck2 className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-slate-700">No official quotations found</h3>
+              <h3 className="text-base font-bold text-slate-700">{normalizedSearch ? 'No matching quotations found' : 'No official quotations found'}</h3>
               <p className="text-xs text-slate-500 mt-1">
-                Quotations issued by our project engineering desk will be listed here with itemized material & labour breakdowns.
+                {normalizedSearch ? 'Try a different search term or clear the search field.' : 'Quotations issued by our project engineering desk will be listed here with itemized material & labour breakdowns.'}
               </p>
             </div>
           ) : (
-            myQuotations.map((q) => (
+            filteredQuotations.map((q) => (
               <div
                 key={q.id}
                 className="bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-shadow p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
@@ -407,16 +419,16 @@ export const CustomerPortal: React.FC = () => {
       {/* Tab 3: GST Tax Invoices */}
       {activeTab === 'invoices' && (
         <div className="space-y-4">
-          {myInvoices.length === 0 ? (
+          {filteredInvoices.length === 0 ? (
             <div className="bg-white rounded-2xl p-12 text-center border border-slate-200">
               <FileText className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-slate-700">No GST tax invoices issued yet</h3>
+              <h3 className="text-base font-bold text-slate-700">{normalizedSearch ? 'No matching invoices found' : 'No GST tax invoices issued yet'}</h3>
               <p className="text-xs text-slate-500 mt-1">
-                Official GST-compliant tax invoices under Mitaksh Infra (OPC) Private Limited will appear here once generated for completed milestones.
+                {normalizedSearch ? 'Try a different search term or clear the search field.' : 'Official GST-compliant tax invoices under Mitaksh Infra (OPC) Private Limited will appear here once generated for completed milestones.'}
               </p>
             </div>
           ) : (
-            myInvoices.map((inv) => (
+            filteredInvoices.map((inv) => (
               <div
                 key={inv.id}
                 className="bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-shadow p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
