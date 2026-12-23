@@ -10,6 +10,8 @@ type DbUser = {
   full_name: string;
   phone: string | null;
   company_name: string | null;
+  gstin: string | null;
+  address: string | null;
   role: 'admin' | 'provider' | 'customer';
   status: 'active' | 'pending' | 'suspended' | 'disabled';
   created_at: Date | string;
@@ -23,6 +25,8 @@ function toPublicUser(row: DbUser) {
     name: row.full_name,
     phone: row.phone || '',
     ...(row.company_name ? { companyName: row.company_name } : {}),
+    ...(row.gstin ? { gstin: row.gstin } : {}),
+    ...(row.address ? { address: row.address } : {}),
     role: row.role,
     status: row.status === 'active' ? 'Active' : row.status === 'suspended' ? 'Suspended' : row.status === 'disabled' ? 'Disabled' : 'Pending',
     createdAt: new Date(row.created_at).toISOString().slice(0, 10),
@@ -87,7 +91,7 @@ export function createAdminRouter(pool: Pool | null): Router {
     if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
     try {
       const result = await pool.query<DbUser>(
-        `SELECT id, email, full_name, phone, company_name, role, status, created_at, last_login_at
+        `SELECT id, email, full_name, phone, company_name, gstin, address, role, status, created_at, last_login_at
          FROM user_accounts
          ORDER BY created_at DESC`,
       );
