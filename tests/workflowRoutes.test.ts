@@ -75,6 +75,7 @@ test('quotation parser rejects invalid dates, totals, and malformed items', () =
   assert.equal(parseQuoteInput({ ...base, discount: 300 }), null);
   assert.equal(parseQuoteInput({ ...base, items: [{ ...base.items[0], quantity: -1 }] }), null);
   assert.equal(parseQuoteInput({ ...base, gstRate: 40 }), null);
+  assert.equal(parseQuoteInput({ ...base, placeOfSupply: '99-Unknown State' }), null);
 });
 
 test('booking status parser rejects oversized notes instead of silently truncating them', () => {
@@ -99,6 +100,7 @@ test('custom invoice GST breakdown validates component rates and calculated amou
     igstRate: 0, igstAmount: 0,
   };
   assert.equal(isValidInvoiceGstBreakdown(intraState, '09'), true);
+  assert.equal(isValidInvoiceGstBreakdown(intraState, '99'), false, 'unknown GST state codes are rejected');
 
   const interState = {
     taxableValue: 100, gstRate: 18,
