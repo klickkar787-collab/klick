@@ -272,6 +272,64 @@ test('customers cannot update booking status through the workflow API', async ()
   }
 });
 
+test('customers cannot record manual invoice payments through the workflow API', async () => {
+  const customerRow = {
+    id: '323e4567-e89b-42d3-a456-426614174002',
+    email: 'customer@example.test',
+    full_name: 'Test Customer',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  let nonSessionQueries = 0;
+  let connectCalls = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [customerRow], rowCount: 1 };
+      nonSessionQueries += 1;
+      return { rows: [], rowCount: 0 };
+    },
+    connect: async () => {
+      connectCalls += 1;
+      throw new Error('Customer payment recording must be rejected before opening a transaction.');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/payments`, {
+      method: 'POST',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        invoiceId: '123e4567-e89b-42d3-a456-426614174000',
+        amount: 100,
+        paymentMode: 'UPI',
+        idempotencyKey: '123e4567-e89b-42d3-a456-426614174001',
+      }),
+    });
+    assert.equal(response.status, 403);
+    assert.equal(nonSessionQueries, 0);
+    assert.equal(connectCalls, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('manual payment idempotency keys and transaction references are serialized', async () => {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   const client = {
