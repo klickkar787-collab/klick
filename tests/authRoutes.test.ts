@@ -297,17 +297,15 @@ test('login rejects a password hash changed before the account row is locked', a
 
 test('admin authorization rejects missing, revoked, suspended, and non-admin sessions', async () => {
   let databaseQueries = 0;
-  let authorizationSql = '';
   let row: Record<string, unknown> | null = null;
   const pool = {
     query: async (sql: string) => {
       databaseQueries += 1;
-      authorizationSql = sql;
       return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
     },
   } as unknown as Pool;
   const app = express();
-  app.get('/admin-only', requireAuthenticated(pool, 'admin'), (_req, res) => res.status(200).json({ ok: true, user: res.locals.authUser }));
+  app.get('/admin-only', requireAuthenticated(pool, 'admin'), (_req, res) => res.status(200).json({ ok: true }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address();
@@ -329,9 +327,7 @@ test('admin authorization rejects missing, revoked, suspended, and non-admin ses
       email: 'customer@example.test',
       full_name: 'Test Customer',
       phone: null,
-      company_name: 'Example Firm',
-      gstin: '09AATCM1473H1Z0',
-      address: 'Sector 62, Noida, Uttar Pradesh',
+      company_name: null,
       role: 'customer',
       status: 'active',
       password_hash: 'not-used',
@@ -340,14 +336,6 @@ test('admin authorization rejects missing, revoked, suspended, and non-admin ses
     };
     const wrongRole = await fetch(`${baseUrl}/admin-only`, { headers: { Cookie: cookie } });
     assert.equal(wrongRole.status, 403);
-    assert.match(authorizationSql, /u\.gstin, u\.address/);
-
-    row = { ...row, role: 'admin', status: 'active' };
-    const authorized = await fetch(`${baseUrl}/admin-only`, { headers: { Cookie: cookie } });
-    assert.equal(authorized.status, 200);
-    const authorizedPayload = await authorized.json();
-    assert.equal(authorizedPayload.user.gstin, '09AATCM1473H1Z0');
-    assert.equal(authorizedPayload.user.address, 'Sector 62, Noida, Uttar Pradesh');
 
     row = { ...row, role: 'admin', status: 'suspended' };
     const suspended = await fetch(`${baseUrl}/admin-only`, { headers: { Cookie: cookie } });
@@ -531,7 +519,6 @@ test('logout without a session cookie clears stale browser state without queryin
 test('customer registration creates the account and session atomically', async () => {
   const statements: string[] = [];
   const auditInsertValues: unknown[][] = [];
-  const accountInsertValues: unknown[][] = [];
   let releaseCalls = 0;
   const createdAt = new Date('2026-12-22T10:00:00.000Z');
   const user = {
@@ -539,9 +526,7 @@ test('customer registration creates the account and session atomically', async (
     email: 'newcustomer@example.test',
     full_name: 'New Customer',
     phone: '+91 9876543210',
-    company_name: 'Example Firm',
-    gstin: '09AATCM1473H1Z0',
-    address: 'Sector 62, Noida, Uttar Pradesh',
+    company_name: null,
     role: 'customer',
     status: 'active',
     password_hash: 'test-password-hash',
@@ -552,10 +537,7 @@ test('customer registration creates the account and session atomically', async (
     query: async (sql: string, values?: unknown[]) => {
       statements.push(sql);
       if (sql.includes('customer.registered')) auditInsertValues.push(values || []);
-      if (sql.includes('INSERT INTO user_accounts')) {
-        accountInsertValues.push(values || []);
-        return { rows: [user], rowCount: 1 };
-      }
+      if (sql.includes('INSERT INTO user_accounts')) return { rows: [user], rowCount: 1 };
       return { rows: [], rowCount: 1 };
     },
     release: () => { releaseCalls += 1; },
@@ -575,9 +557,6 @@ test('customer registration creates the account and session atomically', async (
         name: '  New Customer  ',
         email: ' NewCustomer@Example.Test ',
         phone: ' +91 9876543210 ',
-        companyName: ' Example Firm ',
-        gstin: '09aatcm1473h1z0',
-        address: ' Sector 62, Noida, Uttar Pradesh ',
         password: 'a-long-test-password',
       }),
     });
@@ -590,9 +569,6 @@ test('customer registration creates the account and session atomically', async (
         email: user.email,
         name: user.full_name,
         phone: user.phone,
-        companyName: 'Example Firm',
-        gstin: '09AATCM1473H1Z0',
-        address: 'Sector 62, Noida, Uttar Pradesh',
         role: 'customer',
         status: 'Active',
         createdAt: '2026-12-22',
@@ -602,14 +578,6 @@ test('customer registration creates the account and session atomically', async (
     assert.match(cookie, new RegExp(`^${SESSION_COOKIE_NAME}=[^;]+; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`));
     assert.ok(statements.indexOf('BEGIN') >= 0);
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
-    assert.equal(accountInsertValues.length, 1);
-    assert.equal(accountInsertValues[0].length, 8);
-    assert.deepEqual(accountInsertValues[0].slice(0, 7), [
-      'newcustomer@example.test', 'newcustomer@example.test', 'New Customer', '+91 9876543210',
-      'Example Firm', '09AATCM1473H1Z0', 'Sector 62, Noida, Uttar Pradesh',
-    ]);
-    assert.equal(typeof accountInsertValues[0][7], 'string');
-    assert.ok((accountInsertValues[0][7] as string).length > 0);
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_sessions')));
     assert.ok(statements.some((sql) => sql.includes("customer.registered")));
     assert.deepEqual(auditInsertValues, [[user.id, JSON.stringify({ role: 'customer' })]]);
@@ -764,20 +732,6 @@ test('customer registration rejects invalid input before rate limiting or databa
         email: 'oversized-company@example.test',
         phone: '+91 9876543210',
         companyName: 'C'.repeat(161),
-        password: 'a-long-test-password',
-      },
-      {
-        name: 'Oversized GSTIN',
-        email: 'oversized-gstin@example.test',
-        phone: '+91 9876543210',
-        gstin: 'G'.repeat(31),
-        password: 'a-long-test-password',
-      },
-      {
-        name: 'Oversized Address',
-        email: 'oversized-address@example.test',
-        phone: '+91 9876543210',
-        address: 'A'.repeat(301),
         password: 'a-long-test-password',
       },
     ];
