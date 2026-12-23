@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isValidInvoiceGstBreakdown, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
 test('accepts a configured service mapping', () => {
@@ -77,6 +77,30 @@ test('booking status parser rejects oversized notes instead of silently truncati
   });
   assert.equal(parseBookingStatusInput({ status: 'In Progress', notes: 'x'.repeat(2000) })?.notes?.length, 2000);
   assert.equal(parseBookingStatusInput({ status: 'In Progress', progress: 101 }), null);
+});
+
+test('custom invoice GST breakdown validates component rates and calculated amounts', () => {
+  const intraState = {
+    taxableValue: 100, gstRate: 18,
+    cgstRate: 9, cgstAmount: 9,
+    sgstRate: 9, sgstAmount: 9,
+    igstRate: 0, igstAmount: 0,
+  };
+  assert.equal(isValidInvoiceGstBreakdown(intraState), true);
+
+  const interState = {
+    taxableValue: 100, gstRate: 18,
+    cgstRate: 0, cgstAmount: 0,
+    sgstRate: 0, sgstAmount: 0,
+    igstRate: 18, igstAmount: 18,
+  };
+  assert.equal(isValidInvoiceGstBreakdown(interState), true);
+  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, cgstRate: 12 }), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, sgstAmount: 8 }), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, igstRate: 18 }), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...interState, igstRate: 5 }), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...interState, cgstAmount: 1 }), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, gstRate: 28 }), false);
 });
 
 test('payment parser accepts only confirmed invoice payments with idempotency keys', () => {
