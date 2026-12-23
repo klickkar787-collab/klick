@@ -1516,7 +1516,7 @@ test('admin enquiry status and note changes roll back when audit logging fails',
 test('public enquiry and lead endpoints reject oversized fields and chat history instead of truncating', async () => {
   let connectCalls = 0;
   const pool = {
-    query: async () => ({ rows: [], rowCount: 0 }),
+    query: async () => ({ rows: [{ hit_count: 1 }], rowCount: 1 }),
     connect: async () => { connectCalls += 1; throw new Error('Invalid lead input must not reach database writes'); },
   } as unknown as Pool;
   const app = express();
