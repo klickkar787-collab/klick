@@ -6,17 +6,23 @@ export interface ChatHistoryTurn {
 export function sanitizeChatHistory(history: unknown): ChatHistoryTurn[] {
   if (!Array.isArray(history)) return [];
 
-  return history
-    .filter((item): item is { role: unknown; text: unknown } =>
-      item !== null &&
-      typeof item === 'object' &&
-      (item.role === 'user' || item.role === 'model') &&
-      typeof item.text === 'string' &&
-      item.text.trim().length > 0
-    )
-    .slice(-8)
-    .map((item) => ({
-      role: item.role as 'user' | 'model',
-      text: (item.text as string).slice(0, 4000),
-    }));
+  // Walk backwards and stop once the newest eight valid turns are collected.
+  // This bounds work even when a client submits a very large history array.
+  const latestTurns: ChatHistoryTurn[] = [];
+  for (let index = history.length - 1; index >= 0 && latestTurns.length < 8; index -= 1) {
+    const item: unknown = history[index];
+    if (!item || typeof item !== 'object') continue;
+
+    const turn = item as { role?: unknown; text?: unknown };
+    if ((turn.role !== 'user' && turn.role !== 'model')
+      || typeof turn.text !== 'string'
+      || !turn.text.trim()) continue;
+
+    latestTurns.push({
+      role: turn.role,
+      text: turn.text.slice(0, 4000),
+    });
+  }
+
+  return latestTurns.reverse();
 }
