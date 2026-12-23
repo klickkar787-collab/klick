@@ -242,9 +242,13 @@ export const CustomerPortal: React.FC = () => {
           {filteredBookings.length === 0 ? (
             <div className="bg-white rounded-2xl p-12 text-center border border-slate-200">
               <Calendar className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-slate-700">No project bookings found</h3>
+              <h3 className="text-base font-bold text-slate-700">
+                {normalizedSearch ? 'No matching bookings found' : 'No project bookings found'}
+              </h3>
               <p className="text-xs text-slate-500 mt-1 mb-4">
-                You have not placed any project requests under this account yet.
+                {normalizedSearch
+                  ? 'Try a different search term or clear the search field.'
+                  : 'You have not placed any project requests under this account yet.'}
               </p>
               <button
                 onClick={() => setIsBookingModalOpen(true)}
