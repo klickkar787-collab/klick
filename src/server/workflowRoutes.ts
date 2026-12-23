@@ -116,7 +116,7 @@ export function isValidInvoiceGstBreakdown(value: Record<string, unknown>, place
 
   const expectedComponentTax = (rate: number) => Math.round(taxableValue * rate) / 100;
   const close = (left: number, right: number) => Math.abs(left - right) <= 0.02;
-  if (!/^\\d{2}$/.test(placeOfSupplyStateCode)) return false;
+  if (!/^\d{2}$/.test(placeOfSupplyStateCode)) return false;
   if (placeOfSupplyStateCode === '09') {
     return close(cgstRate + sgstRate, gstRate)
       && close(cgstRate, sgstRate)
