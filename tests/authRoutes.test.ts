@@ -297,10 +297,12 @@ test('login rejects a password hash changed before the account row is locked', a
 
 test('admin authorization rejects missing, revoked, suspended, and non-admin sessions', async () => {
   let databaseQueries = 0;
+  let authorizationSql = '';
   let row: Record<string, unknown> | null = null;
   const pool = {
-    query: async () => {
+    query: async (sql: string) => {
       databaseQueries += 1;
+      authorizationSql = sql;
       return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
     },
   } as unknown as Pool;
@@ -338,7 +340,7 @@ test('admin authorization rejects missing, revoked, suspended, and non-admin ses
     };
     const wrongRole = await fetch(`${baseUrl}/admin-only`, { headers: { Cookie: cookie } });
     assert.equal(wrongRole.status, 403);
-    assert.match(lookupSql, /u\.gstin, u\.address/);
+    assert.match(authorizationSql, /u\.gstin, u\.address/);
 
     row = { ...row, role: 'admin', status: 'active' };
     const authorized = await fetch(`${baseUrl}/admin-only`, { headers: { Cookie: cookie } });
