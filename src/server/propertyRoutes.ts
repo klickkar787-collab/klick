@@ -58,6 +58,21 @@ function isOptionalBoundedText(value: unknown, max: number): boolean {
   return value === undefined || value === null || (typeof value === 'string' && value.length <= max);
 }
 
+function hasValidLeadLengths(body: Record<string, unknown>): boolean {
+  const boundedFields: Array<[string, number]> = [
+    ['name', 120], ['phone', 20], ['serviceRequired', 220],
+    ['location', 240], ['budget', 80], ['message', 2000],
+  ];
+  if (!boundedFields.every(([key, max]) => isOptionalBoundedText(body[key], max))) return false;
+  if (body.chatHistory === undefined) return true;
+  if (!Array.isArray(body.chatHistory) || body.chatHistory.length > 20) return false;
+  return body.chatHistory.every((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return true;
+    const message = (entry as Record<string, unknown>).message;
+    return isOptionalBoundedText(message, 2000);
+  });
+}
+
 function validUuid(value: unknown): value is string {
   return typeof value === 'string'
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -181,6 +196,7 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
     }
     const body = req.body?.enquiry;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Enquiry details are required.' });
+    if (!hasValidLeadLengths(body as Record<string, unknown>)) return res.status(400).json({ error: 'Enquiry details contain invalid or oversized fields.' });
     const name = safeText(body.name, 120);
     const phone = safeText(body.phone, 20).replace(/[\s()-]/g, '').replace(/^\+91/, '');
     const serviceRequired = safeText(body.serviceRequired, 220);
@@ -229,6 +245,7 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
 
     const body = req.body?.lead;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Contact details are required.' });
+    if (!hasValidLeadLengths(body as Record<string, unknown>)) return res.status(400).json({ error: 'Contact details contain invalid or oversized fields.' });
     const name = safeText(body.name, 120);
     const phone = safeText(body.phone, 20).replace(/[\s()-]/g, '').replace(/^\+91/, '');
     const serviceRequired = safeText(body.serviceRequired, 220);
@@ -273,6 +290,7 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
 
     const body = req.body?.lead;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Lead details are required.' });
+    if (!hasValidLeadLengths(body as Record<string, unknown>)) return res.status(400).json({ error: 'Lead details contain invalid or oversized fields.' });
     const name = safeText(body.name, 120);
     const phone = safeText(body.phone, 20).replace(/[\s()-]/g, '').replace(/^\+91/, '');
     const serviceRequired = safeText(body.serviceRequired, 220);
