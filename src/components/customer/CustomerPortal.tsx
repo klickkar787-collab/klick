@@ -126,17 +126,36 @@ export const CustomerPortal: React.FC = () => {
     !normalizedSearch || values.some((value) => value?.toLowerCase().includes(normalizedSearch));
 
   const filteredBookings = myBookings.filter((b) =>
-    matchesSearch(b.bookingNumber, b.serviceName, b.customerName, b.status)
+    matchesSearch(
+      b.bookingNumber,
+      b.serviceName,
+      b.serviceCategory,
+      b.customerName,
+      b.customerAddress,
+      b.description,
+      b.status,
+      b.paymentStatus
+    )
   );
   const filteredQuotations = myQuotations.filter((q) =>
-    matchesSearch(q.quotationNumber, q.serviceCategory, q.status)
+    matchesSearch(
+      q.quotationNumber,
+      q.serviceCategory,
+      q.customerName,
+      q.status,
+      ...q.items.flatMap((item) => [item.description, item.hsnSac, item.type]),
+      ...q.terms
+    )
   );
   const filteredInvoices = myInvoices.filter((inv) =>
     matchesSearch(
       inv.invoiceNumber,
       inv.paymentStatus,
+      inv.paymentMode,
       inv.placeOfSupply,
-      ...inv.items.map((item) => item.description)
+      inv.customerName,
+      inv.notes,
+      ...inv.items.flatMap((item) => [item.description, item.hsnSac])
     )
   );
 
