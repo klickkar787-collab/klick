@@ -359,8 +359,6 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     if (await isSharedRateLimited(pool, req, 'cashfree:verify', 10 * 60 * 1000, 30)) {
       return res.status(429).json({ error: 'Too many payment verification requests. Please try again later.' });
     }
-    const config = cashfreeConfig();
-    if (!config) return res.status(503).json({ error: 'Online checkout is not enabled for this environment.' });
     try {
       const ownership = await pool.query(
         `SELECT p.id FROM payment_records p JOIN invoices i ON i.id=p.invoice_id
@@ -369,6 +367,8 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       if (!ownership.rows[0] && res.locals.authUser.role !== 'admin') {
         return res.status(404).json({ error: 'Payment order not found for this account.' });
       }
+      const config = cashfreeConfig();
+      if (!config) return res.status(503).json({ error: 'Online checkout is not enabled for this environment.' });
       const order = await cashfreeFetch(config, `/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
       const payment = await settleVerifiedCashfreePayment(pool, orderId, order);
       const isVerifiedPaid = payment.kind === 'paid' || payment.kind === 'already_paid';
