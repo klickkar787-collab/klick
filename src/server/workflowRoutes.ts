@@ -101,7 +101,7 @@ export function parseQuoteInput(value: unknown) {
   };
 }
 
-export function isValidInvoiceGstBreakdown(value: Record<string, unknown>): boolean {
+export function isValidInvoiceGstBreakdown(value: Record<string, unknown>, placeOfSupplyStateCode: string): boolean {
   const taxableValue = amount(value.taxableValue);
   const gstRate = amount(value.gstRate);
   const cgstRate = amount(value.cgstRate);
@@ -116,17 +116,19 @@ export function isValidInvoiceGstBreakdown(value: Record<string, unknown>): bool
 
   const expectedComponentTax = (rate: number) => Math.round(taxableValue * rate) / 100;
   const close = (left: number, right: number) => Math.abs(left - right) <= 0.02;
-  if (igstRate > 0) {
-    return close(igstRate, gstRate) && cgstRate === 0 && sgstRate === 0
-      && cgstAmount === 0 && sgstAmount === 0
-      && close(igstAmount, expectedComponentTax(igstRate));
+  if (!/^\\d{2}$/.test(placeOfSupplyStateCode)) return false;
+  if (placeOfSupplyStateCode === '09') {
+    return close(cgstRate + sgstRate, gstRate)
+      && close(cgstRate, sgstRate)
+      && igstAmount === 0
+      && igstRate === 0
+      && close(cgstAmount, expectedComponentTax(cgstRate))
+      && close(sgstAmount, expectedComponentTax(sgstRate));
   }
-  return close(cgstRate + sgstRate, gstRate)
-    && close(cgstRate, sgstRate)
-    && igstAmount === 0
-    && igstRate === 0
-    && close(cgstAmount, expectedComponentTax(cgstRate))
-    && close(sgstAmount, expectedComponentTax(sgstRate));
+  return close(igstRate, gstRate)
+    && cgstRate === 0 && sgstRate === 0
+    && cgstAmount === 0 && sgstAmount === 0
+    && close(igstAmount, expectedComponentTax(igstRate));
 }
 
 export function parsePaymentInput(value: unknown): {
@@ -740,7 +742,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         || cgstAmount === null || sgstAmount === null || igstAmount === null || total === null || total <= 0
         || Math.abs(quantity * unitPrice - taxableValue) > 0.02
         || Math.abs(total - taxableValue - cgstAmount - sgstAmount - igstAmount) > 0.02
-        || !isValidInvoiceGstBreakdown(raw)) {
+        || !isValidInvoiceGstBreakdown(raw, placeOfSupply.slice(0, 2))) {
         return res.status(400).json({error:'Invoice line items must have consistent quantities, taxable values and calculated GST totals.'});
       }
       items.push({id:randomUUID(),description,hsnSac,unit,quantity,unitPrice,taxableValue,gstRate,
