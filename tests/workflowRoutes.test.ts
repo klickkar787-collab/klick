@@ -1299,6 +1299,59 @@ test('expired quotation approval records an audit event transactionally', async 
   }
 });
 
+
+test('expired quotation status rolls back when its audit event cannot be recorded', async () => {
+  const adminId = '923e4567-e89b-42d3-a456-426614174008';
+  const adminRow = {
+    id: adminId, email: 'admin@example.test', full_name: 'Test Admin',
+    phone: '+919876543215', company_name: null, role: 'admin', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const quotationId = 'a23e4567-e89b-42d3-a456-426614174009';
+  const calls: string[] = [];
+  const client = {
+    query: async (sql: string) => {
+      calls.push(sql);
+      if (sql.includes('FROM quotations WHERE id=$1 FOR UPDATE')) {
+        return { rows: [{
+          id: quotationId, booking_id: null, customer_user_id: null, status: 'Sent',
+          valid_until: '2000-01-01', total: '100', metadata: { items: [{ description: 'Test item' }] },
+        }], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO audit_log')) throw new Error('audit unavailable');
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 } : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/workflows/quotations/${quotationId}/approve`, {
+      method: 'POST',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session`, Origin: baseUrl },
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'Unable to approve quotation.' });
+    assert.ok(calls.some((sql) => sql.includes("UPDATE quotations SET status='Expired'")));
+    assert.ok(calls.some((sql) => sql.includes('INSERT INTO audit_log')));
+    assert.ok(calls.includes('ROLLBACK'));
+    assert.equal(calls.includes('COMMIT'), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('customers cannot reject another customer quotation', async () => {
   const customerId = '323e4567-e89b-42d3-a456-426614174002';
   const otherCustomerId = '423e4567-e89b-42d3-a456-426614174003';
