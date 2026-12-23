@@ -9,6 +9,63 @@ import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 const adminId = '123e4567-e89b-42d3-a456-426614174000';
 const actorId = '223e4567-e89b-42d3-a456-426614174001';
 
+
+test('admin user listing includes saved customer GSTIN and billing address', async () => {
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    gstin: null,
+    address: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const customerRow = {
+    id: adminId,
+    email: 'customer@example.test',
+    full_name: 'Billing Customer',
+    phone: '+91 9876543210',
+    company_name: 'Example Firm',
+    gstin: '09AATCM1473H1Z0',
+    address: 'Sector 62, Noida, Uttar Pradesh',
+    role: 'customer',
+    status: 'active',
+    created_at: new Date('2026-12-20T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions')
+      ? { rows: [adminRow], rowCount: 1 }
+      : { rows: [customerRow], rowCount: 1 },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/users`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const payload = await response.json();
+    assert.equal(payload.users[0].companyName, 'Example Firm');
+    assert.equal(payload.users[0].gstin, '09AATCM1473H1Z0');
+    assert.equal(payload.users[0].address, 'Sector 62, Noida, Uttar Pradesh');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('admin password reset rejects malformed payloads and out-of-range password lengths before opening a transaction', async () => {
   let connectionAttempts = 0;
   const adminRow = {
