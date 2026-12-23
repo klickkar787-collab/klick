@@ -269,6 +269,8 @@ export const LoginModal: React.FC = () => {
                   <input
                     type="email"
                     value={email}
+                    maxLength={254}
+                    autoComplete="username"
                     onChange={(e) => setEmail(e.target.value)}
                     required
                     placeholder={
@@ -294,6 +296,8 @@ export const LoginModal: React.FC = () => {
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={password}
+                    maxLength={256}
+                    autoComplete="current-password"
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     placeholder="Enter password"
@@ -377,6 +381,8 @@ export const LoginModal: React.FC = () => {
                 <input
                   type="email"
                   value={email}
+                  maxLength={254}
+                  autoComplete="email"
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   placeholder="ramesh@example.com"
@@ -391,6 +397,8 @@ export const LoginModal: React.FC = () => {
                 <input
                   type="password"
                   value={password}
+                  maxLength={256}
+                  autoComplete="new-password"
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   placeholder="Create a secure password"
