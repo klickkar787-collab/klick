@@ -3,6 +3,7 @@ import { Router, Request, Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
 import { isValidDateOnly } from '../utils/dateOnly.ts';
+import { GST_STATE_CODES, isValidGstPlaceOfSupply } from '../utils/gstStateCodes.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Cash on Site', 'Bank Transfer (NEFT/RTGS)'];
