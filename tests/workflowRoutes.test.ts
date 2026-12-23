@@ -4,6 +4,18 @@ import express from 'express';
 import type { Pool } from 'pg';
 import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isValidInvoiceGstBreakdown, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
+import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
+
+
+test('GST place of supply must match a configured state code and exact state name', () => {
+  assert.equal(isValidGstPlaceOfSupply('09-Uttar Pradesh'), true);
+  assert.equal(isValidGstPlaceOfSupply('07-Delhi'), true);
+  assert.equal(isValidGstPlaceOfSupply('99-Unknown State'), false);
+  assert.equal(isValidGstPlaceOfSupply('25-Daman and Diu'), false);
+  assert.equal(isValidGstPlaceOfSupply('07-Uttar Pradesh'), false);
+  assert.equal(isValidGstPlaceOfSupply('09-uttar pradesh'), false);
+  assert.equal(isValidGstPlaceOfSupply('09'), false);
+});
 
 test('accepts a configured service mapping', () => {
   assert.deepEqual(
