@@ -307,12 +307,40 @@ test('CMS bundle rejects unexpected nested fields and impossible offer dates', (
 });
 
 test('CMS bundle enforces collection limits and rejects unexpected top-level fields', () => {
+  const tooManyServices = structuredClone(validCmsBundle);
+  tooManyServices.services = Array.from({ length: 201 }, (_, index) => ({
+    ...validCmsBundle.services[0],
+    id: `service-${index}`,
+  }));
+  assert.equal(isBundle(tooManyServices), false);
+
   const tooManyOffers = structuredClone(validCmsBundle);
   tooManyOffers.offers = Array.from({ length: 101 }, (_, index) => ({
     ...validCmsBundle.offers[0],
     id: `offer-${index}`,
   }));
   assert.equal(isBundle(tooManyOffers), false);
+
+  const tooManyTestimonials = structuredClone(validCmsBundle);
+  tooManyTestimonials.siteContent.testimonials = Array.from({ length: 101 }, (_, index) => ({
+    ...validCmsBundle.siteContent.testimonials![0],
+    id: `testimonial-${index}`,
+  }));
+  assert.equal(isBundle(tooManyTestimonials), false);
+
+  const tooManyClients = structuredClone(validCmsBundle);
+  tooManyClients.siteContent.clients = Array.from({ length: 101 }, (_, index) => ({
+    ...validCmsBundle.siteContent.clients![0],
+    id: `client-${index}`,
+  }));
+  assert.equal(isBundle(tooManyClients), false);
+
+  const tooManyGalleryItems = structuredClone(validCmsBundle);
+  tooManyGalleryItems.siteContent.galleryItems = Array.from({ length: 101 }, (_, index) => ({
+    ...validCmsBundle.siteContent.galleryItems![0],
+    id: `gallery-${index}`,
+  }));
+  assert.equal(isBundle(tooManyGalleryItems), false);
 
   const extraField = { ...validCmsBundle, internal: true };
   assert.equal(isBundle(extraField), false);
