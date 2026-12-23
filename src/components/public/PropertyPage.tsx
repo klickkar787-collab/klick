@@ -82,7 +82,7 @@ export const PropertyPage: React.FC = () => {
     }
     setSubmitting(true);
     setError('');
-    const serviceRequired = `Property for Sale: ${enquiry.title} (${enquiry.category})`;
+    const serviceRequired = `Property: ${enquiry.title} (${enquiry.category})`;
     const budget = formatPropertyPrice(enquiry.askingPrice);
     const visitRequest = preferredVisitDate
       ? `Preferred site visit: ${preferredVisitDate} (${preferredVisitSlot}).`
