@@ -75,7 +75,7 @@ export function verifyCashfreeWebhookSignature(signature: string, timestamp: str
   } catch { return false; }
 }
 
-async function cashfreeFetch(config: NonNullable<ReturnType<typeof cashfreeConfig>>, path: string, init?: RequestInit) {
+export async function cashfreeFetch(config: { appId: string; secretKey: string; environment: string; publicUrl: string; baseUrl: string }, path: string, init?: RequestInit) {
   const response = await fetch(`${config.baseUrl}${path}`, {
     ...init,
     headers: {
@@ -86,6 +86,8 @@ async function cashfreeFetch(config: NonNullable<ReturnType<typeof cashfreeConfi
       'Content-Type': 'application/json',
       ...(init?.headers || {}),
     },
+    // Never forward gateway credentials through an HTTP redirect to another origin.
+    redirect: 'error',
     signal: AbortSignal.timeout(15000),
   });
   const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
