@@ -248,10 +248,10 @@ export const PropertyAdminPanel: React.FC = () => {
                 <input required autoComplete="address-level2" maxLength={240} value={form.location} onChange={(e) => setField('location', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Sector / City / District" />
               </label>
               <label className="text-xs font-bold text-slate-700">Plot area
-                <input value={form.plotArea} onChange={(e) => setField('plotArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 500 sq yd" />
+                <input maxLength={120} value={form.plotArea} onChange={(e) => setField('plotArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 500 sq yd" />
               </label>
               <label className="text-xs font-bold text-slate-700">Built-up area
-                <input value={form.builtUpArea} onChange={(e) => setField('builtUpArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 2,000 sq ft" />
+                <input maxLength={120} value={form.builtUpArea} onChange={(e) => setField('builtUpArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 2,000 sq ft" />
               </label>
               <label className="text-xs font-bold text-slate-700">Asking price (₹)
                 <input type="number" inputMode="decimal" min="0" max="999999999999" step="0.01" value={form.askingPrice ?? ''} onChange={(e) => setField('askingPrice', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Blank / 0 = Price on Request" />
@@ -269,7 +269,7 @@ export const PropertyAdminPanel: React.FC = () => {
                 <textarea rows={4} maxLength={12000} value={form.description} onChange={(e) => setField('description', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Features (one per line)
-                <textarea rows={3} value={form.features.join('\n')} onChange={(e) => setField('features', e.target.value.split('\n').map((item) => item.trim()).filter(Boolean))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
+                <textarea rows={3} value={form.features.join('\n')} onChange={(e) => setField('features', e.target.value.split('\n').map((item) => item.trim().slice(0, 240)).filter(Boolean))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
               </label>
             </div>
             <div className="flex flex-wrap gap-5 text-xs font-semibold text-slate-700">
