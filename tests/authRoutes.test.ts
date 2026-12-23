@@ -526,7 +526,9 @@ test('customer registration creates the account and session atomically', async (
     email: 'newcustomer@example.test',
     full_name: 'New Customer',
     phone: '+91 9876543210',
-    company_name: null,
+    company_name: 'Example Firm',
+    gstin: '09AATCM1473H1Z0',
+    address: 'Sector 62, Noida, Uttar Pradesh',
     role: 'customer',
     status: 'active',
     password_hash: 'test-password-hash',
@@ -557,6 +559,9 @@ test('customer registration creates the account and session atomically', async (
         name: '  New Customer  ',
         email: ' NewCustomer@Example.Test ',
         phone: ' +91 9876543210 ',
+        companyName: ' Example Firm ',
+        gstin: '09aatcm1473h1z0',
+        address: ' Sector 62, Noida, Uttar Pradesh ',
         password: 'a-long-test-password',
       }),
     });
@@ -569,6 +574,9 @@ test('customer registration creates the account and session atomically', async (
         email: user.email,
         name: user.full_name,
         phone: user.phone,
+        companyName: 'Example Firm',
+        gstin: '09AATCM1473H1Z0',
+        address: 'Sector 62, Noida, Uttar Pradesh',
         role: 'customer',
         status: 'Active',
         createdAt: '2026-12-22',
@@ -578,6 +586,8 @@ test('customer registration creates the account and session atomically', async (
     assert.match(cookie, new RegExp(`^${SESSION_COOKIE_NAME}=[^;]+; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`));
     assert.ok(statements.indexOf('BEGIN') >= 0);
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
+    const accountInsert = statements.findIndex((sql) => sql.includes('INSERT INTO user_accounts'));
+    assert.ok(accountInsert >= 0);
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_sessions')));
     assert.ok(statements.some((sql) => sql.includes("customer.registered")));
     assert.deepEqual(auditInsertValues, [[user.id, JSON.stringify({ role: 'customer' })]]);
