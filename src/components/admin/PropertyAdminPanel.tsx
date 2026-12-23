@@ -260,10 +260,10 @@ export const PropertyAdminPanel: React.FC = () => {
                 <input readOnly value="Available for Sale" className="mt-1 w-full border rounded-lg p-2.5 bg-slate-50 font-normal" />
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Primary image URL (HTTPS)
-                <input type="url" value={form.imageUrl} onChange={(e) => setField('imageUrl', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="https://..." />
+                <input type="url" maxLength={2048} value={form.imageUrl} onChange={(e) => setField('imageUrl', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="https://..." />
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Additional image URLs (one HTTPS URL per line, max 10)
-                <textarea rows={3} value={form.additionalImages.join('\n')} onChange={(e) => setField('additionalImages', e.target.value.split('\n').map((item) => item.trim()).filter(Boolean))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
+                <textarea rows={3} maxLength={20489} value={form.additionalImages.join('\n')} onChange={(e) => setField('additionalImages', e.target.value.split('\n').map((item) => item.trim()).filter(Boolean))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Description
                 <textarea rows={4} maxLength={12000} value={form.description} onChange={(e) => setField('description', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
