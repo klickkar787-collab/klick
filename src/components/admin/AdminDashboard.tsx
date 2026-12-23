@@ -503,8 +503,8 @@ export const AdminDashboard: React.FC = () => {
       setOfferValidationError('Maximum discount cap must be a valid non-negative amount.');
       return;
     }
-    if (!validDate) {
-      setOfferValidationError('Choose a valid offer expiry date.');
+    if (!validDate || offerValidTill < getTodayDateOnly()) {
+      setOfferValidationError('Choose a valid offer expiry date that is today or later.');
       return;
     }
     setOfferValidationError('');
