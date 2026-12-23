@@ -2063,12 +2063,6 @@ export const AdminDashboard: React.FC = () => {
                       {u.companyName && (
                         <div className="text-[11px] text-slate-500">{u.companyName}</div>
                       )}
-                      {u.gstin && (
-                        <div className="text-[10px] text-slate-500">GSTIN: {u.gstin}</div>
-                      )}
-                      {u.address && (
-                        <div className="text-[10px] text-slate-500 max-w-56 whitespace-normal">{u.address}</div>
-                      )}
                     </td>
                     <td className="p-3">
                       <div className="text-slate-800 font-mono">{u.email}</div>
