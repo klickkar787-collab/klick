@@ -2,9 +2,37 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import express from 'express';
-import { acquireInvoiceCheckoutLock, cashfreeWebhookShouldRetrySettlement, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl } from '../src/server/cashfreeRoutes.ts';
+import { acquireInvoiceCheckoutLock, cashfreeFetch, cashfreeWebhookShouldRetrySettlement, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl } from '../src/server/cashfreeRoutes.ts';
 import { createSessionToken, hashSessionToken } from '../src/server/authCrypto.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
+
+test('Cashfree API requests refuse redirects so gateway credentials are never forwarded', async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedInit: RequestInit | undefined;
+  globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    capturedInit = init;
+    return {
+      ok: true,
+      json: async () => ({ order_id: 'test-order' }),
+    } as Response;
+  }) as typeof fetch;
+
+  try {
+    const result = await cashfreeFetch({
+      appId: 'test-app-id',
+      secretKey: 'test-secret',
+      environment: 'sandbox',
+      publicUrl: 'https://staging.example.test',
+      baseUrl: 'https://sandbox.cashfree.com/pg',
+    }, '/orders/test-order', { method: 'GET' });
+
+    assert.deepEqual(result, { order_id: 'test-order' });
+    assert.equal(capturedInit?.redirect, 'error');
+    assert.equal((capturedInit?.headers as Record<string, string>)['x-client-secret'], 'test-secret');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 test('Cashfree webhook signature verifies timestamp plus exact raw body', () => {
   const secret = 'sandbox-test-secret';
