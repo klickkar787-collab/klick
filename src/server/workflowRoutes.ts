@@ -198,7 +198,8 @@ async function createQuotation(client: PoolClient, input: NonNullable<ReturnType
   const metadata = {
     customerName: booking.customer_name, customerPhone: booking.customer_phone,
     customerEmail: booking.customer_email || '', customerAddress: booking.location,
-    serviceCategory: input.serviceCategory, items: input.items, discount: input.discount,
+    serviceCategory: input.serviceCategory, placeOfSupply: input.placeOfSupply,
+    items: input.items, discount: input.discount,
     gstRate: input.gstRate, gstType: input.gstType, cgstAmount: input.cgstAmount,
     sgstAmount: input.sgstAmount, igstAmount: input.igstAmount,
     terms: input.terms, providerNotes: input.providerNotes,
