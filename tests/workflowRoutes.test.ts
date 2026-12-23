@@ -330,6 +330,71 @@ test('customers cannot record manual invoice payments through the workflow API',
   }
 });
 
+test('customers cannot create invoices from quotations or through custom invoice entry', async () => {
+  const customerRow = {
+    id: '323e4567-e89b-42d3-a456-426614174002',
+    email: 'customer@example.test',
+    full_name: 'Test Customer',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  let nonSessionQueries = 0;
+  let connectCalls = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [customerRow], rowCount: 1 };
+      nonSessionQueries += 1;
+      return { rows: [], rowCount: 0 };
+    },
+    connect: async () => {
+      connectCalls += 1;
+      throw new Error('Customer invoice creation must be rejected before opening a transaction.');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const headers = {
+      Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      Origin: origin,
+      'Content-Type': 'application/json',
+    };
+    const fromQuotation = await fetch(`${origin}/api/workflows/invoices/from-quotation/123e4567-e89b-42d3-a456-426614174000`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ placeOfSupply: '09-Uttar Pradesh' }),
+    });
+    const customInvoice = await fetch(`${origin}/api/workflows/invoices/custom`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        customerName: 'Test Customer',
+        customerAddress: 'Noida',
+        placeOfSupply: '09-Uttar Pradesh',
+        items: [{ description: 'Service', quantity: 1, rate: 100 }],
+      }),
+    });
+    assert.equal(fromQuotation.status, 403);
+    assert.equal(customInvoice.status, 403);
+    assert.equal(nonSessionQueries, 0);
+    assert.equal(connectCalls, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('manual payment idempotency keys and transaction references are serialized', async () => {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   const client = {
