@@ -68,7 +68,7 @@ export function parseQuoteInput(value: unknown) {
   const gstRate = amount(value.gstRate);
   const discount = amount(value.discount ?? 0);
   if (!validUntil || validUntil < new Date().toISOString().slice(0, 10)
-    || !serviceCategory || !/^\d{2}-.+/.test(placeOfSupply) || gstRate === null || gstRate > 28 || discount === null
+    || !serviceCategory || !isValidGstPlaceOfSupply(placeOfSupply) || gstRate === null || gstRate > 28 || discount === null
     || !Array.isArray(value.items) || value.items.length < 1 || value.items.length > 100
     || !Array.isArray(value.terms) || value.terms.length > 40
     || !value.terms.every((v: unknown) => typeof v === 'string' && v.length <= 1000)) return null;
@@ -117,7 +117,7 @@ export function isValidInvoiceGstBreakdown(value: Record<string, unknown>, place
 
   const expectedComponentTax = (rate: number) => Math.round(taxableValue * rate) / 100;
   const close = (left: number, right: number) => Math.abs(left - right) <= 0.02;
-  if (!/^\d{2}$/.test(placeOfSupplyStateCode)) return false;
+  if (!Object.hasOwn(GST_STATE_CODES, placeOfSupplyStateCode)) return false;
   if (placeOfSupplyStateCode === '09') {
     return close(cgstRate + sgstRate, gstRate)
       && close(cgstRate, sgstRate)
@@ -634,7 +634,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     if (!sameOrigin(req)) return res.status(403).json({error:'Request origin could not be verified.'});
     if (!UUID.test(req.params.id)) return res.status(400).json({error:'Invalid quotation ID.'});
     const placeOfSupply = text(req.body?.placeOfSupply,120);
-    if (!/^\d{2}-.+/.test(placeOfSupply)) return res.status(400).json({error:'A valid GST place of supply is required.'});
+    if (!isValidGstPlaceOfSupply(placeOfSupply)) return res.status(400).json({error:'A valid GST place of supply is required.'});
     let client: PoolClient | undefined;
     try {
       client=await pool.connect(); await client.query('BEGIN');
@@ -726,7 +726,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     const customerGstin = text(body.customerGstin,30);
     const customerPan = text(body.customerPan,20);
     const placeOfSupply = text(body.placeOfSupply,120);
-    if (!customerName || !customerAddress || !/^\d{2}-.+/.test(placeOfSupply)
+    if (!customerName || !customerAddress || !isValidGstPlaceOfSupply(placeOfSupply)
       || !Array.isArray(body.items) || body.items.length < 1 || body.items.length > 100) {
       return res.status(400).json({error:'Customer name, billing address, actual GST place of supply and priced line items are required.'});
     }
