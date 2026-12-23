@@ -128,7 +128,12 @@ export function createAuthRouter(pool: Pool | null): Router {
 
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body.password === 'string' ? body.password : '';
-    const requiredRole = body.requiredRole === 'admin' || body.requiredRole === 'provider' || body.requiredRole === 'customer' ? body.requiredRole : null;
+    const validRoles = new Set(['admin', 'provider', 'customer']);
+    if (body.requiredRole !== undefined && body.requiredRole !== null
+      && (typeof body.requiredRole !== 'string' || !validRoles.has(body.requiredRole))) {
+      return res.status(400).json({ error: 'Invalid account type.' });
+    }
+    const requiredRole = typeof body.requiredRole === 'string' ? body.requiredRole as UserRow['role'] : null;
     if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'Enter a valid email address.' });
     }
