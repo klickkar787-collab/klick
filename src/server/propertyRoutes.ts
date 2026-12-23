@@ -54,6 +54,10 @@ function safeText(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
+function isOptionalBoundedText(value: unknown, max: number): boolean {
+  return value === undefined || value === null || (typeof value === 'string' && value.length <= max);
+}
+
 function validUuid(value: unknown): value is string {
   return typeof value === 'string'
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -77,6 +81,14 @@ function safeImageUrl(value: unknown): string {
 function parseProperty(value: unknown): PropertyInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
+  // Reject overlong values rather than silently saving a truncated version of an admin submission.
+  if (typeof raw.title !== 'string' || raw.title.length > 180
+    || typeof raw.category !== 'string' || raw.category.length > 60
+    || typeof raw.location !== 'string' || raw.location.length > 240
+    || !isOptionalBoundedText(raw.availability, 40)
+    || !isOptionalBoundedText(raw.plotArea, 120)
+    || !isOptionalBoundedText(raw.builtUpArea, 120)
+    || !isOptionalBoundedText(raw.description, MAX_TEXT)) return null;
   const title = safeText(raw.title, 180);
   const category = safeText(raw.category, 60);
   const location = safeText(raw.location, 240);
