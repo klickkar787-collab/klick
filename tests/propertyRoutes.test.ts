@@ -1511,3 +1511,40 @@ test('admin enquiry status and note changes roll back when audit logging fails',
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('public enquiry and lead endpoints reject oversized fields and chat history instead of truncating', async () => {
+  let connectCalls = 0;
+  const pool = {
+    query: async () => ({ rows: [], rowCount: 0 }),
+    connect: async () => { connectCalls += 1; throw new Error('Invalid lead input must not reach database writes'); },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const validLead = { name: 'Test Buyer', phone: '9876543210', serviceRequired: 'Industrial property', location: 'Noida', message: 'Interested' };
+  const cases = [
+    { path: '/api/properties/enquiries', body: { enquiry: { ...validLead, message: 'x'.repeat(2001) } } },
+    { path: '/api/properties/contact-leads', body: { lead: { ...validLead, location: 'x'.repeat(241) } } },
+    { path: '/api/properties/ai-leads', body: { lead: { ...validLead, chatHistory: Array(21).fill({ sender: 'user', message: 'hello' }) } } },
+    { path: '/api/properties/ai-leads', body: { lead: { ...validLead, chatHistory: [{ sender: 'user', message: 'x'.repeat(2001) }] } } },
+  ];
+  try {
+    for (const item of cases) {
+      const response = await fetch(`${baseUrl}${item.path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify(item.body),
+      });
+      assert.equal(response.status, 400, `Expected oversized input to be rejected for ${item.path}`);
+    }
+    assert.equal(connectCalls, 0, 'invalid lead fields must be rejected before opening a write connection');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
