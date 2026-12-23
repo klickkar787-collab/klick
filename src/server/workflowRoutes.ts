@@ -456,10 +456,6 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const result=await client.query(`SELECT id,status,assigned_provider_id,metadata FROM bookings WHERE id=$1 FOR UPDATE`,[req.params.id]);
       const booking=result.rows[0];
       if(!booking){await client.query('ROLLBACK');return res.status(404).json({error:'Booking not found.'});}
-      if(res.locals.authUser.role==='provider' && !canProviderTransitionBookingStatus(booking.status,status)){
-        await client.query('ROLLBACK');
-        return res.status(409).json({error:'This booking cannot move from its current stage to the requested stage.'});
-      }
       if(res.locals.authUser.role==='provider'){
         const assigned=booking.assigned_provider_id
           ? await lockActiveProviderForAssignment(client,booking.assigned_provider_id)
@@ -467,6 +463,11 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         if(!assigned || assigned.user_id !== res.locals.authUser.id){
           await client.query('ROLLBACK');
           return res.status(403).json({error:'This booking is not assigned to your active provider account.'});
+        }
+        // Check transition validity only after ownership to avoid exposing another provider's booking state.
+        if(!canProviderTransitionBookingStatus(booking.status,status)){
+          await client.query('ROLLBACK');
+          return res.status(409).json({error:'This booking cannot move from its current stage to the requested stage.'});
         }
       }
       const metadata=record(booking.metadata)?booking.metadata:{};
