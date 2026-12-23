@@ -316,6 +316,36 @@ test('property create rejects malformed, blank and oversized image or feature en
   });
 });
 
+test('property create and update reject overlong text fields instead of silently truncating them', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` };
+    const propertyId = '123e4567-e89b-42d3-a456-426614174000';
+    const invalidProperties = [
+      { ...propertyInput, title: 'x'.repeat(181) },
+      { ...propertyInput, category: 'x'.repeat(61) },
+      { ...propertyInput, location: 'x'.repeat(241) },
+      { ...propertyInput, availability: 'x'.repeat(41) },
+      { ...propertyInput, plotArea: 'x'.repeat(121) },
+      { ...propertyInput, builtUpArea: 'x'.repeat(121) },
+      { ...propertyInput, description: 'x'.repeat(12001) },
+      { ...propertyInput, plotArea: 1200 },
+    ];
+
+    for (const property of invalidProperties) {
+      const createResponse = await fetch(`${baseUrl}/api/properties`, {
+        method: 'POST', headers, body: JSON.stringify({ property }),
+      });
+      assert.equal(createResponse.status, 400);
+
+      const updateResponse = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+        method: 'PUT', headers, body: JSON.stringify({ property }),
+      });
+      assert.equal(updateResponse.status, 400);
+    }
+    assert.equal(poolState.getConnectCalls(), 0, 'invalid text must be rejected before opening a database connection');
+  });
+});
+
 test('property create accepts decimal prices but rejects non-decimal numeric string formats', async () => {
   await withPropertyServer(async (baseUrl, poolState) => {
     const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` };
