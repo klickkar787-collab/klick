@@ -3,6 +3,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { createSessionToken, hashPassword, hashSessionToken, verifyPassword } from './authCrypto.ts';
 import { clearSharedRateLimit, isSharedRateLimited } from './sharedRateLimit.ts';
+import { normalizeIndianMobile } from '../utils/indianMobile.ts';
 
 export const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production'
   ? '__Host-klickkar_session'
@@ -236,7 +237,7 @@ export function createAuthRouter(pool: Pool | null): Router {
     const companyName = typeof body.companyName === 'string' ? body.companyName.trim() : null;
     const password = typeof body.password === 'string' ? body.password : '';
 
-    if (!name || name.length > 160 || !phone || phone.length > 40 || (companyName !== null && companyName.length > 160) || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!name || name.length > 160 || !phone || phone.length > 40 || !normalizeIndianMobile(phone) || (companyName !== null && companyName.length > 160) || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'Enter your name, a valid email, and phone number.' });
     }
     if (password.length < 12 || password.length > 256) {
