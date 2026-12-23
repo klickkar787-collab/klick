@@ -62,6 +62,12 @@ import {
   Layers,
 } from 'lucide-react';
 
+const getDefaultOfferExpiryDate = (): string => {
+  const date = new Date();
+  date.setDate(date.getDate() + 30);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+
 export const AdminDashboard: React.FC = () => {
   const {
     currentUser,
@@ -158,7 +164,7 @@ export const AdminDashboard: React.FC = () => {
   const [offerPercent, setOfferPercent] = useState(10);
   const [offerMax, setOfferMax] = useState(25000);
   const [offerDesc, setOfferDesc] = useState('');
-  const [offerValidTill, setOfferValidTill] = useState('2026-12-31');
+  const [offerValidTill, setOfferValidTill] = useState(getDefaultOfferExpiryDate);
   const [offerValidationError, setOfferValidationError] = useState('');
 
   // Website Content CMS Form States
@@ -510,6 +516,7 @@ export const AdminDashboard: React.FC = () => {
     setOfferCode('');
     setOfferTitle('');
     setOfferDesc('');
+    setOfferValidTill(getDefaultOfferExpiryDate());
     setOfferValidationError('');
   };
 
