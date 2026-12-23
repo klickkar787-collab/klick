@@ -519,6 +519,7 @@ test('logout without a session cookie clears stale browser state without queryin
 test('customer registration creates the account and session atomically', async () => {
   const statements: string[] = [];
   const auditInsertValues: unknown[][] = [];
+  const accountInsertValues: unknown[][] = [];
   let releaseCalls = 0;
   const createdAt = new Date('2026-12-22T10:00:00.000Z');
   const user = {
@@ -539,7 +540,10 @@ test('customer registration creates the account and session atomically', async (
     query: async (sql: string, values?: unknown[]) => {
       statements.push(sql);
       if (sql.includes('customer.registered')) auditInsertValues.push(values || []);
-      if (sql.includes('INSERT INTO user_accounts')) return { rows: [user], rowCount: 1 };
+      if (sql.includes('INSERT INTO user_accounts')) {
+        accountInsertValues.push(values || []);
+        return { rows: [user], rowCount: 1 };
+      }
       return { rows: [], rowCount: 1 };
     },
     release: () => { releaseCalls += 1; },
@@ -586,8 +590,10 @@ test('customer registration creates the account and session atomically', async (
     assert.match(cookie, new RegExp(`^${SESSION_COOKIE_NAME}=[^;]+; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`));
     assert.ok(statements.indexOf('BEGIN') >= 0);
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
-    const accountInsert = statements.findIndex((sql) => sql.includes('INSERT INTO user_accounts'));
-    assert.ok(accountInsert >= 0);
+    assert.deepEqual(accountInsertValues, [[
+      'newcustomer@example.test', 'newcustomer@example.test', 'New Customer', '+91 9876543210',
+      'Example Firm', '09AATCM1473H1Z0', 'Sector 62, Noida, Uttar Pradesh', 'test-password-hash',
+    ]]);
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_sessions')));
     assert.ok(statements.some((sql) => sql.includes("customer.registered")));
     assert.deepEqual(auditInsertValues, [[user.id, JSON.stringify({ role: 'customer' })]]);
@@ -742,6 +748,20 @@ test('customer registration rejects invalid input before rate limiting or databa
         email: 'oversized-company@example.test',
         phone: '+91 9876543210',
         companyName: 'C'.repeat(161),
+        password: 'a-long-test-password',
+      },
+      {
+        name: 'Oversized GSTIN',
+        email: 'oversized-gstin@example.test',
+        phone: '+91 9876543210',
+        gstin: 'G'.repeat(31),
+        password: 'a-long-test-password',
+      },
+      {
+        name: 'Oversized Address',
+        email: 'oversized-address@example.test',
+        phone: '+91 9876543210',
+        address: 'A'.repeat(301),
         password: 'a-long-test-password',
       },
     ];
