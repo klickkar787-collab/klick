@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PropertyCategory, PropertyListing } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { formatPropertyPrice } from '../../utils/propertyPrice';
 
 const NCR_AREAS = [
   { label: 'Noida Sector 62', value: 'Sector 62' },
@@ -18,11 +19,6 @@ const CATEGORIES: Array<{ value: 'all' | PropertyCategory; label: string }> = [
   { value: 'Farm House', label: 'Farm House' },
   { value: 'Agricultural Property', label: 'Agricultural' },
 ];
-
-function formatPropertyPrice(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) return 'Price on Request';
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
-}
 
 export const PropertyPage: React.FC = () => {
   const { properties, propertyLoadStatus, retryPropertyLoad, setActiveNav } = useApp();
