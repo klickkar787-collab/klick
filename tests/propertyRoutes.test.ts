@@ -22,7 +22,7 @@ const propertyInput = {
   isPublished: false,
 };
 
-function createAdminPool() {
+function createAdminPool(failExportAudit = false) {
   let connectCalls = 0;
   const propertyRow = {
     id: '123e4567-e89b-42d3-a456-426614174000',
@@ -50,7 +50,11 @@ function createAdminPool() {
     release: () => undefined,
   };
   const pool = {
-    query: async () => ({
+    query: async (sql: string) => {
+      if (failExportAudit && sql.includes("action, entity_type, metadata") && sql.includes("lead.exported")) {
+        throw new Error('Simulated export audit write failure');
+      }
+      return ({
       rows: [{
         id: '123e4567-e89b-42d3-a456-426614174001',
         email: 'admin@example.test',
@@ -63,7 +67,8 @@ function createAdminPool() {
         created_at: new Date('2026-12-18T00:00:00.000Z'),
         last_login_at: null,
       }],
-    }),
+    });
+    },
     connect: async () => {
       connectCalls += 1;
       return client;
@@ -72,8 +77,8 @@ function createAdminPool() {
   return { pool, getConnectCalls: () => connectCalls };
 }
 
-async function withPropertyServer(run: (baseUrl: string, poolState: ReturnType<typeof createAdminPool>) => Promise<void>) {
-  const poolState = createAdminPool();
+async function withPropertyServer(run: (baseUrl: string, poolState: ReturnType<typeof createAdminPool>) => Promise<void>, failExportAudit = false) {
+  const poolState = createAdminPool(failExportAudit);
   const app = express();
   app.use(express.json());
   app.use('/api/properties', createPropertyRouter(poolState.pool));
@@ -1044,6 +1049,18 @@ test('admin enquiry CSV export validates filters and returns a no-store CSV for 
     const csv = await response.text();
     assert.ok(csv.includes('"Name","Phone","Enquiry Type","Requirement","Location","Budget","Status","Created At"'));
   });
+});
+
+test('admin enquiry CSV export fails closed when its audit record cannot be written', async () => {
+  await withPropertyServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/admin/export.csv`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 503);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+    assert.match(response.headers.get('content-type') || '', /application\/json/);
+    assert.equal((await response.text()).includes('"Name","Phone"'), false);
+  }, true);
 });
 
 test('admin enquiry CSV export neutralizes spreadsheet formula cells', async () => {
