@@ -339,9 +339,15 @@ export const AdminDashboard: React.FC = () => {
 
   // Handlers for Services
   const handleImportServiceDrafts = () => {
+    if (services.length >= 200) {
+      setServiceImportMessage('Service catalogue limit reached (200 entries). Delete an entry before importing more.');
+      return;
+    }
     if (!window.confirm('Import the 41 home, handyman and cleaning service entries as unpublished drafts with Price on Request?')) return;
     const count = importServiceDrafts(HOME_SERVICE_DRAFTS);
-    setServiceImportMessage(`${count} draft services added. Review each entry before publishing.`);
+    setServiceImportMessage(count > 0
+      ? `${count} draft services added. Review each entry before publishing.`
+      : 'No draft services were added. The catalogue may already contain these entries or have reached its 200-entry limit.');
   };
 
   const openNewServiceModal = () => {
@@ -389,6 +395,10 @@ export const AdminDashboard: React.FC = () => {
       .map((f) => f.trim())
       .filter(Boolean);
 
+    if (!editingService && services.length >= 200) {
+      setServiceValidationError('Service catalogue limit reached (200 entries). Delete an entry before adding another.');
+      return;
+    }
     if (!cleanName || cleanName.length > 200) {
       setServiceValidationError('Enter a service name (maximum 200 characters).');
       return;
@@ -451,6 +461,10 @@ export const AdminDashboard: React.FC = () => {
   // Handlers for Offers
   const handleSaveOffer = (e: React.FormEvent) => {
     e.preventDefault();
+    if (offers.length >= 100) {
+      setOfferValidationError('Offer limit reached (100 entries). Delete an existing offer before creating another.');
+      return;
+    }
     const cleanCode = offerCode.trim().toUpperCase();
     const cleanTitle = offerTitle.trim();
     const cleanDescription = offerDesc.trim();
@@ -1042,12 +1056,14 @@ export const AdminDashboard: React.FC = () => {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={handleImportServiceDrafts} className="border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs px-4 py-2 rounded-xl cursor-pointer">
+              <button type="button" onClick={handleImportServiceDrafts} disabled={services.length >= 200} title={services.length >= 200 ? 'Maximum 200 services reached' : undefined} className="border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 font-bold text-xs px-4 py-2 rounded-xl cursor-pointer">
                 Import 41 Draft Services
               </button>
               <button
                 onClick={openNewServiceModal}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+                disabled={services.length >= 200}
+                title={services.length >= 200 ? 'Maximum 200 services reached' : undefined}
+                className="bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add New Service</span>
@@ -1351,7 +1367,9 @@ export const AdminDashboard: React.FC = () => {
               </div>
               <button
                 onClick={() => setShowOfferModal(true)}
-                className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+                disabled={offers.length >= 100}
+                title={offers.length >= 100 ? 'Maximum 100 offers reached' : undefined}
+                className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <Plus className="w-4 h-4" />
                 <span>Create New Offer</span>
