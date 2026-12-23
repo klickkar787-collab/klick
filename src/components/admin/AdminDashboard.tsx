@@ -2421,6 +2421,7 @@ export const AdminDashboard: React.FC = () => {
                 <input
                   type="text"
                   value={newUserName}
+                  maxLength={160}
                   onChange={(e) => setNewUserName(e.target.value)}
                   required
                   placeholder="e.g. Satish Sharma"
@@ -2433,6 +2434,7 @@ export const AdminDashboard: React.FC = () => {
                 <input
                   type="email"
                   value={newUserEmail}
+                  maxLength={254}
                   onChange={(e) => setNewUserEmail(e.target.value)}
                   required
                   placeholder="satish@example.com"
@@ -2461,6 +2463,7 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="tel"
                     value={newUserPhone}
+                    maxLength={40}
                     onChange={(e) => setNewUserPhone(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs"
                   />
@@ -2470,6 +2473,7 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="text"
                     value={newUserCompany}
+                    maxLength={160}
                     onChange={(e) => setNewUserCompany(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs"
                   />
