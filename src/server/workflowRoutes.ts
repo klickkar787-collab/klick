@@ -102,6 +102,12 @@ export function parseQuoteInput(value: unknown) {
   };
 }
 
+export function hasMatchingGstStateOfSupply(quotationPlace: unknown, invoicePlace: unknown): boolean {
+  if (typeof quotationPlace !== 'string' || typeof invoicePlace !== 'string'
+    || !isValidGstPlaceOfSupply(quotationPlace) || !isValidGstPlaceOfSupply(invoicePlace)) return false;
+  return quotationPlace.slice(0, 2) === invoicePlace.slice(0, 2);
+}
+
 export function isValidInvoiceGstBreakdown(value: Record<string, unknown>, placeOfSupplyStateCode: string): boolean {
   const taxableValue = amount(value.taxableValue);
   const gstRate = amount(value.gstRate);
@@ -647,6 +653,12 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const meta=quote.metadata;
       if(!record(meta)||!text(meta.customerName,160)||!text(meta.customerAddress,300)||!Array.isArray(meta.items)||!meta.items.length){
         await client.query('ROLLBACK');return res.status(409).json({error:'Quotation customer details or itemized pricing are incomplete.'});
+      }
+      // The approved quotation's tax split and total are calculated for its original state.
+      // Do not let invoice creation silently change the place of supply and retain stale GST.
+      if (!hasMatchingGstStateOfSupply(meta.placeOfSupply, placeOfSupply)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({error:'Invoice place of supply must match the approved quotation.'});
       }
       const id=randomUUID();
       const invoiceNumber=`KK-INV-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
