@@ -3,6 +3,7 @@ import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
 import { createCspReportRouter, sanitizeCspReport } from '../src/server/cspReportRoutes.ts';
+import { apiBodyParserError } from '../src/server/apiBodyParserError.ts';
 
 test('CSP report sanitization drops full paths, query strings and source snippets', () => {
   const reports = sanitizeCspReport({
@@ -67,3 +68,31 @@ test('CSP report endpoint accepts legacy report bodies and does not cache respon
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test('CSP report endpoint enforces its 16 KB body limit before the general API parser', async () => {
+  const pool = {
+    query: async () => ({ rows: [{ hit_count: 1 }], rowCount: 1 }),
+  } as unknown as Pool;
+  const app = express();
+  // Match production middleware order: the CSP-specific parser must run before the 320 KB parser.
+  app.use('/api/security/csp-report', createCspReportRouter(pool));
+  app.use(express.json({ limit: '320kb' }));
+  app.use(apiBodyParserError);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CSP report test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/security/csp-report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/csp-report' },
+      body: JSON.stringify({ 'csp-report': { 'effective-directive': 'script-src', padding: 'x'.repeat(20_000) } }),
+    });
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: 'Request body is too large.' });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
