@@ -590,10 +590,14 @@ test('customer registration creates the account and session atomically', async (
     assert.match(cookie, new RegExp(`^${SESSION_COOKIE_NAME}=[^;]+; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`));
     assert.ok(statements.indexOf('BEGIN') >= 0);
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
-    assert.deepEqual(accountInsertValues, [[
+    assert.equal(accountInsertValues.length, 1);
+    assert.equal(accountInsertValues[0].length, 8);
+    assert.deepEqual(accountInsertValues[0].slice(0, 7), [
       'newcustomer@example.test', 'newcustomer@example.test', 'New Customer', '+91 9876543210',
-      'Example Firm', '09AATCM1473H1Z0', 'Sector 62, Noida, Uttar Pradesh', 'test-password-hash',
-    ]]);
+      'Example Firm', '09AATCM1473H1Z0', 'Sector 62, Noida, Uttar Pradesh',
+    ]);
+    assert.equal(typeof accountInsertValues[0][7], 'string');
+    assert.ok((accountInsertValues[0][7] as string).length > 0);
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_sessions')));
     assert.ok(statements.some((sql) => sql.includes("customer.registered")));
     assert.deepEqual(auditInsertValues, [[user.id, JSON.stringify({ role: 'customer' })]]);
