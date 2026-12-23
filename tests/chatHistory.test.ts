@@ -35,3 +35,17 @@ test('chat history keeps only the latest eight valid turns and caps text length'
   assert.equal(result[0].text, '2');
   assert.equal(result[7].text.length, 4000);
 });
+
+test('chat history keeps the newest eight valid turns in their original order', () => {
+  const history = Array.from({ length: 12 }, (_, index) => ({
+    role: index % 2 === 0 ? 'user' : 'model',
+    text: `turn-${index}`,
+  }));
+  history.splice(5, 0, { role: 'invalid', text: 'skip me' } as never);
+
+  const result = sanitizeChatHistory(history);
+  assert.deepEqual(result.map((turn) => turn.text), [
+    'turn-4', 'turn-5', 'turn-6', 'turn-7',
+    'turn-8', 'turn-9', 'turn-10', 'turn-11',
+  ]);
+});
