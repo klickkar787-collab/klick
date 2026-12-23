@@ -2336,6 +2336,7 @@ export const AdminDashboard: React.FC = () => {
                   <label className="block font-bold text-slate-700 uppercase mb-1">Coupon Code *</label>
                   <input
                     type="text"
+                    maxLength={80}
                     value={offerCode}
                     onChange={(e) => setOfferCode(e.target.value)}
                     required
@@ -2361,6 +2362,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Offer Title *</label>
                 <input
                   type="text"
+                  maxLength={200}
                   value={offerTitle}
                   onChange={(e) => setOfferTitle(e.target.value)}
                   required
@@ -2383,6 +2385,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Description</label>
                 <textarea
                   rows={2}
+                  maxLength={2000}
                   value={offerDesc}
                   onChange={(e) => setOfferDesc(e.target.value)}
                   placeholder="Terms and conditions..."
