@@ -428,6 +428,7 @@ export const LoginModal: React.FC = () => {
                   <input
                     type="text"
                     value={regGstin}
+                    maxLength={30}
                     onChange={(e) => setRegGstin(e.target.value)}
                     placeholder="e.g. 09AATCM1473H1Z0"
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -442,6 +443,7 @@ export const LoginModal: React.FC = () => {
                 <input
                   type="text"
                   value={regAddress}
+                  maxLength={300}
                   onChange={(e) => setRegAddress(e.target.value)}
                   placeholder="e.g. Sector 62, Noida, Uttar Pradesh"
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
