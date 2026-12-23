@@ -86,7 +86,7 @@ test('custom invoice GST breakdown validates component rates and calculated amou
     sgstRate: 9, sgstAmount: 9,
     igstRate: 0, igstAmount: 0,
   };
-  assert.equal(isValidInvoiceGstBreakdown(intraState), true);
+  assert.equal(isValidInvoiceGstBreakdown(intraState, '09'), true);
 
   const interState = {
     taxableValue: 100, gstRate: 18,
@@ -94,13 +94,16 @@ test('custom invoice GST breakdown validates component rates and calculated amou
     sgstRate: 0, sgstAmount: 0,
     igstRate: 18, igstAmount: 18,
   };
-  assert.equal(isValidInvoiceGstBreakdown(interState), true);
-  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, cgstRate: 12 }), false);
-  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, sgstAmount: 8 }), false);
-  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, igstRate: 18 }), false);
-  assert.equal(isValidInvoiceGstBreakdown({ ...interState, igstRate: 5 }), false);
-  assert.equal(isValidInvoiceGstBreakdown({ ...interState, cgstAmount: 1 }), false);
-  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, gstRate: 28 }), false);
+  assert.equal(isValidInvoiceGstBreakdown(interState, '27'), true);
+  assert.equal(isValidInvoiceGstBreakdown(intraState, '27'), false);
+  assert.equal(isValidInvoiceGstBreakdown(interState, '09'), false);
+  assert.equal(isValidInvoiceGstBreakdown(intraState, 'invalid'), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, cgstRate: 12 }, '09'), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, sgstAmount: 8 }, '09'), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, igstRate: 18 }, '09'), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...interState, igstRate: 5 }, '27'), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...interState, cgstAmount: 1 }, '27'), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, gstRate: 28 }, '09'), false);
 });
 
 test('payment parser accepts only confirmed invoice payments with idempotency keys', () => {
