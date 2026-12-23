@@ -1768,6 +1768,7 @@ export const AdminDashboard: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <input
               type="search"
+              maxLength={200}
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder="Search name, phone, service or location..."
@@ -1964,6 +1965,7 @@ export const AdminDashboard: React.FC = () => {
                         <input
                           type="text"
                           placeholder="Add local preview message..."
+                          maxLength={2000}
                           value={replyText}
                           onChange={(e) => setReplyText(e.target.value)}
                           className="flex-1 bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
@@ -2642,6 +2644,7 @@ export const AdminDashboard: React.FC = () => {
                 <input
                   type="text"
                   required
+                  maxLength={160}
                   value={newInvCustomer}
                   onChange={(e) => setNewInvCustomer(e.target.value)}
                   placeholder="e.g. Apex Industrial Solutions Ltd"
@@ -2654,6 +2657,7 @@ export const AdminDashboard: React.FC = () => {
                   <label className="block font-bold text-slate-700 uppercase mb-1">Phone Number</label>
                   <input
                     type="tel"
+                    maxLength={40}
                     value={newInvPhone}
                     onChange={(e) => setNewInvPhone(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs"
@@ -2663,6 +2667,7 @@ export const AdminDashboard: React.FC = () => {
                   <label className="block font-bold text-slate-700 uppercase mb-1">Client GSTIN</label>
                   <input
                     type="text"
+                    maxLength={30}
                     value={newInvGstin}
                     onChange={(e) => setNewInvGstin(e.target.value)}
                     placeholder="e.g. 09AABCS1429B1Z8"
@@ -2694,6 +2699,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Site / Billing Address</label>
                 <input
                   type="text"
+                  maxLength={300}
                   value={newInvAddress}
                   onChange={(e) => setNewInvAddress(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs"
@@ -2704,6 +2710,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Service Description</label>
                 <input
                   type="text"
+                  maxLength={500}
                   value={newInvDesc}
                   onChange={(e) => setNewInvDesc(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs"
@@ -2715,6 +2722,7 @@ export const AdminDashboard: React.FC = () => {
                   <label className="block font-bold text-slate-700 uppercase mb-1">HSN/SAC Code</label>
                   <input
                     type="text"
+                    maxLength={40}
                     value={newInvHsn}
                     onChange={(e) => setNewInvHsn(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
