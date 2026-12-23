@@ -101,6 +101,34 @@ export function parseQuoteInput(value: unknown) {
   };
 }
 
+export function isValidInvoiceGstBreakdown(value: Record<string, unknown>): boolean {
+  const taxableValue = amount(value.taxableValue);
+  const gstRate = amount(value.gstRate);
+  const cgstRate = amount(value.cgstRate);
+  const sgstRate = amount(value.sgstRate);
+  const igstRate = amount(value.igstRate);
+  const cgstAmount = amount(value.cgstAmount);
+  const sgstAmount = amount(value.sgstAmount);
+  const igstAmount = amount(value.igstAmount);
+  if (taxableValue === null || taxableValue <= 0 || gstRate === null || gstRate > 28
+    || cgstRate === null || cgstRate > 28 || sgstRate === null || sgstRate > 28
+    || igstRate === null || igstRate > 28 || cgstAmount === null || sgstAmount === null || igstAmount === null) return false;
+
+  const expectedComponentTax = (rate: number) => Math.round(taxableValue * rate) / 100;
+  const close = (left: number, right: number) => Math.abs(left - right) <= 0.02;
+  if (igstRate > 0) {
+    return close(igstRate, gstRate) && cgstRate === 0 && sgstRate === 0
+      && cgstAmount === 0 && sgstAmount === 0
+      && close(igstAmount, expectedComponentTax(igstRate));
+  }
+  return close(cgstRate + sgstRate, gstRate)
+    && close(cgstRate, sgstRate)
+    && igstAmount === 0
+    && igstRate === 0
+    && close(cgstAmount, expectedComponentTax(cgstRate))
+    && close(sgstAmount, expectedComponentTax(sgstRate));
+}
+
 export function parsePaymentInput(value: unknown): {
   invoiceId: string; amount: number; paymentMode: string; transactionReference: string; idempotencyKey: string;
 } | null {
@@ -707,16 +735,12 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const taxableValue = amount(raw.taxableValue), gstRate = amount(raw.gstRate);
       const cgstAmount = amount(raw.cgstAmount), sgstAmount = amount(raw.sgstAmount), igstAmount = amount(raw.igstAmount);
       const total = amount(raw.total);
-      const expectedTax = taxableValue === null || gstRate === null ? null : Math.round(taxableValue * gstRate) / 100;
-      const suppliedTax = cgstAmount === null || sgstAmount === null || igstAmount === null
-        ? null : cgstAmount + sgstAmount + igstAmount;
       if (!description || !unit || quantity === null || quantity <= 0 || unitPrice === null
         || taxableValue === null || taxableValue <= 0 || gstRate === null || gstRate > 28
         || cgstAmount === null || sgstAmount === null || igstAmount === null || total === null || total <= 0
         || Math.abs(quantity * unitPrice - taxableValue) > 0.02
         || Math.abs(total - taxableValue - cgstAmount - sgstAmount - igstAmount) > 0.02
-        || expectedTax === null || suppliedTax === null || Math.abs(expectedTax - suppliedTax) > 0.02
-        || (igstAmount > 0 && (cgstAmount > 0 || sgstAmount > 0))) {
+        || !isValidInvoiceGstBreakdown(raw)) {
         return res.status(400).json({error:'Invoice line items must have consistent quantities, taxable values and calculated GST totals.'});
       }
       items.push({id:randomUUID(),description,hsnSac,unit,quantity,unitPrice,taxableValue,gstRate,
