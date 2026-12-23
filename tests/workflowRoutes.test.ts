@@ -615,6 +615,57 @@ test('manual payment reconciliation locks the booking before recalculating aggre
 });
 
 
+test('customer workflow snapshot scopes every record collection to the authenticated customer', async () => {
+  const customerId = '923e4567-e89b-42d3-a456-426614174008';
+  const customerRow = {
+    id: customerId,
+    email: 'customer@example.test',
+    full_name: 'Test Customer',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const queries: Array<{ sql: string; values?: unknown[] }> = [];
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [customerRow], rowCount: 1 };
+      queries.push({ sql, values });
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/snapshot`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      bookings: [], quotations: [], invoices: [], payments: [], providers: [],
+    });
+    assert.equal(queries.length, 4);
+    for (const query of queries) {
+      assert.deepEqual(query.values, [customerId]);
+    }
+    assert.match(queries[0].sql, /WHERE b\.customer_user_id=\$1/);
+    assert.match(queries[1].sql, /WHERE q\.customer_user_id=\$1/);
+    assert.match(queries[2].sql, /WHERE i\.customer_user_id=\$1/);
+    assert.match(queries[3].sql, /WHERE i\.customer_user_id=\$1 OR \(p\.customer_user_id=\$1 AND p\.invoice_id IS NULL\)/);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('workflow snapshot database failures return a generic no-store response without leaking database details', async () => {
   const customerId = '323e4567-e89b-42d3-a456-426614174002';
   const customerRow = {
