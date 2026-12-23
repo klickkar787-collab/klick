@@ -445,7 +445,7 @@ export const AdminDashboard: React.FC = () => {
         hsnSac: cleanHsn,
         basePrice: Number(servicePrice),
         unit: cleanUnit,
-        imageUrl: imageUrl || editingService.imageUrl,
+        imageUrl,
         description: cleanDescription,
         features: featArray,
         popular: servicePopular,
