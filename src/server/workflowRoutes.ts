@@ -37,6 +37,20 @@ function dateOnly(value: unknown): string | null {
   const date = new Date(`${value}T00:00:00.000Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : null;
 }
+export function parseBookingStatusInput(value: unknown): { status: string; notes?: string; progress?: number } | null {
+  if (!record(value)) return null;
+  const allowed = ['Requested','Pending','Under Review','Quote Sent','Accepted','Scheduled','In Progress','Completed','Cancelled','Rejected','Awaiting Information'];
+  if (typeof value.status !== 'string' || !allowed.includes(value.status)) return null;
+  if (value.notes !== undefined && (typeof value.notes !== 'string' || value.notes.length > 2000)) return null;
+  const progress = value.progress === undefined ? undefined : amount(value.progress);
+  if (value.progress !== undefined && (progress === null || progress === undefined || progress > 100)) return null;
+  return {
+    status: value.status === 'Requested' ? 'Pending' : value.status,
+    ...(value.notes !== undefined ? { notes: value.notes.trim() } : {}),
+    ...(progress !== undefined ? { progress } : {}),
+  };
+}
+
 export function parseLeadConversionInput(value: unknown): { serviceName: string; serviceCategory: string } | null {
   if (!record(value) || typeof value.serviceName !== 'string' || value.serviceName.length > 180
     || typeof value.serviceCategory !== 'string' || value.serviceCategory.length > 100) return null;
@@ -428,16 +442,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
   router.patch('/bookings/:id/status', requireAuthenticated(pool), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({error:'Request origin could not be verified.'});
     if (!UUID.test(req.params.id)) return res.status(400).json({error:'Invalid booking ID.'});
-    const body = record(req.body) ? req.body : {};
-    const allowed = ['Requested','Pending','Under Review','Quote Sent','Accepted','Scheduled','In Progress','Completed','Cancelled','Rejected','Awaiting Information'];
-    const requestedStatus = text(body.status,40);
-    const status = requestedStatus === 'Requested' ? 'Pending' : requestedStatus;
-    const notes = body.notes === undefined ? undefined : text(body.notes,2000);
-    const progress = body.progress === undefined ? undefined : amount(body.progress);
-    if (!allowed.includes(requestedStatus) || (body.notes !== undefined && typeof body.notes !== 'string')
-      || (body.progress !== undefined && (progress === null || progress === undefined || progress > 100))) {
-      return res.status(400).json({error:'Invalid booking status, notes or progress value.'});
-    }
+    const input = parseBookingStatusInput(req.body);
+    if (!input) return res.status(400).json({error:'Invalid booking status, notes or progress value.'});
+    const { status, notes, progress } = input;
     if (res.locals.authUser.role !== 'admin' && res.locals.authUser.role !== 'provider') {
       return res.status(403).json({error:'Only admins or assigned providers can update booking status.'});
     }
