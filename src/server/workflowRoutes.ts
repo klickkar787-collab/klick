@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router, Request, Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
+import { isValidDateOnly } from '../utils/dateOnly.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Cash on Site', 'Bank Transfer (NEFT/RTGS)'];
@@ -33,9 +34,7 @@ function amount(value: unknown): number | null {
     ? Math.round((value + Number.EPSILON) * 100) / 100 : null;
 }
 function dateOnly(value: unknown): string | null {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : null;
+  return isValidDateOnly(value) ? value : null;
 }
 export function parseBookingStatusInput(value: unknown): { status: string; notes?: string; progress?: number } | null {
   if (!record(value)) return null;
