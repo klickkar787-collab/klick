@@ -210,7 +210,7 @@ export const PropertyPage: React.FC = () => {
                   <input required autoComplete="name" maxLength={120} value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
                 </label>
                 <label className="block text-xs font-bold">Mobile number *
-                  <input required type="tel" inputMode="tel" autoComplete="tel" maxLength={16} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
+                  <input required type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="block text-xs font-bold">Preferred Site Visit Date
