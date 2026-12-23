@@ -47,7 +47,7 @@ export function parseBookingStatusInput(value: unknown): { status: string; notes
   return {
     status: value.status === 'Requested' ? 'Pending' : value.status,
     ...(value.notes !== undefined ? { notes: value.notes.trim() } : {}),
-    ...(progress !== undefined ? { progress } : {}),
+    ...(progress !== undefined && progress !== null ? { progress } : {}),
   };
 }
 
