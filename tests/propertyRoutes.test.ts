@@ -1401,3 +1401,83 @@ test('property update and delete roll back and release connections when the list
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('admin enquiry status and note changes roll back when audit logging fails', async () => {
+  const statements: string[] = [];
+  let releaseCount = 0;
+  const adminRow = {
+    id: '223e4567-e89b-42d3-a456-426614174001',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [adminRow], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    },
+    connect: async () => ({
+      query: async (sql: string) => {
+        statements.push(sql);
+        if (sql.includes('UPDATE leads')) {
+          return { rows: [{ id: '123e4567-e89b-42d3-a456-426614174000', status: 'Contacted' }], rowCount: 1 };
+        }
+        if (sql.includes('INSERT INTO lead_messages')) {
+          return { rows: [{ created_at: new Date('2026-12-23T00:00:00.000Z') }], rowCount: 1 };
+        }
+        if (sql.includes('INSERT INTO audit_log')) throw new Error('Simulated audit write failure');
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => { releaseCount += 1; },
+    }),
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const leadId = '123e4567-e89b-42d3-a456-426614174000';
+  const headers = {
+    'Content-Type': 'application/json',
+    Origin: baseUrl,
+    Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+  };
+
+  try {
+    const statusResponse = await fetch(`${baseUrl}/api/properties/enquiries/admin/${leadId}/status`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'Qualified' }),
+    });
+    assert.equal(statusResponse.status, 503);
+    assert.equal(statusResponse.headers.get('cache-control'), 'no-store');
+
+    const noteResponse = await fetch(`${baseUrl}/api/properties/enquiries/admin/${leadId}/notes`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ message: 'Follow up with the customer.' }),
+    });
+    assert.equal(noteResponse.status, 503);
+    assert.equal(noteResponse.headers.get('cache-control'), 'no-store');
+
+    assert.equal(statements.filter((sql) => sql === 'BEGIN').length, 2);
+    assert.equal(statements.filter((sql) => sql === 'ROLLBACK').length, 2);
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(statements.filter((sql) => sql.includes('INSERT INTO audit_log')).length, 2);
+    assert.equal(statements.filter((sql) => sql.includes('INSERT INTO lead_messages')).length, 1);
+    assert.equal(releaseCount, 2);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
