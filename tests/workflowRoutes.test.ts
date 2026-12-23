@@ -217,6 +217,72 @@ test('workflow snapshot rejects unauthenticated customer requests before queryin
   }
 });
 
+test('providers cannot infer another provider booking state through status transition errors', async () => {
+  const providerUserId = '523e4567-e89b-42d3-a456-426614174004';
+  const otherProviderUserId = '623e4567-e89b-42d3-a456-426614174005';
+  const providerRow = {
+    id: providerUserId,
+    email: 'provider@example.test',
+    full_name: 'Test Provider',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'provider',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const statements: string[] = [];
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes('FROM bookings WHERE id=$1 FOR UPDATE')) {
+        return { rows: [{ id: '723e4567-e89b-42d3-a456-426614174006', status: 'Completed', assigned_provider_id: '823e4567-e89b-42d3-a456-426614174007', metadata: {} }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT user_id FROM service_providers')) return { rows: [{ user_id: otherProviderUserId }], rowCount: 1 };
+      if (sql.includes('FROM user_accounts')) return { rows: [{ id: otherProviderUserId }], rowCount: 1 };
+      if (sql.includes('SELECT id,display_name,user_id FROM service_providers')) {
+        return { rows: [{ id: '823e4567-e89b-42d3-a456-426614174007', user_id: otherProviderUserId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [providerRow], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/bookings/723e4567-e89b-42d3-a456-426614174006/status`, {
+      method: 'PATCH',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ status: 'In Progress' }),
+    });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: 'This booking is not assigned to your active provider account.' });
+    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.some((sql) => sql.includes('UPDATE bookings SET status=')), false);
+    assert.equal(statements.some((sql) => sql.includes('INSERT INTO audit_log')), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('customers cannot update booking status through the workflow API', async () => {
   const customerId = '323e4567-e89b-42d3-a456-426614174002';
   const customerRow = {
