@@ -70,6 +70,26 @@ test('quotation parser recalculates totals and GST from bounded item inputs', ()
   assert.equal(quote?.status, 'Sent');
 });
 
+test('quotation GST totals use the same per-line rounding as invoice generation', () => {
+  const quote = parseQuoteInput({
+    bookingId: '123e4567-e89b-42d3-a456-426614174000',
+    validUntil: '2099-01-01',
+    serviceCategory: 'Fabrication',
+    placeOfSupply: '07-Delhi',
+    items: Array.from({ length: 10 }, (_, index) => ({
+      description: `Small item ${index + 1}`, hsnSac: '0000', quantity: 1,
+      unit: 'unit', unitPrice: 0.04, type: 'material',
+    })),
+    discount: 0,
+    gstRate: 18,
+    terms: [],
+  });
+
+  assert.equal(quote?.subtotal, 0.4);
+  assert.equal(quote?.igstAmount, 0.1);
+  assert.equal(quote?.grandTotal, 0.5);
+});
+
 test('quotation parser rejects invalid dates, totals, and malformed items', () => {
   const base = {
     bookingId: '123e4567-e89b-42d3-a456-426614174000',
