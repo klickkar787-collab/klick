@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isValidInvoiceGstBreakdown, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isValidInvoiceGstBreakdown, hasMatchingGstStateOfSupply, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
 
@@ -15,6 +15,14 @@ test('GST place of supply must match a configured state code and exact state nam
   assert.equal(isValidGstPlaceOfSupply('07-Uttar Pradesh'), false);
   assert.equal(isValidGstPlaceOfSupply('09-uttar pradesh'), false);
   assert.equal(isValidGstPlaceOfSupply('09'), false);
+});
+
+test('invoice place of supply must preserve the approved quotation GST state', () => {
+  assert.equal(hasMatchingGstStateOfSupply('09-Uttar Pradesh', '09-Uttar Pradesh'), true);
+  assert.equal(hasMatchingGstStateOfSupply('09-Uttar Pradesh', '09-Uttar Pradesh '), false);
+  assert.equal(hasMatchingGstStateOfSupply('09-Uttar Pradesh', '07-Delhi'), false);
+  assert.equal(hasMatchingGstStateOfSupply('invalid', '09-Uttar Pradesh'), false);
+  assert.equal(hasMatchingGstStateOfSupply('09-Uttar Pradesh', null), false);
 });
 
 test('accepts a configured service mapping', () => {
