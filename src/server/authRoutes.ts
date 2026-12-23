@@ -15,6 +15,8 @@ type UserRow = {
   full_name: string;
   phone: string | null;
   company_name: string | null;
+  gstin: string | null;
+  address: string | null;
   role: 'admin' | 'provider' | 'customer';
   status: string;
   password_hash: string;
@@ -28,6 +30,8 @@ type PublicUser = {
   name: string;
   phone: string;
   companyName?: string;
+  gstin?: string;
+  address?: string;
   role: UserRow['role'];
   status: 'Active' | 'Suspended' | 'Pending' | 'Disabled';
   createdAt: string;
@@ -45,6 +49,8 @@ function toPublicUser(row: UserRow): PublicUser {
     name: row.full_name,
     phone: row.phone || '',
     ...(row.company_name ? { companyName: row.company_name } : {}),
+    ...(row.gstin ? { gstin: row.gstin } : {}),
+    ...(row.address ? { address: row.address } : {}),
     role: row.role,
     status,
     createdAt: new Date(row.created_at).toISOString().slice(0, 10),
@@ -143,7 +149,7 @@ export function createAuthRouter(pool: Pool | null): Router {
 
     try {
       const result = await pool.query<UserRow>(
-        `SELECT id, email, full_name, phone, company_name, role, status,
+        `SELECT id, email, full_name, phone, company_name, gstin, address, role, status,
                 password_hash, created_at, last_login_at
          FROM user_accounts
          WHERE email_normalized = $1
@@ -228,10 +234,12 @@ export function createAuthRouter(pool: Pool | null): Router {
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
-    const companyName = typeof body.companyName === 'string' ? body.companyName.trim() : null;
+    const companyName = typeof body.companyName === 'string' ? body.companyName.trim() || null : null;
+    const gstin = typeof body.gstin === 'string' ? body.gstin.trim().toUpperCase() || null : null;
+    const address = typeof body.address === 'string' ? body.address.trim() || null : null;
     const password = typeof body.password === 'string' ? body.password : '';
 
-    if (!name || name.length > 160 || !phone || phone.length > 40 || (companyName !== null && companyName.length > 160) || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!name || name.length > 160 || !phone || phone.length > 40 || (companyName !== null && companyName.length > 160) || (gstin !== null && gstin.length > 30) || (address !== null && address.length > 300) || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'Enter your name, a valid email, and phone number.' });
     }
     if (password.length < 12 || password.length > 256) {
@@ -248,11 +256,11 @@ export function createAuthRouter(pool: Pool | null): Router {
       await client.query('BEGIN');
       const passwordHash = await hashPassword(password);
       const result = await client.query<UserRow>(
-        `INSERT INTO user_accounts (email, email_normalized, full_name, phone, company_name, role, status, password_hash)
-         VALUES ($1, $2, $3, $4, $5, 'customer', 'active', $6)
+        `INSERT INTO user_accounts (email, email_normalized, full_name, phone, company_name, gstin, address, role, status, password_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'customer', 'active', $8)
          ON CONFLICT (email_normalized) DO NOTHING
-         RETURNING id, email, full_name, phone, company_name, role, status, password_hash, created_at, last_login_at`,
-        [email, email, name, phone, companyName, passwordHash],
+         RETURNING id, email, full_name, phone, company_name, gstin, address, role, status, password_hash, created_at, last_login_at`,
+        [email, email, name, phone, companyName, gstin, address, passwordHash],
       );
       const user = result.rows[0];
       if (!user) {
@@ -289,7 +297,7 @@ export function createAuthRouter(pool: Pool | null): Router {
 
     try {
       const result = await pool.query<UserRow>(
-        `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.role, u.status,
+        `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.gstin, u.address, u.role, u.status,
                 u.password_hash, u.created_at, u.last_login_at
          FROM user_sessions s
          JOIN user_accounts u ON u.id = s.user_id
