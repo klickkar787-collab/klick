@@ -770,6 +770,9 @@ test('login rejects malformed input before shared rate-limit database access', a
       { email: 'not-an-email', password: 'a-very-long-test-password' },
       { email: 'valid@example.test', password: 'short' },
       { email: '', password: 'a-very-long-test-password' },
+      { email: 'valid@example.test', password: 'a-very-long-test-password', requiredRole: 'superadmin' },
+      { email: 'valid@example.test', password: 'a-very-long-test-password', requiredRole: 42 },
+      { email: 'valid@example.test', password: 'a-very-long-test-password', requiredRole: [] },
     ];
 
     for (const body of invalidBodies) {
