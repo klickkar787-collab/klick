@@ -606,6 +606,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const expiry = new Date(quote.valid_until);
       if (!Number.isFinite(expiry.getTime()) || expiry.toISOString().slice(0,10) < new Date().toISOString().slice(0,10)) {
         await client.query(`UPDATE quotations SET status='Expired',updated_at=now() WHERE id=$1`,[quote.id]);
+        await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+          VALUES ($1,'quotation.expired','quotation',$2,$3::jsonb)`,
+          [res.locals.authUser.id,quote.id,JSON.stringify({bookingId:quote.booking_id,expiredDuringApproval:true})]);
         await client.query('COMMIT');
         return res.status(409).json({error:'Quotation has expired.'});
       }
