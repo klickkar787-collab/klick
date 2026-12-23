@@ -620,6 +620,7 @@ test('admin enquiry status and note mutations reject cross-origin and invalid-ID
       body: JSON.stringify({ status: 'Contacted' }),
     });
     assert.equal(crossOriginStatus.status, 403);
+    assert.match(crossOriginStatus.headers.get('cache-control') || '', /no-store/);
 
     const crossOriginNote = await fetch(`${baseUrl}/api/properties/enquiries/admin/${validId}/notes`, {
       method: 'POST',
@@ -627,6 +628,7 @@ test('admin enquiry status and note mutations reject cross-origin and invalid-ID
       body: JSON.stringify({ message: 'Internal follow-up' }),
     });
     assert.equal(crossOriginNote.status, 403);
+    assert.match(crossOriginNote.headers.get('cache-control') || '', /no-store/);
 
     const invalidStatusId = await fetch(`${baseUrl}/api/properties/enquiries/admin/not-a-uuid/status`, {
       method: 'PATCH',
@@ -634,6 +636,7 @@ test('admin enquiry status and note mutations reject cross-origin and invalid-ID
       body: JSON.stringify({ status: 'Contacted' }),
     });
     assert.equal(invalidStatusId.status, 400);
+    assert.match(invalidStatusId.headers.get('cache-control') || '', /no-store/);
 
     const invalidNoteId = await fetch(`${baseUrl}/api/properties/enquiries/admin/not-a-uuid/notes`, {
       method: 'POST',
@@ -641,6 +644,7 @@ test('admin enquiry status and note mutations reject cross-origin and invalid-ID
       body: JSON.stringify({ message: 'Internal follow-up' }),
     });
     assert.equal(invalidNoteId.status, 400);
+    assert.match(invalidNoteId.headers.get('cache-control') || '', /no-store/);
     assert.equal(poolState.getConnectCalls(), 0);
   });
 });
