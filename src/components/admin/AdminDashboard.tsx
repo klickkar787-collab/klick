@@ -550,7 +550,7 @@ export const AdminDashboard: React.FC = () => {
     const testimonials = testimonialsDraft.map((item) => ({ ...item, id: item.id.trim(), quote: item.quote.trim(), author: item.author.trim() }));
     const clients = clientsDraft.map((item) => ({ ...item, id: item.id.trim(), name: item.name.trim() }));
     const hasDuplicateIds = (items: Array<{ id: string }>) => new Set(items.map((item) => item.id)).size !== items.length;
-    if (testimonials.some((item) => !item.id || !item.quote || !item.author) || hasDuplicateIds(testimonials)) {
+    if (testimonials.length > 100 || clients.length > 100) {\n      setContentValidationError('You can publish up to 100 testimonials and 100 clients.');\n      setContentSavedMsg(false);\n      return;\n    }\n    if (testimonials.some((item) => !item.id || !item.quote || !item.author) || hasDuplicateIds(testimonials)) {
       setContentValidationError('Each testimonial needs a unique ID, approved quote, and author.');
       setContentSavedMsg(false);
       return;
@@ -1150,7 +1150,7 @@ export const AdminDashboard: React.FC = () => {
               <button type="button" onClick={() => setGalleryDraft((items) => [...items, {
                 id: `gallery-${Date.now()}-${items.length}`, title: '', category: 'Prefabrication',
                 imageUrl: '', description: '', active: true,
-              }])} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white">Add project photo</button>
+              }])} disabled={galleryDraft.length >= 100} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Add project photo</button>
             </div>
             {galleryDraft.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500">No portfolio photos added. Add an approved project image URL to publish it.</p>}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1290,7 +1290,7 @@ export const AdminDashboard: React.FC = () => {
                 <section className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div><h3 className="font-bold text-slate-700 uppercase">Testimonials</h3><p className="text-[11px] text-slate-500">Only add customer feedback that has been approved for publication.</p></div>
-                    <button type="button" onClick={() => setTestimonialsDraft((items) => [...items, { id: `testimonial-${Date.now()}`, quote: '', author: '', active: true }])} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white">Add testimonial</button>
+                    <button type="button" onClick={() => setTestimonialsDraft((items) => [...items, { id: `testimonial-${Date.now()}`, quote: '', author: '', active: true }])} disabled={testimonialsDraft.length >= 100} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Add testimonial</button>
                   </div>
                   {testimonialsDraft.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">No testimonials added yet.</p>}
                   {testimonialsDraft.map((item, index) => <div key={item.id || index} className="space-y-2 rounded-xl border border-slate-200 p-3">
@@ -1308,7 +1308,7 @@ export const AdminDashboard: React.FC = () => {
                 <section className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div><h3 className="font-bold text-slate-700 uppercase">Clients & Partners</h3><p className="text-[11px] text-slate-500">Manage approved client names and optional public logo links.</p></div>
-                    <button type="button" onClick={() => setClientsDraft((items) => [...items, { id: `client-${Date.now()}`, name: '', active: true }])} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white">Add client</button>
+                    <button type="button" onClick={() => setClientsDraft((items) => [...items, { id: `client-${Date.now()}`, name: '', active: true }])} disabled={clientsDraft.length >= 100} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Add client</button>
                   </div>
                   {clientsDraft.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">No clients or partners added yet.</p>}
                   {clientsDraft.map((item, index) => <div key={item.id || index} className="space-y-2 rounded-xl border border-slate-200 p-3">
