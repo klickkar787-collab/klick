@@ -2187,6 +2187,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Service Name *</label>
                 <input
                   type="text"
+                  maxLength={200}
                   value={serviceName}
                   onChange={(e) => setServiceName(e.target.value)}
                   required
@@ -2218,6 +2219,7 @@ export const AdminDashboard: React.FC = () => {
                   <label className="block font-bold text-slate-700 uppercase mb-1">HSN / SAC Code</label>
                   <input
                     type="text"
+                    maxLength={40}
                     value={serviceHsn}
                     onChange={(e) => setServiceHsn(e.target.value)}
                     placeholder="7308 / 9954"
@@ -2243,6 +2245,7 @@ export const AdminDashboard: React.FC = () => {
                   <label className="block font-bold text-slate-700 uppercase mb-1">Pricing Unit</label>
                   <input
                     type="text"
+                    maxLength={80}
                     value={serviceUnit}
                     onChange={(e) => setServiceUnit(e.target.value)}
                     placeholder="per unit / per sq. ft / per job"
@@ -2260,6 +2263,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Image URL</label>
                 <input
                   type="url"
+                  maxLength={2048}
                   value={serviceImg}
                   onChange={(e) => setServiceImg(e.target.value)}
                   placeholder="https://images.unsplash.com/..."
@@ -2271,6 +2275,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Description</label>
                 <textarea
                   rows={2}
+                  maxLength={4000}
                   value={serviceDesc}
                   onChange={(e) => setServiceDesc(e.target.value)}
                   placeholder="Detailed engineering scope of work..."
