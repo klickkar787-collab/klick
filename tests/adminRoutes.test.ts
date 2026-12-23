@@ -1198,3 +1198,65 @@ test('admin account creation rejects privileged or invalid roles before opening 
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('admin user creation rejects overlong profile fields before opening a transaction', async () => {
+  let connectionAttempts = 0;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow], rowCount: 1 }),
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('Invalid profile fields must not open a transaction');
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const valid = {
+      name: 'New Customer',
+      email: 'new@example.test',
+      password: 'a-long-test-password',
+      role: 'customer',
+    };
+    const payloads = [
+      { ...valid, phone: '1'.repeat(41) },
+      { ...valid, companyName: 'C'.repeat(161) },
+      { ...valid, name: 'N'.repeat(161) },
+    ];
+    const responses = await Promise.all(payloads.map((payload) => fetch(`${baseUrl}/api/admin/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify(payload),
+    })));
+
+    assert.deepEqual(responses.map((response) => response.status), [400, 400, 400]);
+    assert.ok(responses.every((response) => response.headers.get('cache-control') === 'no-store'));
+    assert.equal(connectionAttempts, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
