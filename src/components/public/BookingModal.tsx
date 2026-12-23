@@ -31,7 +31,7 @@ export const BookingModal: React.FC = () => {
   const [customerAddress, setCustomerAddress] = useState('');
   const [serviceArea, setServiceArea] = useState('Noida');
   const [preferredDate, setPreferredDate] = useState('');
-  const [preferredTimeSlot, setPreferredTimeSlot] = useState('10:00 AM - 01:00 PM');
+  const [preferredTimeSlot, setPreferredTimeSlot] = useState('09:00 AM - 12:00 PM');
   const [urgency, setUrgency] = useState<'Standard' | 'Urgent (Within 24 Hrs)' | 'Emergency'>('Standard');
   const [description, setDescription] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
