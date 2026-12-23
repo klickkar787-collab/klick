@@ -1198,7 +1198,7 @@ export const AdminDashboard: React.FC = () => {
                   <select aria-label="Gallery category" value={item.category} onChange={(e) => updateGalleryDraft(index, { category: e.target.value as SiteGalleryCategory })} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900">
                     {(['Prefabrication', 'Fabrication', 'Automation', 'Security', 'Services'] as SiteGalleryCategory[]).map((category) => <option key={category} value={category}>{category}</option>)}
                   </select>
-                  <input aria-label="Public HTTPS image URL" type="url" value={item.imageUrl} onChange={(e) => updateGalleryDraft(index, { imageUrl: e.target.value })} placeholder="https://… public image URL" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                  <input aria-label="Public HTTPS image URL" type="url" maxLength={2048} value={item.imageUrl} onChange={(e) => updateGalleryDraft(index, { imageUrl: e.target.value })} placeholder="https://… public image URL" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                   <textarea aria-label="Project description" rows={2} value={item.description ?? ''} onChange={(e) => updateGalleryDraft(index, { description: e.target.value })} placeholder="Short project description (optional)" maxLength={2000} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                   <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={item.active !== false} onChange={(e) => updateGalleryDraft(index, { active: e.target.checked })} /> Published on website</label>
                   {item.imageUrl.startsWith('https://') && <img src={item.imageUrl} alt={item.title || 'Gallery preview'} loading="lazy" className="max-h-40 w-full rounded-lg bg-slate-100 object-cover" />}
@@ -1262,6 +1262,7 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="text"
                     value={contentForm.announcementBar}
+                    maxLength={4000}
                     onChange={(e) => setContentForm({ ...contentForm, announcementBar: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
@@ -1272,6 +1273,7 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="text"
                     value={contentForm.heroTagline}
+                    maxLength={4000}
                     onChange={(e) => setContentForm({ ...contentForm, heroTagline: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
@@ -1283,6 +1285,7 @@ export const AdminDashboard: React.FC = () => {
                 <input
                   type="text"
                   value={contentForm.heroHeadline}
+                  maxLength={4000}
                   onChange={(e) => setContentForm({ ...contentForm, heroHeadline: e.target.value })}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-rose-500"
                 />
@@ -1293,6 +1296,7 @@ export const AdminDashboard: React.FC = () => {
                 <textarea
                   rows={2}
                   value={contentForm.heroSubheadline}
+                  maxLength={4000}
                   onChange={(e) => setContentForm({ ...contentForm, heroSubheadline: e.target.value })}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
                 ></textarea>
@@ -1304,6 +1308,7 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="text"
                     value={contentForm.aboutHeadline}
+                    maxLength={4000}
                     onChange={(e) => setContentForm({ ...contentForm, aboutHeadline: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
@@ -1314,6 +1319,7 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="text"
                     value={contentForm.footerNotice}
+                    maxLength={4000}
                     onChange={(e) => setContentForm({ ...contentForm, footerNotice: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
