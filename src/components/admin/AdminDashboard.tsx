@@ -2311,6 +2311,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Features (One per line)</label>
                 <textarea
                   rows={3}
+                  maxLength={25049}
                   value={serviceFeatures}
                   onChange={(e) => setServiceFeatures(e.target.value)}
                   placeholder="Feature 1&#10;Feature 2&#10;Feature 3"
