@@ -269,7 +269,7 @@ export const PropertyAdminPanel: React.FC = () => {
                 <textarea rows={4} maxLength={12000} value={form.description} onChange={(e) => setField('description', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Features (one per line)
-                <textarea rows={3} value={form.features.join('\n')} onChange={(e) => setField('features', e.target.value.split('\n').map((item) => item.trim().slice(0, 240)).filter(Boolean))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
+                <textarea rows={3} maxLength={7229} value={form.features.join('\n')} onChange={(e) => setField('features', e.target.value.split('\n').map((item) => item.trim()).filter(Boolean))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
               </label>
             </div>
             <div className="flex flex-wrap gap-5 text-xs font-semibold text-slate-700">
