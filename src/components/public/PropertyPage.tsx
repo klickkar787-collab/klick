@@ -226,7 +226,7 @@ export const PropertyPage: React.FC = () => {
                   </label>
                 </div>
                 <label className="block text-xs font-bold">Notes
-                  <textarea rows={3} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" placeholder="Property details or site visit requirements..." />
+                  <textarea rows={3} maxLength={1600} value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" placeholder="Property details or site visit requirements..." />
                 </label>
                 {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
                 <button type="submit" disabled={submitting} className="w-full rounded-xl bg-rose-600 text-white p-3 text-xs font-bold disabled:opacity-50">{submitting ? 'Submitting…' : 'Submit Enquiry'}</button>
