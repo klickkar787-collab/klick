@@ -292,7 +292,7 @@ export const BookingModal: React.FC = () => {
                   type="text"
                   required
                   placeholder="Plot/Flat No, Sector, Landmark, Pin code"
-                  maxLength={200}
+                  maxLength={180}
                   autoComplete="street-address"
                   value={customerAddress}
                   onChange={(e) => setCustomerAddress(e.target.value)}
@@ -339,7 +339,7 @@ export const BookingModal: React.FC = () => {
               </label>
               <textarea
                 rows={3}
-                maxLength={1500}
+                maxLength={1200}
                 placeholder="e.g. Need 20x10 Porta Cabin with 2 windows and AC cut-out, or MS gate 16ft width with Italian automation motor..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
