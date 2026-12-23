@@ -265,6 +265,11 @@ export function createAuthRouter(pool: Pool | null): Router {
         'INSERT INTO user_sessions (user_id, token_hash, expires_at, ip_address, user_agent) VALUES ($1, $2, $3, $4, $5)',
         [user.id, hashSessionToken(token), new Date(Date.now() + SESSION_TTL_MS), req.ip || req.socket.remoteAddress || null, (req.get('user-agent') || '').slice(0, 500) || null],
       );
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES (NULL, 'customer.registered', 'user', $1, $2)`,
+        [user.id, JSON.stringify({ role: 'customer' })],
+      );
       await client.query('COMMIT');
       setSessionCookie(res, token);
       return res.status(201).json({ user: toPublicUser(user) });
