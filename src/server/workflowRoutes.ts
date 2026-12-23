@@ -92,6 +92,12 @@ export function parsePaymentInput(value: unknown): {
   invoiceId: string; amount: number; paymentMode: string; transactionReference: string; idempotencyKey: string;
 } | null {
   if (!record(value)) return null;
+  // Reject oversized identifiers instead of silently truncating them into valid UUIDs.
+  if (typeof value.invoiceId !== 'string' || value.invoiceId.length > 64
+    || typeof value.paymentMode !== 'string' || value.paymentMode.length > 60
+    || typeof value.idempotencyKey !== 'string' || value.idempotencyKey.length > 64
+    || (value.transactionReference !== undefined && value.transactionReference !== null
+      && (typeof value.transactionReference !== 'string' || value.transactionReference.length > 120))) return null;
   const invoiceId = text(value.invoiceId, 64);
   const paymentMode = text(value.paymentMode, 60);
   const paymentAmount = amount(value.amount);
