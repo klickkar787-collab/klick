@@ -21,6 +21,7 @@ import {
   SiteGalleryCategory,
 } from '../../types';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
+import { isValidDateOnly } from '../../utils/dateOnly';
 import { exportInvoicePDF } from '../../utils/pdfGenerator';
 import { OFFICIAL_COMPANY_DETAILS, ASSETS, SERVICE_AREAS, GST_STATE_CODES } from '../../data/companyDetails';
 import {
@@ -455,9 +456,7 @@ export const AdminDashboard: React.FC = () => {
     const cleanDescription = offerDesc.trim();
     const cleanPercent = Number(offerPercent);
     const cleanMax = Number(offerMax);
-    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(offerValidTill)
-      && !Number.isNaN(Date.parse(`${offerValidTill}T00:00:00Z`))
-      && new Date(`${offerValidTill}T00:00:00Z`).toISOString().slice(0, 10) === offerValidTill;
+    const validDate = isValidDateOnly(offerValidTill);
 
     if (!/^[A-Z0-9_-]{2,80}$/.test(cleanCode)) {
       setOfferValidationError('Coupon code must be 2–80 letters, numbers, hyphens or underscores.');
