@@ -84,19 +84,41 @@ export function parseQuoteInput(value: unknown) {
       || !['material', 'labour', 'equipment'].includes(String(raw.type))) return null;
     items.push({ description, hsnSac, quantity, unit, unitPrice, type: String(raw.type) });
   }
-  const subtotal = Math.round(items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0) * 100) / 100;
+  // Use the same per-line rounding and proportional discount allocation as invoice creation.
+  // This keeps the approved quotation total reconcilable with the invoice generated from it.
+  const lineBases = items.map((item) => Math.round(item.quantity * item.unitPrice * 100) / 100);
+  const subtotal = Math.round(lineBases.reduce((sum, lineBase) => sum + lineBase, 0) * 100) / 100;
   if (!Number.isFinite(subtotal) || subtotal <= 0 || discount > subtotal) return null;
   const gstType = placeOfSupply.slice(0, 2) === '09' ? 'CGST_SGST' : 'IGST';
-  const taxable = subtotal - discount;
-  const tax = Math.round(taxable * gstRate) / 100;
-  const cgstAmount = gstType === 'CGST_SGST' ? Math.round(tax / 2 * 100) / 100 : 0;
-  const sgstAmount = gstType === 'CGST_SGST' ? Math.round((tax - cgstAmount) * 100) / 100 : 0;
+  let discountAllocated = 0;
+  let cgstAmount = 0;
+  let sgstAmount = 0;
+  let igstAmount = 0;
+  for (let index = 0; index < lineBases.length; index++) {
+    const lineBase = lineBases[index];
+    const share = index === lineBases.length - 1
+      ? Math.round((discount - discountAllocated) * 100) / 100
+      : Math.round((discount * lineBase / subtotal) * 100) / 100;
+    discountAllocated += share;
+    const taxableValue = Math.max(0, Math.round((lineBase - share) * 100) / 100);
+    const tax = Math.round(taxableValue * gstRate) / 100;
+    if (gstType === 'CGST_SGST') {
+      const lineCgst = Math.round(tax / 2 * 100) / 100;
+      cgstAmount += lineCgst;
+      sgstAmount += Math.round((tax - lineCgst) * 100) / 100;
+    } else {
+      igstAmount += tax;
+    }
+  }
+  cgstAmount = Math.round(cgstAmount * 100) / 100;
+  sgstAmount = Math.round(sgstAmount * 100) / 100;
+  igstAmount = Math.round(igstAmount * 100) / 100;
+  const taxTotal = cgstAmount + sgstAmount + igstAmount;
   const status = value.status === 'Sent' ? 'Sent' : 'Draft';
   return {
     bookingId: String(value.bookingId), validUntil, serviceCategory, placeOfSupply, gstRate, discount,
-    gstType, items, subtotal, cgstAmount, sgstAmount,
-    igstAmount: gstType === 'IGST' ? tax : 0,
-    grandTotal: Math.round((taxable + tax) * 100) / 100,
+    gstType, items, subtotal, cgstAmount, sgstAmount, igstAmount,
+    grandTotal: Math.round((subtotal - discount + taxTotal) * 100) / 100,
     terms: (value.terms as string[]).map((v) => v.trim()).filter(Boolean),
     providerNotes: text(value.providerNotes, 2000), status,
   };
