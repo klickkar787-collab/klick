@@ -125,7 +125,7 @@ export const PropertyPage: React.FC = () => {
               <button key={item.value} type="button" onClick={() => setCategory(item.value)} className={`shrink-0 px-3 py-2 rounded-full text-xs font-bold border ${category === item.value ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{item.label}</button>
             ))}
           </div>
-          <input aria-label="Search properties by title, category or location" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by property or location..." className="w-full lg:max-w-xs bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm" />
+          <input aria-label="Search properties by title, category or location" maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by property or location..." className="w-full lg:max-w-xs bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm" />
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto pb-1" aria-label="Quick location filters">
