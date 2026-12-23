@@ -455,7 +455,7 @@ export const AdminDashboard: React.FC = () => {
     const cleanDescription = offerDesc.trim();
     const cleanPercent = Number(offerPercent);
     const cleanMax = Number(offerMax);
-    const validDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(offerValidTill)
+    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(offerValidTill)
       && !Number.isNaN(Date.parse(`${offerValidTill}T00:00:00Z`))
       && new Date(`${offerValidTill}T00:00:00Z`).toISOString().slice(0, 10) === offerValidTill;
 
