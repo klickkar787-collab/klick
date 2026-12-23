@@ -130,6 +130,43 @@ test('auth login rate limit blocks repeated attempts from one client', async () 
   }, '127.0.0.2');
 });
 
+test('customer registration rejects invalid Indian mobile numbers before database access', async () => {
+  let databaseConnections = 0;
+  const pool = {
+    connect: async () => {
+      databaseConnections += 1;
+      throw new Error('Invalid phone numbers must not reach the database.');
+    },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const invalidPhones = [
+      '1234567890',
+      '987654321',
+      '98765432100',
+      'abcdefghij',
+      '+1 9876543210',
+      '+91 5123456789',
+    ];
+
+    for (const phone of invalidPhones) {
+      const response = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify({
+          name: 'Test Customer',
+          email: 'invalid-phone@example.com',
+          phone,
+          password: 'a-very-long-test-password',
+        }),
+      });
+      assert.equal(response.status, 400, `Expected ${phone} to be rejected`);
+    }
+
+    assert.equal(databaseConnections, 0);
+  }, '127.0.0.9', pool);
+});
+
 test('customer registration handles database connection failures', async () => {
   const unavailablePool = {
     connect: async () => { throw new Error('Database connection unavailable'); },
