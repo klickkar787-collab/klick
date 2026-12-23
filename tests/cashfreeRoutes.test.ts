@@ -408,3 +408,66 @@ test('Cashfree checkout creation and verification are protected by shared rate l
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('Cashfree verification hides another customer account payment order', async () => {
+  const token = createSessionToken();
+  const customerId = '123e4567-e89b-42d3-a456-426614174000';
+  const user = {
+    id: customerId,
+    email: 'customer@example.com',
+    full_name: 'Test Customer',
+    phone: '9876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date(),
+    last_login_at: null,
+  };
+  const queries: string[] = [];
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      queries.push(sql);
+      if (sql.includes('FROM user_sessions s')) {
+        assert.equal(values?.[0], hashSessionToken(token));
+        return { rows: [user], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO rate_limit_counters')) return { rows: [{ hit_count: 1 }], rowCount: 1 };
+      if (sql.includes("p.metadata->>'cashfreeOrderId'")) {
+        assert.deepEqual(values, ['kk_1766000000000_abcdef0123456789', customerId]);
+        return { rows: [], rowCount: 0 };
+      }
+      throw new Error('Unexpected database query in account isolation test');
+    },
+  } as any;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cashfree test server');
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(
+      `${origin}/api/cashfree/verify/kk_1766000000000_abcdef0123456789`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: origin,
+          Cookie: `${SESSION_COOKIE_NAME}=${token}`,
+        },
+        body: '{}',
+      },
+    );
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: 'Payment order not found for this account.' });
+    assert.equal(queries.some((sql) => sql.includes('FROM payment_records p JOIN invoices i')), true);
+    assert.equal(queries.some((sql) => sql.includes('UPDATE payment_records')), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
