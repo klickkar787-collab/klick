@@ -505,7 +505,7 @@ test('CMS admin write rolls back published content when audit logging fails', as
     }),
     connect: async () => ({
       query: async (sql: string) => {
-        const statement = sql.replace(/\\s+/g, ' ').trim();
+        const statement = sql.replace(/\s+/g, ' ').trim();
         statements.push(statement.match(/^(?:INSERT INTO|BEGIN|COMMIT|ROLLBACK) ([\\w]+)/)?.[1] ?? statement);
         if (sql.includes('INSERT INTO audit_log')) throw new Error('simulated audit log failure');
         return { rows: [], rowCount: 1 };
