@@ -2700,6 +2700,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Site / Billing Address</label>
                 <input
                   type="text"
+                  required
                   maxLength={300}
                   value={newInvAddress}
                   onChange={(e) => setNewInvAddress(e.target.value)}
@@ -2711,6 +2712,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Service Description</label>
                 <input
                   type="text"
+                  required
                   maxLength={500}
                   value={newInvDesc}
                   onChange={(e) => setNewInvDesc(e.target.value)}
@@ -2734,6 +2736,9 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="number"
                     required
+                    min="0.01"
+                    max="100000000"
+                    step="0.01"
                     value={newInvAmount}
                     onChange={(e) => setNewInvAmount(Number(e.target.value))}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold"
