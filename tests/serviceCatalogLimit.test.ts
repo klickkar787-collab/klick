@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   MAX_SERVICE_CATALOG_ITEMS,
   addServiceWithinLimit,
+  createUniqueServiceId,
   getServiceCatalogAvailableSlots,
   importServiceDraftsWithinLimit,
 } from '../src/utils/serviceCatalogLimit.ts';
@@ -64,4 +65,16 @@ test('available-slot calculation fails closed for invalid counts', () => {
   for (const count of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
     assert.equal(getServiceCatalogAvailableSlots(count), 0);
   }
+});
+
+test('service ID generation avoids collisions with existing catalogue entries', () => {
+  const existing = [draft('srv-fixed'), draft('srv-fixed-1')];
+  const id = createUniqueServiceId(existing, () => 'fixed');
+  assert.equal(id, 'srv-fixed-2');
+  assert.equal(existing.some((service) => service.id === id), false);
+});
+
+test('service ID generation uses a new ID when the catalogue is empty', () => {
+  const id = createUniqueServiceId([], () => 'new-id');
+  assert.equal(id, 'srv-new-id');
 });
