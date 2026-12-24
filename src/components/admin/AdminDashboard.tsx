@@ -2147,6 +2147,61 @@ export const AdminDashboard: React.FC = () => {
             <p className="text-xs text-slate-500 mt-0.5">
               These details strictly appear on all official GST tax invoices, quotations, and footers.
             </p>
+
+          <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Edit company and bank details</h3>
+              <p className="text-xs text-slate-600 mt-1">
+                Changes are saved to the admin-only settings store. Integration credentials are not stored here.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="text-xs font-semibold text-slate-700">
+                Legal entity
+                <input value={settings.legalEntity} maxLength={250} onChange={(event) => updateSettings({ legalEntity: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                GSTIN
+                <input value={settings.gstin} maxLength={32} onChange={(event) => updateSettings({ gstin: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                CIN
+                <input value={settings.cin} maxLength={32} onChange={(event) => updateSettings({ cin: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                PAN
+                <input value={settings.pan} maxLength={20} onChange={(event) => updateSettings({ pan: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                TAN
+                <input value={settings.tan} maxLength={20} onChange={(event) => updateSettings({ tan: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                MSME / Udyam
+                <input value={settings.msme} maxLength={64} onChange={(event) => updateSettings({ msme: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Bank account holder
+                <input value={settings.bankAccount.accountHolder} maxLength={160} onChange={(event) => updateSettings({ bankAccount: { ...settings.bankAccount, accountHolder: event.target.value } })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Bank name
+                <input value={settings.bankAccount.bankName} maxLength={160} onChange={(event) => updateSettings({ bankAccount: { ...settings.bankAccount, bankName: event.target.value } })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Account number
+                <input value={settings.bankAccount.accountNumber} maxLength={64} autoComplete="off" onChange={(event) => updateSettings({ bankAccount: { ...settings.bankAccount, accountNumber: event.target.value } })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal font-mono" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                IFSC
+                <input value={settings.bankAccount.ifsc} maxLength={20} autoComplete="off" onChange={(event) => updateSettings({ bankAccount: { ...settings.bankAccount, ifsc: event.target.value } })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal font-mono uppercase" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700 md:col-span-2">
+                Bank branch
+                <input value={settings.bankAccount.branch} maxLength={160} onChange={(event) => updateSettings({ bankAccount: { ...settings.bankAccount, branch: event.target.value } })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+            </div>
+          </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
