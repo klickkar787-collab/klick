@@ -265,6 +265,26 @@ test('CMS bundle rejects invalid offers and malformed public trust content', () 
   invalidOffer.offers[0].discountPercentage = 150;
   assert.equal(isBundle(invalidOffer), false);
 
+  const zeroDiscount = structuredClone(validCmsBundle);
+  zeroDiscount.offers[0].discountPercentage = 0;
+  assert.equal(isBundle(zeroDiscount), false);
+
+  const excessiveDiscount = structuredClone(validCmsBundle);
+  excessiveDiscount.offers[0].discountPercentage = 51;
+  assert.equal(isBundle(excessiveDiscount), false);
+
+  const lowercaseCouponCode = structuredClone(validCmsBundle);
+  lowercaseCouponCode.offers[0].code = 'welcome';
+  assert.equal(isBundle(lowercaseCouponCode), false);
+
+  const spacedCouponCode = structuredClone(validCmsBundle);
+  spacedCouponCode.offers[0].code = 'WELCOME OFFER';
+  assert.equal(isBundle(spacedCouponCode), false);
+
+  const shortCouponCode = structuredClone(validCmsBundle);
+  shortCouponCode.offers[0].code = 'A';
+  assert.equal(isBundle(shortCouponCode), false);
+
   const invalidTestimonial = structuredClone(validCmsBundle);
   invalidTestimonial.siteContent.testimonials[0].rating = 9;
   assert.equal(isBundle(invalidTestimonial), false);
