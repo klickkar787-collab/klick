@@ -238,3 +238,66 @@ test('admin database-target diagnostic rejects unauthenticated requests before c
   });
 });
 
+test('admin database-target diagnostic fails closed for mismatched or unconfigured branches', async () => {
+  const previousExpected = process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
+  try {
+    for (const scenario of [
+      { expected: 'br-falling-thunder-a14kjtu7', actual: 'br-other-branch', configured: true },
+      { expected: undefined, actual: 'br-falling-thunder-a14kjtu7', configured: false },
+    ]) {
+      if (scenario.expected === undefined) delete process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
+      else process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID = scenario.expected;
+      const pool = {
+        query: async (sql: string) => {
+          if (sql.includes('FROM user_sessions')) return { rows: [adminRow] };
+          if (sql.includes("current_setting('neon.branch_id'")) return { rows: [{ branch_id: scenario.actual }] };
+          throw new Error('Unexpected query');
+        },
+      } as unknown as Pool;
+
+      await withServer(pool, async (baseUrl) => {
+        const response = await fetch(`${baseUrl}/api/admin/system/database-target`, {
+          headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+        });
+        assert.equal(response.status, 503);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        assert.deepEqual(await response.json(), {
+          status: 'unverified',
+          expectedBranchConfigured: scenario.configured,
+          connectedToExpectedBranch: false,
+        });
+      });
+    }
+  } finally {
+    if (previousExpected === undefined) delete process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
+    else process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID = previousExpected;
+  }
+});
+
+test('admin database-target diagnostic returns a safe unavailable response on database errors', async () => {
+  const previousExpected = process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
+  process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID = 'br-falling-thunder-a14kjtu7';
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [adminRow] };
+      if (sql.includes("current_setting('neon.branch_id'")) throw new Error('database details must not leak');
+      throw new Error('Unexpected query');
+    },
+  } as unknown as Pool;
+
+  try {
+    await withServer(pool, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/admin/system/database-target`, {
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+      });
+      assert.equal(response.status, 503);
+      const body = await response.text();
+      assert.deepEqual(JSON.parse(body), { status: 'unavailable' });
+      assert.equal(body.includes('database details'), false);
+    });
+  } finally {
+    if (previousExpected === undefined) delete process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
+    else process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID = previousExpected;
+  }
+});
+
