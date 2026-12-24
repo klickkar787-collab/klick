@@ -49,3 +49,16 @@ test('chat history keeps the newest eight valid turns in their original order', 
     'turn-8', 'turn-9', 'turn-10', 'turn-11',
   ]);
 });
+
+test('chat history scans the newest 64 entries, not the oldest entries, for oversized arrays', () => {
+  const history = Array.from({ length: 100 }, (_, index) => ({
+    role: 'user',
+    text: `turn-${index}`,
+  }));
+
+  const result = sanitizeChatHistory(history);
+  assert.deepEqual(result.map((turn) => turn.text), [
+    'turn-92', 'turn-93', 'turn-94', 'turn-95',
+    'turn-96', 'turn-97', 'turn-98', 'turn-99',
+  ]);
+});
