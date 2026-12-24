@@ -1,3 +1,5 @@
+import { createUniqueId } from './uniqueId.ts';
+
 export const MAX_SERVICE_CATALOG_ITEMS = 200;
 
 export function getServiceCatalogAvailableSlots(currentCount: number): number {
@@ -40,30 +42,10 @@ export function importServiceDraftsWithinLimit<T extends ImportableServiceDraft>
   return { services: [...additions, ...current], addedCount: additions.length };
 }
 
-let fallbackServiceIdCounter = 0;
-
-function createServiceIdSuffix(): string {
-  if (typeof globalThis.crypto?.randomUUID === 'function') {
-    return globalThis.crypto.randomUUID();
-  }
-
-  fallbackServiceIdCounter += 1;
-  return `${Date.now()}-${fallbackServiceIdCounter}`;
-}
-
 /** Generate a service ID that cannot collide with an ID already in the loaded catalogue. */
 export function createUniqueServiceId(
   current: ReadonlyArray<{ id: string }>,
-  createSuffix: () => string = createServiceIdSuffix,
+  createSuffix?: () => string,
 ): string {
-  const existingIds = new Set(current.map((service) => service.id));
-  let candidate = `srv-${createSuffix()}`;
-  let collision = 0;
-
-  while (existingIds.has(candidate)) {
-    collision += 1;
-    candidate = `srv-${createSuffix()}-${collision}`;
-  }
-
-  return candidate;
+  return createUniqueId('srv', current, createSuffix);
 }
