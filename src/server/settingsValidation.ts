@@ -13,6 +13,20 @@ const boundedNumber = (value: unknown, min: number, max: number): value is numbe
 
 const booleanValue = (value: unknown): value is boolean => typeof value === 'boolean';
 
+/** Only absolute HTTP(S) URLs without embedded credentials may be rendered as external links. */
+const isSafeExternalUrl = (value: string): boolean => {
+  if (!value) return true;
+  try {
+    const parsed = new URL(value);
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:')
+      && parsed.hostname.length > 0
+      && parsed.username === ''
+      && parsed.password === '';
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Validate the persisted company settings contract and explicitly omit integration
  * credentials. Telegram bot tokens must be held in server secret storage, never
@@ -38,6 +52,9 @@ export function validatePersistedAppSettings(value: unknown): AppSettings | null
   for (const [key, limit] of stringFields) {
     if (!boundedString(value[key], limit)) return null;
   }
+
+  if (!isSafeExternalUrl(value.website as string)
+    || !isSafeExternalUrl(value.googleProfileUrl as string)) return null;
 
   const bankFields: Array<[string, number]> = [
     ['accountHolder', 160], ['bankName', 160], ['accountNumber', 64],
