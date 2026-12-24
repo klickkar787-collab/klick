@@ -2150,6 +2150,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // AI Chat Sessions
   const updateSettings = (newSettings: Partial<AppSettings>) => {
+    // Company and financial settings are editable only inside an authenticated admin session.
+    if (currentUser?.role !== 'admin') return;
+
     setSettings((prev) => ({
       ...prev,
       ...newSettings,
