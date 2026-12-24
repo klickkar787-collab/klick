@@ -132,6 +132,36 @@ export const AdminDashboard: React.FC = () => {
   const [isExportingLeads, setIsExportingLeads] = useState(false);
   const [convertingLeadId, setConvertingLeadId] = useState<string | null>(null);
   const [leadConversionMessage, setLeadConversionMessage] = useState('');
+  const [databaseTargetStatus, setDatabaseTargetStatus] = useState<'idle' | 'checking' | 'verified' | 'unverified' | 'unavailable'>('idle');
+  const [databaseTargetConfigured, setDatabaseTargetConfigured] = useState<boolean | null>(null);
+
+  const checkDatabaseTarget = async () => {
+    setDatabaseTargetStatus('checking');
+    setDatabaseTargetConfigured(null);
+    try {
+      const response = await fetch('/api/admin/system/database-target', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      const payload = await response.json() as {
+        status?: 'verified' | 'unverified' | 'unavailable';
+        expectedBranchConfigured?: boolean;
+      };
+      if (payload.status === 'verified' && response.ok) {
+        setDatabaseTargetStatus('verified');
+        setDatabaseTargetConfigured(payload.expectedBranchConfigured === true);
+      } else if (payload.status === 'unverified') {
+        setDatabaseTargetStatus('unverified');
+        setDatabaseTargetConfigured(payload.expectedBranchConfigured === true);
+      } else {
+        setDatabaseTargetStatus('unavailable');
+      }
+    } catch {
+      setDatabaseTargetStatus('unavailable');
+    }
+  };
 
   const handleLeadConversion = async (leadId: string) => {
     setConvertingLeadId(leadId);
@@ -2148,6 +2178,36 @@ export const AdminDashboard: React.FC = () => {
             <p className="text-xs text-slate-500 mt-0.5">
               These details strictly appear on all official GST tax invoices, quotations, and footers.
             </p>
+
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Runtime database target</h3>
+                <p className="text-xs text-slate-600 mt-1">
+                  Confirm the application is connected to its configured Neon branch before staging changes. No branch IDs or connection details are displayed.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={checkDatabaseTarget}
+                disabled={databaseTargetStatus === 'checking'}
+                className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-60"
+              >
+                {databaseTargetStatus === 'checking' ? 'Checking…' : 'Verify database target'}
+              </button>
+            </div>
+            <div role="status" aria-live="polite" className="flex items-center gap-2 text-xs">
+              {databaseTargetStatus === 'verified' ? (
+                <><ShieldCheck className="h-4 w-4 text-emerald-700" /><span className="font-semibold text-emerald-800">Verified — runtime database matches the configured branch.</span></>
+              ) : databaseTargetStatus === 'unverified' ? (
+                <><ShieldAlert className="h-4 w-4 text-amber-700" /><span className="font-semibold text-amber-800">{databaseTargetConfigured ? 'Branch mismatch — staging changes must remain blocked.' : 'Expected branch is not configured — staging changes must remain blocked.'}</span></>
+              ) : databaseTargetStatus === 'unavailable' ? (
+                <><AlertTriangle className="h-4 w-4 text-rose-700" /><span className="font-semibold text-rose-800">Unable to verify database target. Check runtime connectivity and configuration.</span></>
+              ) : (
+                <><ShieldAlert className="h-4 w-4 text-slate-500" /><span className="text-slate-600">Not checked in this session.</span></>
+              )}
+            </div>
+          </div>
 
           <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4 space-y-3">
             <div>
