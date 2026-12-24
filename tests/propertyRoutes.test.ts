@@ -344,6 +344,10 @@ test('property create rejects malformed, blank and oversized image or feature en
       { ...propertyInput, additionalImages: ['https://example.com/' + 'x'.repeat(2050)] },
       { ...propertyInput, imageUrl: 42 },
       { ...propertyInput, imageUrl: 'https://example.com/' + 'x'.repeat(2050) },
+      { ...propertyInput, imageUrl: ' https://example.com/property.jpg' },
+      { ...propertyInput, imageUrl: 'https://example.com/property.jpg ' },
+      { ...propertyInput, additionalImages: [' https://example.com/gallery.jpg'] },
+      { ...propertyInput, additionalImages: ['https://example.com/gallery.jpg '] },
       { ...propertyInput, features: ['   '] },
       { ...propertyInput, features: ['x'.repeat(241)] },
     ];
