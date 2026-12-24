@@ -136,6 +136,10 @@ export const AdminDashboard: React.FC = () => {
   const [databaseTargetConfigured, setDatabaseTargetConfigured] = useState<boolean | null>(null);
   const [showBankAccountNumber, setShowBankAccountNumber] = useState(false);
 
+  useEffect(() => {
+    setShowBankAccountNumber(false);
+  }, [currentUser?.id]);
+
   const checkDatabaseTarget = async () => {
     setDatabaseTargetStatus('checking');
     setDatabaseTargetConfigured(null);
