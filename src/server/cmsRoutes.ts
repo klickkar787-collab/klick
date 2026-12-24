@@ -63,11 +63,10 @@ function isDateOnly(value: string): boolean {
 
 function isOptionalUrl(value: unknown): boolean {
   if (value === undefined || value === '') return true;
-  if (typeof value !== 'string' || value.length > 2048) return false;
+  if (typeof value !== 'string' || value.length > 2048 || value.trim() !== value) return false;
   try {
     const url = new URL(value);
-    return (url.protocol === 'https:' || url.protocol === 'http:')
-      && !url.username && !url.password;
+    return url.protocol === 'https:' && !url.username && !url.password;
   } catch {
     return false;
   }
