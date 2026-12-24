@@ -708,6 +708,70 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
+  const adminSettingsHydratedRef = useRef(false);
+  const [adminSettingsRevision, setAdminSettingsRevision] = useState(0);
+
+  // Financial and statutory settings are hydrated only from the authenticated admin API.
+  useEffect(() => {
+    let active = true;
+    adminSettingsHydratedRef.current = false;
+    setAdminSettingsRevision(0);
+
+    if (currentUser?.role !== 'admin') {
+      setSettings((previous) => sanitizeSettingsForBrowserStorage(previous, import.meta.env.DEV));
+      return () => { active = false; };
+    }
+
+    fetch('/api/admin/settings', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Company settings could not be loaded.');
+        return response.json();
+      })
+      .then((payload) => {
+        if (!active) return;
+        setSettings(payload?.settings
+          ? sanitizeSettingsForBrowserStorage(payload.settings as AppSettings, true)
+          : OFFICIAL_COMPANY_DETAILS);
+        adminSettingsHydratedRef.current = true;
+      })
+      .catch((error) => {
+        if (active) {
+          adminSettingsHydratedRef.current = false;
+          console.error('Admin company settings load failed:', error instanceof Error ? error.message : 'Unknown error');
+        }
+      });
+
+    return () => { active = false; };
+  }, [currentUser?.id, currentUser?.role]);
+
+  // Persist only explicit admin edits; never auto-save initial defaults or browser cache hydration.
+  useEffect(() => {
+    if (adminSettingsRevision === 0 || currentUser?.role !== 'admin' || !adminSettingsHydratedRef.current) return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => {
+      void fetch('/api/admin/settings', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings }),
+      }).then(async (response) => {
+        const payload = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(payload?.error || 'Company settings could not be saved.');
+      }).catch((error) => {
+        if (!controller.signal.aborted) {
+          console.error('Admin company settings save failed:', error instanceof Error ? error.message : 'Unknown error');
+        }
+      });
+    }, 500);
+
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [settings, adminSettingsRevision, currentUser?.id, currentUser?.role]);
+
   // Modals
   const [selectedInvoice, setSelectedInvoice] = useState<GSTInvoice | null>(null);
   const [selectedQuotation, setSelectedQuotation] = useState<Quotation | null>(null);
@@ -2098,6 +2162,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...(newSettings.aiChatbot || {}),
       },
     }));
+    if (currentUser?.role === 'admin') setAdminSettingsRevision((revision) => revision + 1);
   };
 
   const saveAiChatSession = (session: AIChatSession) => {
