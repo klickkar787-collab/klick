@@ -145,6 +145,7 @@ interface AppContextType {
   leads: TelegramLead[];
   payments: PaymentRecord[];
   settings: AppSettings;
+  settingsPersistenceStatus: 'idle' | 'loading' | 'ready' | 'saving' | 'saved' | 'error';
 
   // Modals & Active Items
   selectedInvoice: GSTInvoice | null;
@@ -710,6 +711,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const adminSettingsHydratedRef = useRef(false);
   const [adminSettingsRevision, setAdminSettingsRevision] = useState(0);
+  const [settingsPersistenceStatus, setSettingsPersistenceStatus] = useState<'idle' | 'loading' | 'ready' | 'saving' | 'saved' | 'error'>('idle');
 
   // Financial and statutory settings are hydrated only from the authenticated admin API.
   useEffect(() => {
@@ -718,10 +720,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAdminSettingsRevision(0);
 
     if (currentUser?.role !== 'admin') {
+      setSettingsPersistenceStatus('idle');
       setSettings((previous) => sanitizeSettingsForBrowserStorage(previous, import.meta.env.DEV));
       return () => { active = false; };
     }
 
+    setSettingsPersistenceStatus('loading');
     fetch('/api/admin/settings', { credentials: 'same-origin', cache: 'no-store' })
       .then(async (response) => {
         if (!response.ok) throw new Error('Company settings could not be loaded.');
@@ -733,10 +737,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? sanitizeSettingsForBrowserStorage(payload.settings as AppSettings, true)
           : OFFICIAL_COMPANY_DETAILS);
         adminSettingsHydratedRef.current = true;
+        setSettingsPersistenceStatus('ready');
       })
       .catch((error) => {
         if (active) {
           adminSettingsHydratedRef.current = false;
+          setSettingsPersistenceStatus('error');
           console.error('Admin company settings load failed:', error instanceof Error ? error.message : 'Unknown error');
         }
       });
@@ -749,6 +755,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (adminSettingsRevision === 0 || currentUser?.role !== 'admin' || !adminSettingsHydratedRef.current) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
+      setSettingsPersistenceStatus('saving');
       void fetch('/api/admin/settings', {
         method: 'PUT',
         credentials: 'same-origin',
@@ -759,8 +766,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }).then(async (response) => {
         const payload = await response.json().catch(() => null);
         if (!response.ok) throw new Error(payload?.error || 'Company settings could not be saved.');
+        if (!controller.signal.aborted) setSettingsPersistenceStatus('saved');
       }).catch((error) => {
         if (!controller.signal.aborted) {
+          setSettingsPersistenceStatus('error');
           console.error('Admin company settings save failed:', error instanceof Error ? error.message : 'Unknown error');
         }
       });
@@ -2315,6 +2324,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         leads,
         payments,
         settings,
+        settingsPersistenceStatus,
         selectedInvoice,
         setSelectedInvoice,
         selectedQuotation,
