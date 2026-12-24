@@ -54,8 +54,10 @@ export function persistJsonToBrowserStorage(
   value: unknown,
 ): boolean {
   try {
+    const serialized = JSON.stringify(value);
+    if (serialized === undefined) return false;
     const target = typeof storage === 'function' ? storage() : storage;
-    target.setItem(storageKey, JSON.stringify(value));
+    target.setItem(storageKey, serialized);
     return true;
   } catch {
     return false;
