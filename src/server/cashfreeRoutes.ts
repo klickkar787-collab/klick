@@ -76,16 +76,17 @@ export function verifyCashfreeWebhookSignature(signature: string, timestamp: str
 }
 
 export async function cashfreeFetch(config: { appId: string; secretKey: string; environment: string; publicUrl: string; baseUrl: string }, path: string, init?: RequestInit) {
+  const headers = new Headers(init?.headers);
+  // Caller-supplied headers may add metadata, but cannot replace gateway credentials or API defaults.
+  headers.set('x-client-id', config.appId);
+  headers.set('x-client-secret', config.secretKey);
+  headers.set('x-api-version', API_VERSION);
+  headers.set('Accept', 'application/json');
+  headers.set('Content-Type', 'application/json');
+
   const response = await fetch(`${config.baseUrl}${path}`, {
     ...init,
-    headers: {
-      'x-client-id': config.appId,
-      'x-client-secret': config.secretKey,
-      'x-api-version': API_VERSION,
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-      ...(init?.headers || {}),
-    },
+    headers,
     // Never forward gateway credentials through an HTTP redirect to another origin.
     redirect: 'error',
     signal: AbortSignal.timeout(15000),
