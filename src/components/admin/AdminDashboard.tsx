@@ -138,7 +138,18 @@ export const AdminDashboard: React.FC = () => {
   const [showBankAccountNumber, setShowBankAccountNumber] = useState(false);
 
   useEffect(() => {
-    setShowBankAccountNumber(false);
+    const concealBankAccountNumber = () => setShowBankAccountNumber(false);
+    const concealWhenHidden = () => {
+      if (document.visibilityState !== 'visible') concealBankAccountNumber();
+    };
+
+    concealBankAccountNumber();
+    window.addEventListener('blur', concealBankAccountNumber);
+    document.addEventListener('visibilitychange', concealWhenHidden);
+    return () => {
+      window.removeEventListener('blur', concealBankAccountNumber);
+      document.removeEventListener('visibilitychange', concealWhenHidden);
+    };
   }, [currentUser?.id, currentUser?.role, activeTab]);
 
   const checkDatabaseTarget = async () => {
