@@ -15,8 +15,8 @@ export function addServiceWithinLimit<T>(current: T[], service: T): T[] {
 export type ImportableServiceDraft = {
   id: string;
   basePrice: number;
-  priceOnRequest: boolean;
-  published: boolean;
+  priceOnRequest?: boolean;
+  published?: boolean;
 };
 
 export function importServiceDraftsWithinLimit<T extends ImportableServiceDraft>(
