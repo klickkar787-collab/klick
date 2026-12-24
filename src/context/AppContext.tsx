@@ -1045,6 +1045,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         activeJobs: 0,
         experienceYears: 0,
         status: 'Active',
+        panNumber: '',
       };
       setProviders((previous) => [createdProvider, ...previous.filter((item) => item.id !== createdProvider.id)]);
 
