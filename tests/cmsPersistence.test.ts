@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { hasCmsBundleChanged, serializeCmsBundle } from '../src/utils/cmsPersistence';
-import { sanitizeSettingsForBrowserStorage } from '../src/utils/settingsStorage';
+import { persistSettingsToBrowserStorage, sanitizeSettingsForBrowserStorage } from '../src/utils/settingsStorage';
 
 const initial = {
   services: [{ id: 'service-1', name: 'Gate Automation' }],
@@ -108,4 +108,49 @@ test('development browser settings can retain local bank details but never Teleg
 
   assert.equal(stored.bankAccount.accountNumber, '1234567890');
   assert.equal(stored.telegram.botToken, '');
+});
+
+
+test('settings browser persistence stores only the sanitized production snapshot', () => {
+  let storedValue = '';
+  const storage = {
+    setItem: (_key: string, value: string) => { storedValue = value; },
+  };
+  const settings = {
+    companyName: 'KlickKar',
+    bankAccount: {
+      accountHolder: 'KlickKar Pvt Ltd',
+      bankName: 'Example Bank',
+      accountNumber: '1234567890',
+      ifsc: 'EXAM0001234',
+      branch: 'Noida',
+    },
+    telegram: {
+      enabled: true,
+      botToken: 'never-store-this',
+      botUsername: 'klickkar_bot',
+      autoReply: false,
+    },
+  } as any;
+
+  assert.equal(persistSettingsToBrowserStorage(storage, 'settings', settings), true);
+  const parsed = JSON.parse(storedValue);
+  assert.equal(parsed.bankAccount.accountNumber, '');
+  assert.equal(parsed.telegram.botToken, '');
+  assert.equal(parsed.companyName, 'KlickKar');
+  assert.equal(settings.bankAccount.accountNumber, '1234567890');
+  assert.equal(settings.telegram.botToken, 'never-store-this');
+});
+
+test('settings browser persistence safely reports quota and storage access failures', () => {
+  const storage = {
+    setItem: () => { throw new Error('QuotaExceededError'); },
+  };
+  const settings = {
+    companyName: 'KlickKar',
+    bankAccount: { accountHolder: '', bankName: '', accountNumber: '', ifsc: '', branch: '' },
+    telegram: { enabled: false, botToken: '', botUsername: '', autoReply: false },
+  } as any;
+
+  assert.equal(persistSettingsToBrowserStorage(storage, 'settings', settings), false);
 });
