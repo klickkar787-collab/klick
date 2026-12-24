@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { hasCmsBundleChanged, serializeCmsBundle } from '../src/utils/cmsPersistence';
+import { sanitizeSettingsForBrowserStorage } from '../src/utils/settingsStorage';
 
 const initial = {
   services: [{ id: 'service-1', name: 'Gate Automation' }],
@@ -50,4 +51,61 @@ test('CMS persistence detects service and offer ordering changes', () => {
 test('CMS serializer preserves the complete bundle envelope for API persistence', () => {
   const serialized = serializeCmsBundle(initial);
   assert.deepEqual(JSON.parse(serialized), { bundle: initial });
+});
+
+
+test('production browser settings storage strips bank account details and Telegram tokens', () => {
+  const settings = {
+    companyName: 'KlickKar',
+    bankAccount: {
+      accountHolder: 'KlickKar Pvt Ltd',
+      bankName: 'Example Bank',
+      accountNumber: '1234567890',
+      ifsc: 'EXAM0001234',
+      branch: 'Noida',
+    },
+    telegram: {
+      enabled: true,
+      botToken: 'never-store-this',
+      botUsername: 'klickkar_bot',
+      autoReply: false,
+    },
+  } as any;
+
+  const stored = sanitizeSettingsForBrowserStorage(settings);
+
+  assert.deepEqual(stored.bankAccount, {
+    accountHolder: '',
+    bankName: '',
+    accountNumber: '',
+    ifsc: '',
+    branch: '',
+  });
+  assert.equal(stored.telegram.botToken, '');
+  assert.equal(stored.telegram.botUsername, 'klickkar_bot');
+  assert.equal(stored.companyName, 'KlickKar');
+});
+
+test('development browser settings can retain local bank details but never Telegram tokens', () => {
+  const settings = {
+    companyName: 'KlickKar',
+    bankAccount: {
+      accountHolder: 'KlickKar Pvt Ltd',
+      bankName: 'Example Bank',
+      accountNumber: '1234567890',
+      ifsc: 'EXAM0001234',
+      branch: 'Noida',
+    },
+    telegram: {
+      enabled: true,
+      botToken: 'never-store-this',
+      botUsername: 'klickkar_bot',
+      autoReply: false,
+    },
+  } as any;
+
+  const stored = sanitizeSettingsForBrowserStorage(settings, true);
+
+  assert.equal(stored.bankAccount.accountNumber, '1234567890');
+  assert.equal(stored.telegram.botToken, '');
 });
