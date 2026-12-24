@@ -1031,18 +1031,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const user: UserAccount = { ...payload.user, password: '' };
     setUsers((previous) => [user, ...previous.filter((item) => item.id !== user.id)]);
     if (user.role === 'provider') {
-      const snapshotResponse = await fetch('/api/workflows/snapshot', { credentials: 'same-origin', cache: 'no-store' });
-      const snapshot = await snapshotResponse.json().catch(() => null);
-      if (snapshotResponse.ok && Array.isArray(snapshot?.providers)) {
-        const dbProviders: ServiceProvider[] = snapshot.providers.map((row: any) => ({
-          id: String(row.id), name: String(row.display_name || ''),
-          phone: String(row.phone || ''), email: String(row.email || ''),
-          specialization: Array.isArray(row.specialties) ? row.specialties.map(String) : [],
-          rating: 0, completedJobs: 0, activeJobs: 0, experienceYears: 0,
-          status: row.status === 'active' ? 'Active' : 'Offline',
-          panNumber: String(row.profile?.panNumber || ''),
-        }));
-        if (dbProviders.length) setProviders(dbProviders);
+      // The account and provider profile have already committed on the server.
+      // Update the UI immediately so a snapshot refresh failure cannot make a
+      // successful account creation appear to have failed.
+      const createdProvider: ServiceProvider = {
+        id: user.id,
+        name: user.name,
+        phone: user.phone || '',
+        email: user.email,
+        specialization: [],
+        rating: 0,
+        completedJobs: 0,
+        activeJobs: 0,
+        experienceYears: 0,
+        status: 'Active',
+      };
+      setProviders((previous) => [createdProvider, ...previous.filter((item) => item.id !== createdProvider.id)]);
+
+      try {
+        const snapshotResponse = await fetch('/api/workflows/snapshot', { credentials: 'same-origin', cache: 'no-store' });
+        const snapshot = await snapshotResponse.json().catch(() => null);
+        if (snapshotResponse.ok && Array.isArray(snapshot?.providers)) {
+          const dbProviders: ServiceProvider[] = snapshot.providers.map((row: any) => ({
+            id: String(row.id), name: String(row.display_name || ''),
+            phone: String(row.phone || ''), email: String(row.email || ''),
+            specialization: Array.isArray(row.specialties) ? row.specialties.map(String) : [],
+            rating: 0, completedJobs: 0, activeJobs: 0, experienceYears: 0,
+            status: row.status === 'active' ? 'Active' : 'Offline',
+            panNumber: String(row.profile?.panNumber || ''),
+          }));
+          if (dbProviders.length) setProviders(dbProviders);
+        }
+      } catch {
+        // Keep the committed provider in local UI state; the next snapshot load can reconcile it.
       }
     }
     return user;
