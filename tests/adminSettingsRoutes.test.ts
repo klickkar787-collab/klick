@@ -250,7 +250,10 @@ test('admin database-target diagnostic fails closed for mismatched or unconfigur
       const pool = {
         query: async (sql: string) => {
           if (sql.includes('FROM user_sessions')) return { rows: [adminRow] };
-          if (sql.includes("current_setting('neon.branch_id'")) return { rows: [{ branch_id: scenario.actual }] };
+          if (sql.includes("current_setting('neon.branch_id'")) {
+            if (!scenario.configured) throw new Error('Branch query must be skipped when configuration is absent');
+            return { rows: [{ branch_id: scenario.actual }] };
+          }
           throw new Error('Unexpected query');
         },
       } as unknown as Pool;
