@@ -64,6 +64,10 @@ test('persisted company settings reject unsafe external link schemes and embedde
   const whitespaceUrl = structuredClone(OFFICIAL_COMPANY_DETAILS);
   whitespaceUrl.website = ' https://example.com/ ';
   assert.equal(validatePersistedAppSettings(whitespaceUrl), null);
+
+  const whitespaceProfileUrl = structuredClone(OFFICIAL_COMPANY_DETAILS);
+  whitespaceProfileUrl.googleProfileUrl = 'https://example.com/profile ';
+  assert.equal(validatePersistedAppSettings(whitespaceProfileUrl), null);
 });
 
 test('public company defaults never include bank account details', () => {
