@@ -105,6 +105,7 @@ export const AdminDashboard: React.FC = () => {
     resetUserPassword,
     deleteUser,
     settings,
+    settingsPersistenceStatus,
     updateBookingStatus,
     assignProviderToBooking,
     createInvoiceFromBookingOrQuote,
@@ -2151,9 +2152,18 @@ export const AdminDashboard: React.FC = () => {
           <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4 space-y-3">
             <div>
               <h3 className="text-sm font-bold text-slate-900">Edit company and bank details</h3>
-              <p className="text-xs text-slate-600 mt-1">
-                Changes are saved to the admin-only settings store. Integration credentials are not stored here.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-600">
+                  Changes are saved to the admin-only settings store. Integration credentials are not stored here.
+                </p>
+                <span role="status" aria-live="polite" className={`text-xs font-semibold ${settingsPersistenceStatus === 'saved' || settingsPersistenceStatus === 'ready' ? 'text-emerald-700' : settingsPersistenceStatus === 'error' ? 'text-rose-700' : 'text-slate-600'}`}>
+                  {settingsPersistenceStatus === 'loading' ? 'Loading settings…'
+                    : settingsPersistenceStatus === 'saving' ? 'Saving…'
+                      : settingsPersistenceStatus === 'saved' ? 'Saved'
+                        : settingsPersistenceStatus === 'error' ? 'Save unavailable — check database connection'
+                          : settingsPersistenceStatus === 'ready' ? 'Ready to edit' : 'Not connected'}
+                </span>
+              </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <label className="text-xs font-semibold text-slate-700">
