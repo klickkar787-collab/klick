@@ -2266,7 +2266,7 @@ export const AdminDashboard: React.FC = () => {
               </label>
               <label className="text-xs font-semibold text-slate-700">
                 Account number
-                <input value={settings.bankAccount.accountNumber} maxLength={64} autoComplete="off" onChange={(event) => updateSettings({ bankAccount: { ...settings.bankAccount, accountNumber: event.target.value } })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal font-mono" />
+                <input type={showBankAccountNumber ? 'text' : 'password'} value={settings.bankAccount.accountNumber} maxLength={64} autoComplete="off" aria-label="Bank account number" onChange={(event) => updateSettings({ bankAccount: { ...settings.bankAccount, accountNumber: event.target.value } })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal font-mono" />
               </label>
               <label className="text-xs font-semibold text-slate-700">
                 IFSC
