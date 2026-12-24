@@ -1222,7 +1222,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const currentServices = servicesRef.current;
     const existingIds = new Set(currentServices.map((service) => service.id));
     const availableSlots = getServiceCatalogAvailableSlots(currentServices.length);
-    const additions = drafts.filter((service) => !existingIds.has(service.id)).slice(0, availableSlots).map((service) => ({
+    const uniqueDrafts = drafts.filter((service) => {
+      if (existingIds.has(service.id)) return false;
+      existingIds.add(service.id);
+      return true;
+    });
+    const additions = uniqueDrafts.slice(0, availableSlots).map((service) => ({
       ...service,
       basePrice: 0,
       priceOnRequest: true,
