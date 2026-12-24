@@ -1,6 +1,6 @@
 import { normalizeCapturedLead } from '../server/leadCapture';
 import { hasCmsBundleChanged, serializeCmsBundle } from '../utils/cmsPersistence';
-import { sanitizeSettingsForBrowserStorage } from '../utils/settingsStorage';
+import { persistSettingsToBrowserStorage, sanitizeSettingsForBrowserStorage } from '../utils/settingsStorage';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   UserRole,
@@ -918,8 +918,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     // Financial account details stay in memory in production, not browser storage.
-    const safeSettings = sanitizeSettingsForBrowserStorage(settings, import.meta.env.DEV);
-    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(safeSettings));
+    // Storage can be disabled or full; a failed cache write must not crash the app.
+    persistSettingsToBrowserStorage(localStorage, STORAGE_KEYS.SETTINGS, settings, import.meta.env.DEV);
   }, [settings]);
 
   // Auth Operations: server-issued HttpOnly session cookie is the source of truth.
