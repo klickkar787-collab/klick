@@ -10,6 +10,7 @@ Scope: development branch and Render staging only. Production is intentionally o
 | `DATABASE_URL` | Application PostgreSQL connection; staging must target the Neon development branch | Yes for database-backed routes |
 | `NODE_ENV` | Set to `production` on Render so secure session-cookie settings are used | Yes on hosted staging |
 | `DB_POOL_MAX` | PostgreSQL pool size (integer 1–20); invalid or missing values default to 5 | No |
+| `PORT` | Server TCP port (integer 1–65535); invalid or missing values default to 3000 | No |
 | `RATE_LIMIT_HASH_SECRET` | Stable HMAC key for client-IP digests across deploys/instances | Recommended |
 | `GEMINI_API_KEY` | Enables Gemini responses; without it the rule-based assistant fallback is used | Optional |
 | `CASHFREE_ENABLED` | Must be the literal string `true` to enable checkout | Only for payment testing |
