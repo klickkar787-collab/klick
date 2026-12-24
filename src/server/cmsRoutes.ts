@@ -108,12 +108,13 @@ function isService(value: unknown): boolean {
 function isOffer(value: unknown): boolean {
   if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'code', 'title', 'discountPercentage', 'maxDiscount', 'description', 'validUntil', 'active', 'serviceCategory'])) return false;
   return isText(value.id, 120)
-    && isText(value.code, 80)
+    && typeof value.code === 'string'
+    && /^[A-Z0-9_-]{2,80}$/.test(value.code)
     && isText(value.title, 200)
     && typeof value.discountPercentage === 'number'
     && Number.isFinite(value.discountPercentage)
-    && value.discountPercentage >= 0
-    && value.discountPercentage <= 100
+    && value.discountPercentage >= 1
+    && value.discountPercentage <= 50
     && (value.maxDiscount === undefined
       || (typeof value.maxDiscount === 'number' && Number.isFinite(value.maxDiscount) && value.maxDiscount >= 0))
     && isText(value.description, 2000, true)
