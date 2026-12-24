@@ -255,6 +255,14 @@ test('CMS bundle rejects invalid nested service prices and unsafe image URLs', (
   credentialedLogo.siteContent.clients![0].logoUrl = 'https://user:password@example.test/logo.png';
   assert.equal(isBundle(credentialedLogo), false);
 
+  const insecureWebsite = structuredClone(validCmsBundle);
+  insecureWebsite.siteContent.clients![0].websiteUrl = 'http://example.test/';
+  assert.equal(isBundle(insecureWebsite), false);
+
+  const whitespaceWebsite = structuredClone(validCmsBundle);
+  whitespaceWebsite.siteContent.clients![0].websiteUrl = ' https://example.test/';
+  assert.equal(isBundle(whitespaceWebsite), false);
+
   const credentialedWebsite = structuredClone(validCmsBundle);
   credentialedWebsite.siteContent.clients![0].websiteUrl = 'https://user:password@example.test/';
   assert.equal(isBundle(credentialedWebsite), false);
