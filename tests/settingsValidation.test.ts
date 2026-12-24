@@ -52,4 +52,16 @@ test('persisted company settings reject unsafe external link schemes and embedde
   const relativeUrl = structuredClone(OFFICIAL_COMPANY_DETAILS);
   relativeUrl.googleProfileUrl = '/business-profile';
   assert.equal(validatePersistedAppSettings(relativeUrl), null);
+
+  const insecureWebsite = structuredClone(OFFICIAL_COMPANY_DETAILS);
+  insecureWebsite.website = 'http://example.com/';
+  assert.equal(validatePersistedAppSettings(insecureWebsite), null);
+
+  const insecureProfile = structuredClone(OFFICIAL_COMPANY_DETAILS);
+  insecureProfile.googleProfileUrl = 'http://example.com/profile';
+  assert.equal(validatePersistedAppSettings(insecureProfile), null);
+
+  const whitespaceUrl = structuredClone(OFFICIAL_COMPANY_DETAILS);
+  whitespaceUrl.website = ' https://example.com/ ';
+  assert.equal(validatePersistedAppSettings(whitespaceUrl), null);
 });
