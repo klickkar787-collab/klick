@@ -22,7 +22,6 @@ import {
 } from '../../types';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
 import { isValidDateOnly } from '../../utils/dateOnly';
-import { exportInvoicePDF } from '../../utils/pdfGenerator';
 import { OFFICIAL_COMPANY_DETAILS, ASSETS, SERVICE_AREAS, GST_STATE_CODES } from '../../data/companyDetails';
 import {
   Building2,
@@ -1658,7 +1657,7 @@ export const AdminDashboard: React.FC = () => {
                   </button>
 
                   <button
-                    onClick={() => exportInvoicePDF(inv)}
+                    onClick={async () => { const { exportInvoicePDF } = await import('../../utils/pdfGenerator'); exportInvoicePDF(inv); }}
                     className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs px-3 py-2 rounded-xl border border-slate-300 transition-all cursor-pointer flex items-center gap-1"
                     title="Download PDF"
                   >
