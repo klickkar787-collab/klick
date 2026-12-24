@@ -17,7 +17,7 @@ Scope: development branch and Render staging only. Production is intentionally o
 | `CASHFREE_ENV` | `sandbox` or `production`; use `sandbox` for staging | Only for payment testing |
 | `CASHFREE_APP_ID` | Cashfree sandbox app ID | Only for payment testing |
 | `CASHFREE_SECRET_KEY` | Cashfree sandbox secret | Only for payment testing |
-| `PUBLIC_APP_URL` | HTTPS public URL used to validate Cashfree checkout origin | Only for payment testing |
+| `PUBLIC_APP_URL` | Must be exactly `https://klickkar-security-staging.onrender.com` for sandbox or `https://www.klickkar.com` for production | Only for payment testing |
 | `DATABASE_URL_DIRECT` | Direct (non-pooled) connection for migrations/admin bootstrap | One-off operations only |
 | `KLICKKAR_EXPECTED_NEON_BRANCH_ID` | Expected Neon branch ID; enables the admin-only runtime target diagnostic and guards migration/bootstrap commands | Required for target verification and one-off operations |
 
