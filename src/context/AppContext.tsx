@@ -725,6 +725,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return () => { active = false; };
     }
 
+    // Clear the previous administrator's financial data immediately on account switch.
+    // The next admin's values are restored only after this session's authenticated GET succeeds.
+    setSettings((previous) => sanitizeSettingsForBrowserStorage(previous, false));
     setSettingsPersistenceStatus('loading');
     fetch('/api/admin/settings', { credentials: 'same-origin', cache: 'no-store' })
       .then(async (response) => {
@@ -758,12 +761,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (adminSettingsRevision === 0 || currentUser?.role !== 'admin' || !adminSettingsHydratedRef.current) return;
     let active = true;
+    const savingAdminId = currentUser.id;
     const timeout = window.setTimeout(() => {
+      if (!active || activeAdminUserIdRef.current !== savingAdminId) return;
       setSettingsPersistenceStatus('saving');
       const requestBody = JSON.stringify({ settings });
       adminSettingsSaveQueueRef.current = adminSettingsSaveQueueRef.current
         .catch(() => undefined)
         .then(async () => {
+          // A queued write from a previous session must never run with a later user's cookie.
+          if (!active || activeAdminUserIdRef.current !== savingAdminId) return;
           const response = await fetch('/api/admin/settings', {
             method: 'PUT',
             credentials: 'same-origin',
