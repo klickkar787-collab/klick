@@ -659,7 +659,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setInvoices(dbInvoices);
           setPayments(dbPayments);
         } else {
-          if (dbProviders.length) setProviders(dbProviders);
+          // The server snapshot is authoritative, including when there are zero providers.
+          // Clear stale cached provider rows instead of leaving them visible in the admin/provider UI.
+          if (Array.isArray(payload.providers)) setProviders(dbProviders);
           setBookings((previous) => [...dbBookings, ...previous.filter((item) => !uuidPattern.test(item.id))]);
           setQuotations((previous) => [...dbQuotations, ...previous.filter((item) => !uuidPattern.test(item.id))]);
           setInvoices((previous) => [...dbInvoices, ...previous.filter((item) => !uuidPattern.test(item.id))]);
