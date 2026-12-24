@@ -174,6 +174,8 @@ test('Cashfree checkout requires a trusted HTTPS public application URL', () => 
   assert.equal(validateCashfreePublicUrl('https://attacker.example', 'production'), null);
   assert.equal(validateCashfreePublicUrl('https://user:pass@www.klickkar.com', 'production'), null);
   assert.equal(validateCashfreePublicUrl('https://www.klickkar.com/path', 'production'), null);
+  assert.equal(validateCashfreePublicUrl(' https://klickkar-security-staging.onrender.com', 'sandbox'), null);
+  assert.equal(validateCashfreePublicUrl('https://klickkar-security-staging.onrender.com ', 'sandbox'), null);
   assert.equal(validateCashfreePublicUrl('', 'sandbox'), null);
 });
 
