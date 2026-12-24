@@ -65,3 +65,13 @@ test('persisted company settings reject unsafe external link schemes and embedde
   whitespaceUrl.website = ' https://example.com/ ';
   assert.equal(validatePersistedAppSettings(whitespaceUrl), null);
 });
+
+test('public company defaults never include bank account details', () => {
+  assert.deepEqual(OFFICIAL_COMPANY_DETAILS.bankAccount, {
+    accountHolder: '',
+    bankName: '',
+    accountNumber: '',
+    ifsc: '',
+    branch: '',
+  });
+});
