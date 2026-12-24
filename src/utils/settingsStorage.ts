@@ -2,8 +2,8 @@ import type { AppSettings } from '../types';
 
 /**
  * Browser storage is not an appropriate persistence layer for financial account
- * details. Keep those values in memory in production until a server-side,
- * admin-authorized settings store is available.
+ * details. Production browser snapshots therefore omit bank details; authenticated
+ * administrators load and save them through the server-side settings endpoint.
  */
 export function sanitizeSettingsForBrowserStorage(
   settings: AppSettings,
