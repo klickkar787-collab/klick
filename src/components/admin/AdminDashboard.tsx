@@ -561,15 +561,20 @@ export const AdminDashboard: React.FC = () => {
       return;
     }
     setOfferValidationError('');
-    addOffer({
-      code: cleanCode,
-      title: cleanTitle,
-      discountPercentage: cleanPercent,
-      maxDiscount: cleanMax,
-      description: cleanDescription,
-      validUntil: offerValidTill,
-      active: true,
-    });
+    try {
+      addOffer({
+        code: cleanCode,
+        title: cleanTitle,
+        discountPercentage: cleanPercent,
+        maxDiscount: cleanMax,
+        description: cleanDescription,
+        validUntil: offerValidTill,
+        active: true,
+      });
+    } catch (error) {
+      setOfferValidationError(error instanceof Error ? error.message : 'Unable to create offer.');
+      return;
+    }
     setShowOfferModal(false);
     setOfferCode('');
     setOfferTitle('');
