@@ -138,7 +138,7 @@ export const AdminDashboard: React.FC = () => {
 
   useEffect(() => {
     setShowBankAccountNumber(false);
-  }, [currentUser?.id]);
+  }, [currentUser?.id, currentUser?.role, activeTab]);
 
   const checkDatabaseTarget = async () => {
     setDatabaseTargetStatus('checking');
