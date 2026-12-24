@@ -40,6 +40,7 @@ import { calculateGSTBreakdown, numberToIndianWords } from '../utils/gstHelper';
 import { sanitizeLocalPreviewLeads } from '../utils/leadPreview';
 import { resolveAssignableProvider } from '../utils/providerAssignment';
 import { acquireLeadConversionLock, assertLeadCanConvert } from '../utils/leadConversion';
+import { getServiceCatalogAvailableSlots } from '../utils/serviceCatalogLimit';
 
 const INITIAL_AI_SESSIONS: AIChatSession[] = [
   {
@@ -1205,7 +1206,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Dynamic Service CRUD
   const addService = (serviceData: Omit<ServiceItem, 'id'>) => {
-    if (servicesRef.current.length >= 200) {
+    if (getServiceCatalogAvailableSlots(servicesRef.current.length) < 1) {
       throw new Error('The service catalogue is limited to 200 items.');
     }
     const newService: ServiceItem = {
@@ -1220,7 +1221,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const importServiceDrafts = (drafts: ServiceItem[]) => {
     const currentServices = servicesRef.current;
     const existingIds = new Set(currentServices.map((service) => service.id));
-    const availableSlots = Math.max(0, 200 - currentServices.length);
+    const availableSlots = getServiceCatalogAvailableSlots(currentServices.length);
     const additions = drafts.filter((service) => !existingIds.has(service.id)).slice(0, availableSlots).map((service) => ({
       ...service,
       basePrice: 0,
