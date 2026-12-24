@@ -46,3 +46,32 @@ export function persistSettingsToBrowserStorage(
     return false;
   }
 }
+
+/** Best-effort JSON cache write; storage failures must not interrupt application state updates. */
+export function persistJsonToBrowserStorage(
+  storage: Pick<Storage, 'setItem'> | (() => Pick<Storage, 'setItem'>),
+  storageKey: string,
+  value: unknown,
+): boolean {
+  try {
+    const target = typeof storage === 'function' ? storage() : storage;
+    target.setItem(storageKey, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Best-effort cleanup for legacy browser caches and identity snapshots. */
+export function removeBrowserStorageItems(
+  storage: Pick<Storage, 'removeItem'> | (() => Pick<Storage, 'removeItem'>),
+  storageKeys: string[],
+): boolean {
+  try {
+    const target = typeof storage === 'function' ? storage() : storage;
+    for (const key of storageKeys) target.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
