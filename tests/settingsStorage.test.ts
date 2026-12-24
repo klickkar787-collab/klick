@@ -3,7 +3,9 @@ import test from 'node:test';
 
 import { OFFICIAL_COMPANY_DETAILS } from '../src/data/companyDetails.ts';
 import {
+  persistJsonToBrowserStorage,
   persistSettingsToBrowserStorage,
+  removeBrowserStorageItems,
   sanitizeSettingsForBrowserStorage,
 } from '../src/utils/settingsStorage.ts';
 
@@ -72,8 +74,7 @@ test('browser storage accessor failures are contained before attempting a write'
 });
 
 
-test('generic browser JSON writes contain storage accessor and write failures', async () => {
-  const { persistJsonToBrowserStorage } = await import('../src/utils/settingsStorage.ts');
+test('generic browser JSON writes contain storage accessor, serialization, and write failures', () => {
   let stored = '';
   assert.equal(persistJsonToBrowserStorage(
     { setItem: (_key: string, value: string) => { stored = value; } },
@@ -91,10 +92,14 @@ test('generic browser JSON writes contain storage accessor and write failures', 
     'cache',
     {},
   ), false);
+  assert.equal(persistJsonToBrowserStorage(
+    { setItem: () => { throw new Error('should not be called'); } },
+    'cache',
+    undefined,
+  ), false);
 });
 
-test('browser cache cleanup contains storage accessor and removal failures', async () => {
-  const { removeBrowserStorageItems } = await import('../src/utils/settingsStorage.ts');
+test('browser cache cleanup contains storage accessor and removal failures', () => {
   const removed: string[] = [];
   assert.equal(removeBrowserStorageItems(
     { removeItem: (key: string) => { removed.push(key); } },
