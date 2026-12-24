@@ -50,6 +50,7 @@ The server currently sends a `Content-Security-Policy-Report-Only` header. It do
 ## Manual browser QA still required
 - [ ] While signed in as an admin on staging, call `/api/admin/system/database-target`; require `verified` before any staging migration or deployment work. Confirm the response contains no branch IDs or connection details.
 
+- [ ] In admin Company Settings, verify the database-target check reports the expected status; confirm bank account number is masked by default, reveals only on explicit action, and masks again when leaving the tab or switching admin accounts.
 - [ ] Admin login, logout, session expiry, and role-based access.
 - [ ] Admin service CMS: create draft, edit, publish/unpublish, reload, and verify persistence.
 - [ ] Gallery CMS: add/edit/remove an approved image URL and verify public visibility only after approval.
