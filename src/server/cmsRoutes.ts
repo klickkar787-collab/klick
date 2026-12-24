@@ -2,6 +2,8 @@ import { Router, Request, Response, RequestHandler } from 'express';
 import type { Pool } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
 import { isValidDateOnly } from '../utils/dateOnly.ts';
+import { MAX_OFFER_CATALOG_ITEMS } from '../utils/offerCatalogLimit.ts';
+import { MAX_SERVICE_CATALOG_ITEMS } from '../utils/serviceCatalogLimit.ts';
 
 function isSameOrigin(req: Request): boolean {
   const origin = req.get('origin');
@@ -181,11 +183,11 @@ export function isBundle(value: unknown): value is Record<string, unknown> {
     && (!Array.isArray(siteContent.galleryItems) || siteContent.galleryItems.length > 100 || !siteContent.galleryItems.every(isGalleryItem) || !hasUniqueIds(siteContent.galleryItems))) return false;
 
   return Array.isArray(value.services)
-    && value.services.length <= 200
+    && value.services.length <= MAX_SERVICE_CATALOG_ITEMS
     && value.services.every(isService)
     && hasUniqueIds(value.services)
     && Array.isArray(value.offers)
-    && value.offers.length <= 100
+    && value.offers.length <= MAX_OFFER_CATALOG_ITEMS
     && value.offers.every(isOffer)
     && hasUniqueIds(value.offers)
     && hasUniqueOfferCodes(value.offers)
