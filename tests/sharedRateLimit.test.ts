@@ -81,6 +81,6 @@ test('shared limiter stores only a stable HMAC digest instead of a raw client IP
   assert.equal(typeof firstDigest, 'string');
   assert.match(firstDigest as string, /^[a-f0-9]{64}$/);
   assert.equal(secondDigest, firstDigest);
-  assert.equal(firstDigest, ip === firstDigest ? ip : firstDigest);
+  assert.notEqual(firstDigest, ip);
   assert.equal(captured.some((values) => values.includes(ip)), false);
 });
