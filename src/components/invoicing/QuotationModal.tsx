@@ -2,7 +2,6 @@ import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { ASSETS, OFFICIAL_COMPANY_DETAILS, GST_STATE_CODES } from '../../data/companyDetails';
 import { formatINR, formatDateIN } from '../../utils/gstHelper';
-import { exportQuotationPDF } from '../../utils/pdfGenerator';
 import {
   X,
   Printer,
@@ -159,7 +158,7 @@ export const QuotationModal: React.FC = () => {
             )}
 
             <button
-              onClick={() => exportQuotationPDF(selectedQuotation)}
+              onClick={async () => { const { exportQuotationPDF } = await import('../../utils/pdfGenerator'); exportQuotationPDF(selectedQuotation); }}
               className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border border-slate-700 cursor-pointer"
             >
               <Download className="w-4 h-4" />
