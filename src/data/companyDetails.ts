@@ -14,12 +14,14 @@ export const OFFICIAL_COMPANY_DETAILS: AppSettings = {
   website: 'https://www.klickkar.com/',
   shopCode: '07457164035700496418',
   googleProfileUrl: 'https://share.google/MbZtoE4BtqCtjNneg',
+  // Financial details are intentionally absent from the public client bundle.
+  // Authenticated administrators load them from the admin-only settings API.
   bankAccount: {
-    accountHolder: 'MITAKSH INFRA OPC PRIVATE LIMITED',
-    bankName: 'KOTAK MAHINDRA BANK',
-    accountNumber: '2051338170',
-    ifsc: 'KKBK0005033',
-    branch: 'NOIDA SECTOR-18',
+    accountHolder: '',
+    bankName: '',
+    accountNumber: '',
+    ifsc: '',
+    branch: '',
   },
   whatsapp: {
     enabled: true,
