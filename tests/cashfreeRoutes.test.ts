@@ -6,7 +6,7 @@ import { acquireInvoiceCheckoutLock, cashfreeFetch, cashfreeWebhookShouldRetrySe
 import { createSessionToken, hashSessionToken } from '../src/server/authCrypto.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
-test('Cashfree API requests refuse redirects so gateway credentials are never forwarded', async () => {
+test('Cashfree API requests refuse redirects and protect gateway credentials from caller header overrides', async () => {
   const originalFetch = globalThis.fetch;
   let capturedInit: RequestInit | undefined;
   globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
@@ -24,11 +24,21 @@ test('Cashfree API requests refuse redirects so gateway credentials are never fo
       environment: 'sandbox',
       publicUrl: 'https://staging.example.test',
       baseUrl: 'https://sandbox.cashfree.com/pg',
-    }, '/orders/test-order', { method: 'GET' });
+    }, '/orders/test-order', {
+      method: 'GET',
+      headers: new Headers({
+        'x-client-secret': 'untrusted-override',
+        'x-custom-trace': 'trace-123',
+      }),
+    });
 
+    const headers = new Headers(capturedInit?.headers);
     assert.deepEqual(result, { order_id: 'test-order' });
     assert.equal(capturedInit?.redirect, 'error');
-    assert.equal((capturedInit?.headers as Record<string, string>)['x-client-secret'], 'test-secret');
+    assert.equal(headers.get('x-client-id'), 'test-app-id');
+    assert.equal(headers.get('x-client-secret'), 'test-secret');
+    assert.equal(headers.get('x-api-version'), '2025-01-01');
+    assert.equal(headers.get('x-custom-trace'), 'trace-123');
   } finally {
     globalThis.fetch = originalFetch;
   }
