@@ -186,3 +186,55 @@ test('admin settings GET rejects unauthenticated requests before querying settin
     assert.equal(settingsQueries, 0);
   });
 });
+
+test('admin database-target diagnostic is authenticated and never returns branch identifiers', async () => {
+  const expectedBranch = 'br-falling-thunder-a14kjtu7';
+  const previousExpected = process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
+  process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID = expectedBranch;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [adminRow] };
+      if (sql.includes("current_setting('neon.branch_id'")) return { rows: [{ branch_id: expectedBranch }] };
+      throw new Error('Unexpected query');
+    },
+  } as unknown as Pool;
+
+  try {
+    await withServer(pool, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/admin/system/database-target`, {
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+      });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      const body = await response.text();
+      assert.deepEqual(JSON.parse(body), {
+        status: 'verified',
+        expectedBranchConfigured: true,
+        connectedToExpectedBranch: true,
+      });
+      assert.equal(body.includes(expectedBranch), false);
+    });
+  } finally {
+    if (previousExpected === undefined) delete process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
+    else process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID = previousExpected;
+  }
+});
+
+test('admin database-target diagnostic rejects unauthenticated requests before checking Neon identity', async () => {
+  let branchChecks = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [] };
+      if (sql.includes("current_setting('neon.branch_id'")) branchChecks += 1;
+      throw new Error('Unexpected query');
+    },
+  } as unknown as Pool;
+
+  await withServer(pool, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/admin/system/database-target`);
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(branchChecks, 0);
+  });
+});
+
