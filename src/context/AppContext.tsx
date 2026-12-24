@@ -40,7 +40,7 @@ import { calculateGSTBreakdown, numberToIndianWords } from '../utils/gstHelper';
 import { sanitizeLocalPreviewLeads } from '../utils/leadPreview';
 import { resolveAssignableProvider } from '../utils/providerAssignment';
 import { acquireLeadConversionLock, assertLeadCanConvert } from '../utils/leadConversion';
-import { addServiceWithinLimit, importServiceDraftsWithinLimit } from '../utils/serviceCatalogLimit';
+import { addServiceWithinLimit, createUniqueServiceId, importServiceDraftsWithinLimit } from '../utils/serviceCatalogLimit';
 
 const INITIAL_AI_SESSIONS: AIChatSession[] = [
   {
@@ -1208,7 +1208,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addService = (serviceData: Omit<ServiceItem, 'id'>) => {
     const newService: ServiceItem = {
       ...serviceData,
-      id: `srv-${Date.now()}`,
+      id: createUniqueServiceId(servicesRef.current),
     };
     servicesRef.current = addServiceWithinLimit(servicesRef.current, newService);
     setServices(servicesRef.current);
