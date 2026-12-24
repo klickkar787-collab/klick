@@ -18,7 +18,8 @@ const isSafeExternalUrl = (value: string): boolean => {
   if (!value) return true;
   try {
     const parsed = new URL(value);
-    return (parsed.protocol === 'https:' || parsed.protocol === 'http:')
+    return value.trim() === value
+      && parsed.protocol === 'https:'
       && parsed.hostname.length > 0
       && parsed.username === ''
       && parsed.password === '';
