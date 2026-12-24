@@ -3,13 +3,17 @@ export interface ChatHistoryTurn {
   text: string;
 }
 
+const MAX_CHAT_HISTORY_TURNS = 8;
+const MAX_CHAT_HISTORY_ITEMS_SCANNED = 64;
+
 export function sanitizeChatHistory(history: unknown): ChatHistoryTurn[] {
   if (!Array.isArray(history)) return [];
 
-  // Walk backwards and stop once the newest eight valid turns are collected.
-  // This bounds work even when a client submits a very large history array.
+  // Inspect only the newest 64 submitted items, so a mostly-invalid array
+  // cannot force a full scan of the request body.
   const latestTurns: ChatHistoryTurn[] = [];
-  for (let index = history.length - 1; index >= 0 && latestTurns.length < 8; index -= 1) {
+  const firstIndex = Math.min(history.length, MAX_CHAT_HISTORY_ITEMS_SCANNED) - 1;
+  for (let index = firstIndex; index >= 0 && latestTurns.length < MAX_CHAT_HISTORY_TURNS; index -= 1) {
     const item: unknown = history[index];
     if (!item || typeof item !== 'object') continue;
 
