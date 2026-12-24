@@ -22,6 +22,7 @@ import {
 } from '../../types';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
 import { isValidDateOnly } from '../../utils/dateOnly';
+import { MAX_OFFER_CATALOG_ITEMS } from '../../utils/offerCatalogLimit';
 import { maskBankAccountNumber } from '../../utils/bankAccountDisplay';
 import { OFFICIAL_COMPANY_DETAILS, ASSETS, SERVICE_AREAS, GST_STATE_CODES } from '../../data/companyDetails';
 import {
@@ -524,8 +525,8 @@ export const AdminDashboard: React.FC = () => {
   // Handlers for Offers
   const handleSaveOffer = (e: React.FormEvent) => {
     e.preventDefault();
-    if (offers.length >= 100) {
-      setOfferValidationError('Offer limit reached (100 entries). Delete an existing offer before creating another.');
+    if (offers.length >= MAX_OFFER_CATALOG_ITEMS) {
+      setOfferValidationError(`Offer limit reached (${MAX_OFFER_CATALOG_ITEMS} entries). Delete an existing offer before creating another.`);
       return;
     }
     const cleanCode = offerCode.trim().toUpperCase();
