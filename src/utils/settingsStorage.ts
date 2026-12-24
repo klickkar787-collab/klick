@@ -32,14 +32,15 @@ export function sanitizeSettingsForBrowserStorage(
  * or full, so persistence failure must never crash the React application.
  */
 export function persistSettingsToBrowserStorage(
-  storage: Pick<Storage, 'setItem'>,
+  storage: Pick<Storage, 'setItem'> | (() => Pick<Storage, 'setItem'>),
   storageKey: string,
   settings: AppSettings,
   allowBankDetails = false,
 ): boolean {
   try {
     const safeSettings = sanitizeSettingsForBrowserStorage(settings, allowBankDetails);
-    storage.setItem(storageKey, JSON.stringify(safeSettings));
+    const target = typeof storage === 'function' ? storage() : storage;
+    target.setItem(storageKey, JSON.stringify(safeSettings));
     return true;
   } catch {
     return false;
