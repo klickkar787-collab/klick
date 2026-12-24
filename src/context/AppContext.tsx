@@ -750,34 +750,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => { active = false; };
   }, [currentUser?.id, currentUser?.role]);
 
+  // Serialize writes: aborting fetch in the browser does not guarantee the server
+  // stopped processing an already-received PUT, so overlapping writes could persist out of order.
+  const adminSettingsSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
   // Persist only explicit admin edits; never auto-save initial defaults or browser cache hydration.
   useEffect(() => {
     if (adminSettingsRevision === 0 || currentUser?.role !== 'admin' || !adminSettingsHydratedRef.current) return;
-    const controller = new AbortController();
+    let active = true;
     const timeout = window.setTimeout(() => {
       setSettingsPersistenceStatus('saving');
-      void fetch('/api/admin/settings', {
-        method: 'PUT',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: controller.signal,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ settings }),
-      }).then(async (response) => {
-        const payload = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(payload?.error || 'Company settings could not be saved.');
-        if (!controller.signal.aborted) setSettingsPersistenceStatus('saved');
-      }).catch((error) => {
-        if (!controller.signal.aborted) {
-          setSettingsPersistenceStatus('error');
-          console.error('Admin company settings save failed:', error instanceof Error ? error.message : 'Unknown error');
-        }
-      });
+      const requestBody = JSON.stringify({ settings });
+      adminSettingsSaveQueueRef.current = adminSettingsSaveQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          const response = await fetch('/api/admin/settings', {
+            method: 'PUT',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' },
+            body: requestBody,
+          });
+          const payload = await response.json().catch(() => null);
+          if (!response.ok) throw new Error(payload?.error || 'Company settings could not be saved.');
+          if (active) setSettingsPersistenceStatus('saved');
+        })
+        .catch((error) => {
+          if (active) {
+            setSettingsPersistenceStatus('error');
+            console.error('Admin company settings save failed:', error instanceof Error ? error.message : 'Unknown error');
+          }
+        });
     }, 500);
 
     return () => {
+      active = false;
       window.clearTimeout(timeout);
-      controller.abort();
     };
   }, [settings, adminSettingsRevision, currentUser?.id, currentUser?.role]);
 
