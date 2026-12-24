@@ -2327,7 +2327,7 @@ export const AdminDashboard: React.FC = () => {
                 <span className="flex items-center gap-2">
                   <span className="font-mono font-bold text-blue-700">{showBankAccountNumber ? settings.bankAccount.accountNumber || 'Not configured' : settings.bankAccount.accountNumber ? maskBankAccountNumber(settings.bankAccount.accountNumber) : 'Not configured'}</span>
                   {settings.bankAccount.accountNumber && (
-                    <button type="button" onClick={() => setShowBankAccountNumber((visible) => !visible)} aria-label={showBankAccountNumber ? 'Hide bank account number' : 'Reveal bank account number'} className="rounded-md border border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100">
+                    <button type="button" onClick={() => setShowBankAccountNumber((visible) => !visible)} aria-label={showBankAccountNumber ? 'Hide bank account number' : 'Reveal bank account number'} aria-pressed={showBankAccountNumber} className="rounded-md border border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100">
                       <span className="inline-flex items-center gap-1"><Eye className="h-3 w-3" />{showBankAccountNumber ? 'Hide' : 'Reveal'}</span>
                     </button>
                   )}
