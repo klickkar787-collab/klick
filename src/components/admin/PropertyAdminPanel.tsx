@@ -70,7 +70,7 @@ export const PropertyAdminPanel: React.FC = () => {
       dialogRef.current?.querySelectorAll<HTMLElement>(focusableSelector) ?? [],
     ).filter((element) => !element.hidden && element.getAttribute('aria-hidden') !== 'true');
 
-    getFocusableElements()[0]?.focus();
+    dialogRef.current?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
