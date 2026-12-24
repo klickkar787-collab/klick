@@ -28,7 +28,10 @@ export function validateCashfreePublicUrl(value: string, environment: string): s
     if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password
       || parsed.pathname !== '/' || parsed.search || parsed.hash) return null;
     const origin = parsed.origin;
-    if (environment === 'production' && origin !== 'https://www.klickkar.com') return null;
+    const allowedOrigin = environment === 'production'
+      ? 'https://www.klickkar.com'
+      : 'https://klickkar-security-staging.onrender.com';
+    if (origin !== allowedOrigin) return null;
     return origin;
   } catch { return null; }
 }
