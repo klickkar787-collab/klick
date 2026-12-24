@@ -52,6 +52,8 @@ The server currently sends a `Content-Security-Policy-Report-Only` header. It do
 - [ ] While signed in as an admin on staging, call `/api/admin/system/database-target`; require `verified` before any staging migration or deployment work. Confirm the response contains no branch IDs or connection details.
 
 - [ ] In admin Company Settings, verify the database-target check reports the expected status; confirm bank account number is masked by default, reveals only on explicit action, and masks again when leaving the tab or switching admin accounts.
+- [ ] Edit a non-sensitive Company Settings field, wait for the `Saved` status, reload the admin page, and confirm the value persisted; verify a failed save is visibly reported and does not display a false `Saved` state.
+- [ ] Verify admin account switching/logout clears the prior account's financial settings before another admin's settings are loaded; never use real bank details in screenshots or test notes.
 - [ ] Admin login, logout, session expiry, and role-based access.
 - [ ] Admin service CMS: create draft, edit, publish/unpublish, reload, and verify persistence.
 - [ ] Gallery CMS: add/edit/remove an approved image URL and verify public visibility only after approval.
