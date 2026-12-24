@@ -1007,7 +1007,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     // Financial account details stay in memory in production, not browser storage.
     // Storage can be disabled or full; a failed cache write must not crash the app.
-    persistSettingsToBrowserStorage(localStorage, STORAGE_KEYS.SETTINGS, settings, import.meta.env.DEV);
+    persistSettingsToBrowserStorage(() => window.localStorage, STORAGE_KEYS.SETTINGS, settings, import.meta.env.DEV);
   }, [settings]);
 
   // Auth Operations: server-issued HttpOnly session cookie is the source of truth.
