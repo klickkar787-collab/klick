@@ -1063,7 +1063,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             status: row.status === 'active' ? 'Active' : 'Offline',
             panNumber: String(row.profile?.panNumber || ''),
           }));
-          if (dbProviders.length) setProviders(dbProviders);
+          // The server snapshot is authoritative, including an empty result.
+          setProviders(dbProviders);
         }
       } catch {
         // Keep the committed provider in local UI state; the next snapshot load can reconcile it.
