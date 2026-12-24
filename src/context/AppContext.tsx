@@ -1,6 +1,6 @@
 import { normalizeCapturedLead } from '../server/leadCapture';
 import { hasCmsBundleChanged, serializeCmsBundle } from '../utils/cmsPersistence';
-import { persistSettingsToBrowserStorage, sanitizeSettingsForBrowserStorage } from '../utils/settingsStorage';
+import { persistJsonToBrowserStorage, persistSettingsToBrowserStorage, removeBrowserStorageItems, sanitizeSettingsForBrowserStorage } from '../utils/settingsStorage';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   UserRole,
@@ -831,21 +831,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Sync with LocalStorage
   useEffect(() => {
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(payments));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.PAYMENTS, payments);
   }, [payments]);
   useEffect(() => {
     if (import.meta.env.DEV) return;
     // Remove legacy production browser caches; operational records are loaded only from authenticated APIs.
-    [STORAGE_KEYS.BOOKINGS, STORAGE_KEYS.QUOTATIONS, STORAGE_KEYS.INVOICES,
-      STORAGE_KEYS.LEADS, STORAGE_KEYS.PAYMENTS, STORAGE_KEYS.AI_SESSIONS]
-      .forEach((key) => localStorage.removeItem(key));
+    removeBrowserStorageItems(() => window.localStorage, [
+      STORAGE_KEYS.BOOKINGS, STORAGE_KEYS.QUOTATIONS, STORAGE_KEYS.INVOICES,
+      STORAGE_KEYS.LEADS, STORAGE_KEYS.PAYMENTS, STORAGE_KEYS.AI_SESSIONS,
+    ]);
   }, []);
 
   useEffect(() => {
     // Remove legacy browser-stored identity and plaintext demo-account data.
-    localStorage.removeItem(STORAGE_KEYS.AUTH_USER);
-    localStorage.removeItem(STORAGE_KEYS.USERS);
-    localStorage.removeItem(STORAGE_KEYS.ROLE);
+    removeBrowserStorageItems(() => window.localStorage, [
+      STORAGE_KEYS.AUTH_USER, STORAGE_KEYS.USERS, STORAGE_KEYS.ROLE,
+    ]);
     let active = true;
     const authVersion = authStateVersionRef.current;
     fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
@@ -972,36 +973,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [cmsLoaded, currentUser?.id, currentUser?.role, services, offers, siteContent, cmsSaveRetry]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(services));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.SERVICES, services);
   }, [services]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.OFFERS, JSON.stringify(offers));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.OFFERS, offers);
   }, [offers]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.SITE_CONTENT, JSON.stringify(siteContent));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.SITE_CONTENT, siteContent);
   }, [siteContent]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.BOOKINGS, JSON.stringify(bookings));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.BOOKINGS, bookings);
   }, [bookings]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.QUOTATIONS, JSON.stringify(quotations));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.QUOTATIONS, quotations);
   }, [quotations]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.INVOICES, JSON.stringify(invoices));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.INVOICES, invoices);
   }, [invoices]);
 
   useEffect(() => {
     // Production workflow and lead data stays server-backed, never in browser storage.
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(sanitizeLocalPreviewLeads(leads)));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.LEADS, sanitizeLocalPreviewLeads(leads));
   }, [leads]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.AI_SESSIONS, JSON.stringify(aiSessions));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.AI_SESSIONS, aiSessions);
   }, [aiSessions]);
 
   useEffect(() => {
@@ -2297,7 +2298,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLeads(import.meta.env.DEV ? sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS) : []);
     setAiSessions(import.meta.env.DEV ? INITIAL_AI_SESSIONS : []);
     setSettings(OFFICIAL_COMPANY_DETAILS);
-    Object.values(STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
+    removeBrowserStorageItems(() => window.localStorage, Object.values(STORAGE_KEYS));
   };
 
   return (
