@@ -85,10 +85,9 @@ function validCursorTimestamp(value: unknown): value is string {
 }
 
 function safeImageUrl(value: unknown): string {
-  const raw = safeText(value, 2048);
-  if (!raw) return '';
+  if (typeof value !== 'string' || !value || value.length > 2048 || value.trim() !== value) return '';
   try {
-    const url = new URL(raw);
+    const url = new URL(value);
     return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : '';
   } catch { return ''; }
 }
@@ -121,7 +120,7 @@ function parseProperty(value: unknown): PropertyInput | null {
         : Number.NaN;
   if (raw.imageUrl !== undefined && raw.imageUrl !== null
     && (typeof raw.imageUrl !== 'string' || raw.imageUrl.length > 2048)) return null;
-  const rawImageUrl = typeof raw.imageUrl === 'string' ? raw.imageUrl.trim() : '';
+  const rawImageUrl = typeof raw.imageUrl === 'string' ? raw.imageUrl : '';
   const imageUrl = safeImageUrl(rawImageUrl);
   if (raw.additionalImages !== undefined && (!Array.isArray(raw.additionalImages) || raw.additionalImages.length > MAX_IMAGES)) return null;
   const rawAdditionalImages = Array.isArray(raw.additionalImages) ? raw.additionalImages : [];
