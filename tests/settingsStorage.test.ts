@@ -60,3 +60,14 @@ test('browser storage failures are contained and reported as false', () => {
 
   assert.equal(success, false);
 });
+
+test('browser storage accessor failures are contained before attempting a write', () => {
+  const success = persistSettingsToBrowserStorage(
+    () => { throw new Error('storage access denied'); },
+    'settings',
+    OFFICIAL_COMPANY_DETAILS,
+  );
+
+  assert.equal(success, false);
+});
+
