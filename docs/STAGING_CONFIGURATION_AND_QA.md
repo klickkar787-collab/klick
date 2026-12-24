@@ -18,6 +18,7 @@ Scope: development branch and Render staging only. Production is intentionally o
 | `CASHFREE_SECRET_KEY` | Cashfree sandbox secret | Only for payment testing |
 | `PUBLIC_APP_URL` | HTTPS public URL used to validate Cashfree checkout origin | Only for payment testing |
 | `DATABASE_URL_DIRECT` | Direct (non-pooled) connection for migrations/admin bootstrap | One-off operations only |
+| `KLICKKAR_EXPECTED_NEON_BRANCH_ID` | Expected Neon branch ID; enables the admin-only runtime target diagnostic and guards migration/bootstrap commands | Required for target verification and one-off operations |
 
 Do not store secrets in Git, issue comments, screenshots, or chat messages. Configure them in the Render service Environment page. Never copy production credentials into staging.
 
@@ -34,7 +35,7 @@ Cashfree remains unverified end-to-end until the staging values are checked in R
 - Before running a migration, verify the selected Neon project, branch and database. Never run staging migration commands against production.
 - Do not seed invented service, testimonial, client, property, or gallery content. Admin-approved business data must come from the owner.
 - The Neon development branch `br-falling-thunder-a14kjtu7` is READY and its application tables are present. A read-only SQL query to that branch succeeded. The inspected services, site content, property listings, leads, user accounts, bookings, invoices, quotations, and payment records tables currently contain zero rows. This is development-branch data only and does not establish production state.
-- The actual target branch of Render's secret `DATABASE_URL` is not independently verified; do not infer it from the variable name or expose its value. A successful direct query to Neon proves the Neon branch is reachable through its connector, not that Render is connected to it.
+- The actual target branch of Render's secret `DATABASE_URL` is not independently verified until the authenticated admin diagnostic `GET /api/admin/system/database-target` returns `status: verified`. The diagnostic compares `current_setting('neon.branch_id', true)` from the application pool against `KLICKKAR_EXPECTED_NEON_BRANCH_ID`; it returns only configured/match booleans and never returns either branch ID or a connection string. Configure the expected branch ID in the Render web service environment. A missing/malformed expected ID, mismatch, or database error fails closed. Do not infer the runtime target from the variable name or expose the `DATABASE_URL` value. A successful direct query to Neon proves the Neon branch is reachable through its connector, not that Render is connected to it.
 
 ## Render health check
 
@@ -47,6 +48,7 @@ The application also exposes `GET /readyz` for database readiness. It performs a
 The server currently sends a `Content-Security-Policy-Report-Only` header. It does not block resources; it lets browser DevTools surface compatibility reports while the site uses Google Fonts, Cashfree's hosted SDK, and approved remote CMS images. Review browser console reports on staging, identify any additional required origins, and only then propose an enforcing CSP. Do not copy broad `https:` allowances into an enforcing production policy.
 
 ## Manual browser QA still required
+- [ ] While signed in as an admin on staging, call `/api/admin/system/database-target`; require `verified` before any staging migration or deployment work. Confirm the response contains no branch IDs or connection details.
 
 - [ ] Admin login, logout, session expiry, and role-based access.
 - [ ] Admin service CMS: create draft, edit, publish/unpublish, reload, and verify persistence.
