@@ -23,7 +23,8 @@ function sameOrigin(req: Request): boolean {
 export function validateCashfreePublicUrl(value: string, environment: string): string | null {
   if (environment !== 'sandbox' && environment !== 'production') return null;
   try {
-    const parsed = new URL(value.trim());
+    if (value.trim() !== value) return null;
+    const parsed = new URL(value);
     if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password
       || parsed.pathname !== '/' || parsed.search || parsed.hash) return null;
     const origin = parsed.origin;
