@@ -244,6 +244,7 @@ test('admin database-target diagnostic fails closed for mismatched or unconfigur
     for (const scenario of [
       { expected: 'br-falling-thunder-a14kjtu7', actual: 'br-other-branch', configured: true },
       { expected: undefined, actual: 'br-falling-thunder-a14kjtu7', configured: false },
+      { expected: 'not-a-neon-branch-id', actual: 'br-falling-thunder-a14kjtu7', configured: false },
     ]) {
       if (scenario.expected === undefined) delete process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
       else process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID = scenario.expected;
