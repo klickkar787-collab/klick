@@ -1055,6 +1055,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const payload = await response.json().catch(() => ({}));
       throw new Error(payload?.error || 'Logout could not be completed. Your session is still active; please try again.');
     }
+    // Drop admin-only financial settings as part of the confirmed logout transition,
+    // rather than waiting for the role-change effect to run on the next render.
+    adminSettingsHydratedRef.current = false;
+    setAdminSettingsRevision(0);
+    setSettingsPersistenceStatus('idle');
+    setSettings((previous) => sanitizeSettingsForBrowserStorage(previous, import.meta.env.DEV));
     setCurrentUser(null);
     setRole('customer');
     setUsers([]);
@@ -1063,7 +1069,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setQuotations(import.meta.env.DEV ? INITIAL_QUOTATIONS : []);
     setInvoices(import.meta.env.DEV ? INITIAL_INVOICES : []);
     setLeads(import.meta.env.DEV ? sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS) : []);
-    setPayments(import.meta.env.DEV ? INITIAL_PAYMENTS : []);
     setPayments(import.meta.env.DEV ? INITIAL_PAYMENTS : []);
     setAiSessions(import.meta.env.DEV ? INITIAL_AI_SESSIONS : []);
     setActiveNav('home');
