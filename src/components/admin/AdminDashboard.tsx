@@ -134,6 +134,7 @@ export const AdminDashboard: React.FC = () => {
   const [leadConversionMessage, setLeadConversionMessage] = useState('');
   const [databaseTargetStatus, setDatabaseTargetStatus] = useState<'idle' | 'checking' | 'verified' | 'unverified' | 'unavailable'>('idle');
   const [databaseTargetConfigured, setDatabaseTargetConfigured] = useState<boolean | null>(null);
+  const [showBankAccountNumber, setShowBankAccountNumber] = useState(false);
 
   const checkDatabaseTarget = async () => {
     setDatabaseTargetStatus('checking');
@@ -770,7 +771,7 @@ export const AdminDashboard: React.FC = () => {
               KlickKar.com Enterprise Operations
             </h1>
             <p className="text-xs text-slate-400 font-mono mt-0.5">
-              Legal: {settings.legalEntity} • GSTIN: {settings.gstin} • Kotak Bank A/C: {settings.bankAccount.accountNumber}
+              Legal: {settings.legalEntity} • GSTIN: {settings.gstin} • Kotak Bank A/C: {settings.bankAccount.accountNumber ? `••••••${settings.bankAccount.accountNumber.slice(-4)}` : 'Not configured'}
             </p>
           </div>
 
@@ -1045,7 +1046,7 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">Current Account Number:</span>
-                    <span className="font-mono font-bold text-amber-400">{settings.bankAccount.accountNumber}</span>
+                    <span className="font-mono font-bold text-amber-400">{settings.bankAccount.accountNumber ? `••••••${settings.bankAccount.accountNumber.slice(-4)}` : "Not configured"}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">IFSC Code:</span>
@@ -2305,9 +2306,16 @@ export const AdminDashboard: React.FC = () => {
                 <span className="text-slate-500">Account Holder:</span>
                 <span className="font-bold">{settings.bankAccount.accountHolder}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-slate-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 py-1 border-b border-slate-200">
                 <span className="text-slate-500">Account Number:</span>
-                <span className="font-mono font-bold text-blue-700">{settings.bankAccount.accountNumber}</span>
+                <span className="flex items-center gap-2">
+                  <span className="font-mono font-bold text-blue-700">{showBankAccountNumber ? settings.bankAccount.accountNumber || 'Not configured' : settings.bankAccount.accountNumber ? `••••••${settings.bankAccount.accountNumber.slice(-4)}` : 'Not configured'}</span>
+                  {settings.bankAccount.accountNumber && (
+                    <button type="button" onClick={() => setShowBankAccountNumber((visible) => !visible)} aria-label={showBankAccountNumber ? 'Hide bank account number' : 'Reveal bank account number'} className="rounded-md border border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100">
+                      <span className="inline-flex items-center gap-1"><Eye className="h-3 w-3" />{showBankAccountNumber ? 'Hide' : 'Reveal'}</span>
+                    </button>
+                  )}
+                </span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-200">
                 <span className="text-slate-500">IFSC Code:</span>
