@@ -326,6 +326,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return INITIAL_SERVICES;
     }
   });
+  const servicesRef = useRef(services);
+  useEffect(() => {
+    servicesRef.current = services;
+  }, [services]);
 
   // Dynamic Offers CMS
   const [offers, setOffers] = useState<OfferItem[]>(() => {
@@ -900,6 +904,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           loadedOffers = [];
           loadedSiteContent = INITIAL_SITE_CONTENT;
         }
+        servicesRef.current = loadedServices;
         setServices(loadedServices);
         setOffers(loadedOffers);
         setSiteContent(loadedSiteContent);
@@ -1200,17 +1205,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Dynamic Service CRUD
   const addService = (serviceData: Omit<ServiceItem, 'id'>) => {
+    if (servicesRef.current.length >= 200) {
+      throw new Error('The service catalogue is limited to 200 items.');
+    }
     const newService: ServiceItem = {
       ...serviceData,
       id: `srv-${Date.now()}`,
     };
-    setServices((prev) => [newService, ...prev]);
+    servicesRef.current = [newService, ...servicesRef.current];
+    setServices(servicesRef.current);
     return newService;
   };
 
   const importServiceDrafts = (drafts: ServiceItem[]) => {
-    const existingIds = new Set(services.map((service) => service.id));
-    const availableSlots = Math.max(0, 200 - services.length);
+    const currentServices = servicesRef.current;
+    const existingIds = new Set(currentServices.map((service) => service.id));
+    const availableSlots = Math.max(0, 200 - currentServices.length);
     const additions = drafts.filter((service) => !existingIds.has(service.id)).slice(0, availableSlots).map((service) => ({
       ...service,
       basePrice: 0,
@@ -1218,20 +1228,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       published: false,
     }));
     if (additions.length > 0) {
-      setServices((previous) => {
-        const currentIds = new Set(previous.map((service) => service.id));
-        return [...additions.filter((service) => !currentIds.has(service.id)), ...previous];
-      });
+      servicesRef.current = [...additions, ...currentServices];
+      setServices(servicesRef.current);
     }
     return additions.length;
   };
 
   const updateService = (updated: ServiceItem) => {
-    setServices((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    servicesRef.current = servicesRef.current.map((service) => (service.id === updated.id ? updated : service));
+    setServices(servicesRef.current);
   };
 
   const deleteService = (id: string) => {
-    setServices((prev) => prev.filter((s) => s.id !== id));
+    servicesRef.current = servicesRef.current.filter((service) => service.id !== id);
+    setServices(servicesRef.current);
   };
 
   // Dynamic Offers CMS
@@ -2288,7 +2298,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setUsers([]);
     setCurrentUser(null);
     setRole('customer');
-    setServices(import.meta.env.DEV ? INITIAL_SERVICES : []);
+    servicesRef.current = import.meta.env.DEV ? INITIAL_SERVICES : [];
+    setServices(servicesRef.current);
     setOffers(import.meta.env.DEV ? INITIAL_OFFERS : []);
     setSiteContent(INITIAL_SITE_CONTENT);
     setProviders(import.meta.env.DEV ? INITIAL_PROVIDERS : []);
