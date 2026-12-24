@@ -20,6 +20,7 @@ import { apiNotFound } from './src/server/apiNotFound.ts';
 import { apiBodyParserError } from './src/server/apiBodyParserError.ts';
 import { sanitizeChatHistory } from './src/server/chatHistory.ts';
 import { validateChatRequest } from './src/server/chatRequest.ts';
+import { parseServerPort } from './src/server/serverPortConfig.ts';
 
 dotenv.config();
 
@@ -38,7 +39,7 @@ app.get('/healthz', createLivenessHandler());
 
 // Database readiness is separate from liveness; Render continues to use /healthz.
 app.get('/readyz', createReadinessHandler(checkDatabaseConnection));
-const port = parseInt(process.env.PORT || '3000', 10);
+const port = parseServerPort(process.env.PORT);
 
 // Bounded payload size supports up to 20 x 2,000 UTF-16-code-unit chat messages, including JSON escaping overhead.
 // Parse CSP reports with their stricter 16 KB route limit before the general API JSON parser.
