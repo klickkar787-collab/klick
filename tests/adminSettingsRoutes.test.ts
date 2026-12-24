@@ -134,3 +134,55 @@ test('admin settings PUT rejects invalid payloads before opening a database tran
     assert.equal(connectionAttempts, 0);
   });
 });
+
+
+test('admin settings PUT rolls back when the audit insert fails', async () => {
+  const statements: string[] = [];
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [adminRow] };
+      throw new Error('Unexpected pool query');
+    },
+    connect: async () => ({
+      query: async (sql: string) => {
+        const normalized = sql.replace(/\\s+/g, ' ').trim();
+        statements.push(normalized);
+        if (normalized.includes('INSERT INTO audit_log')) throw new Error('Audit store unavailable');
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => undefined,
+    }),
+  } as unknown as Pool;
+
+  await withServer(pool, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: authHeaders(baseUrl),
+      body: JSON.stringify({ settings: structuredClone(OFFICIAL_COMPANY_DETAILS) }),
+    });
+    assert.equal(response.status, 503);
+    assert.ok(statements.includes('BEGIN'));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO app_settings')));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO audit_log')));
+    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.includes('COMMIT'), false);
+  });
+});
+
+test('admin settings GET rejects unauthenticated requests before querying settings', async () => {
+  let settingsQueries = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [] };
+      if (sql.includes('FROM app_settings')) settingsQueries += 1;
+      throw new Error('Unexpected query');
+    },
+  } as unknown as Pool;
+
+  await withServer(pool, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/admin/settings`);
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(settingsQueries, 0);
+  });
+});
