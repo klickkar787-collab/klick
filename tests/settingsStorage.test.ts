@@ -71,3 +71,42 @@ test('browser storage accessor failures are contained before attempting a write'
   assert.equal(success, false);
 });
 
+
+test('generic browser JSON writes contain storage accessor and write failures', async () => {
+  const { persistJsonToBrowserStorage } = await import('../src/utils/settingsStorage.ts');
+  let stored = '';
+  assert.equal(persistJsonToBrowserStorage(
+    { setItem: (_key: string, value: string) => { stored = value; } },
+    'cache',
+    { safe: true },
+  ), true);
+  assert.deepEqual(JSON.parse(stored), { safe: true });
+  assert.equal(persistJsonToBrowserStorage(
+    () => { throw new Error('storage access denied'); },
+    'cache',
+    {},
+  ), false);
+  assert.equal(persistJsonToBrowserStorage(
+    { setItem: () => { throw new Error('quota exceeded'); } },
+    'cache',
+    {},
+  ), false);
+});
+
+test('browser cache cleanup contains storage accessor and removal failures', async () => {
+  const { removeBrowserStorageItems } = await import('../src/utils/settingsStorage.ts');
+  const removed: string[] = [];
+  assert.equal(removeBrowserStorageItems(
+    { removeItem: (key: string) => { removed.push(key); } },
+    ['legacy-user', 'legacy-role'],
+  ), true);
+  assert.deepEqual(removed, ['legacy-user', 'legacy-role']);
+  assert.equal(removeBrowserStorageItems(
+    () => { throw new Error('storage access denied'); },
+    ['legacy-user'],
+  ), false);
+  assert.equal(removeBrowserStorageItems(
+    { removeItem: () => { throw new Error('storage unavailable'); } },
+    ['legacy-user'],
+  ), false);
+});
