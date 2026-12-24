@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: 24
       - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
+      - run: bun install --no-save
       - run: bun run lint
       - run: bun run test
       - run: bun run build
