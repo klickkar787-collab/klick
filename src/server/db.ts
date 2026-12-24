@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { Pool } from 'pg';
+import { parseDatabasePoolMax } from './databasePoolConfig.ts';
 
 const connectionString = process.env.DATABASE_URL;
 
@@ -8,7 +9,7 @@ export const databaseConfigured = Boolean(connectionString);
 export const pool = connectionString
   ? new Pool({
       connectionString,
-      max: Number.parseInt(process.env.DB_POOL_MAX || '5', 10),
+      max: parseDatabasePoolMax(process.env.DB_POOL_MAX),
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
       application_name: 'klickkar-web',
