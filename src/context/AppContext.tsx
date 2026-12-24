@@ -40,7 +40,7 @@ import { calculateGSTBreakdown, numberToIndianWords } from '../utils/gstHelper';
 import { sanitizeLocalPreviewLeads } from '../utils/leadPreview';
 import { resolveAssignableProvider } from '../utils/providerAssignment';
 import { acquireLeadConversionLock, assertLeadCanConvert } from '../utils/leadConversion';
-import { getServiceCatalogAvailableSlots } from '../utils/serviceCatalogLimit';
+import { addServiceWithinLimit, importServiceDraftsWithinLimit } from '../utils/serviceCatalogLimit';
 
 const INITIAL_AI_SESSIONS: AIChatSession[] = [
   {
@@ -1206,38 +1206,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Dynamic Service CRUD
   const addService = (serviceData: Omit<ServiceItem, 'id'>) => {
-    if (getServiceCatalogAvailableSlots(servicesRef.current.length) < 1) {
-      throw new Error('The service catalogue is limited to 200 items.');
-    }
     const newService: ServiceItem = {
       ...serviceData,
       id: `srv-${Date.now()}`,
     };
-    servicesRef.current = [newService, ...servicesRef.current];
+    servicesRef.current = addServiceWithinLimit(servicesRef.current, newService);
     setServices(servicesRef.current);
     return newService;
   };
 
   const importServiceDrafts = (drafts: ServiceItem[]) => {
-    const currentServices = servicesRef.current;
-    const existingIds = new Set(currentServices.map((service) => service.id));
-    const availableSlots = getServiceCatalogAvailableSlots(currentServices.length);
-    const uniqueDrafts = drafts.filter((service) => {
-      if (existingIds.has(service.id)) return false;
-      existingIds.add(service.id);
-      return true;
-    });
-    const additions = uniqueDrafts.slice(0, availableSlots).map((service) => ({
-      ...service,
-      basePrice: 0,
-      priceOnRequest: true,
-      published: false,
-    }));
-    if (additions.length > 0) {
-      servicesRef.current = [...additions, ...currentServices];
+    const result = importServiceDraftsWithinLimit(servicesRef.current, drafts);
+    if (result.addedCount > 0) {
+      servicesRef.current = result.services;
       setServices(servicesRef.current);
     }
-    return additions.length;
+    return result.addedCount;
   };
 
   const updateService = (updated: ServiceItem) => {
