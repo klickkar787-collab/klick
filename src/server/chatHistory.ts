@@ -12,8 +12,10 @@ export function sanitizeChatHistory(history: unknown): ChatHistoryTurn[] {
   // Inspect only the newest 64 submitted items, so a mostly-invalid array
   // cannot force a full scan of the request body.
   const latestTurns: ChatHistoryTurn[] = [];
-  const firstIndex = Math.min(history.length, MAX_CHAT_HISTORY_ITEMS_SCANNED) - 1;
-  for (let index = firstIndex; index >= 0 && latestTurns.length < MAX_CHAT_HISTORY_TURNS; index -= 1) {
+  const oldestScannedIndex = Math.max(0, history.length - MAX_CHAT_HISTORY_ITEMS_SCANNED);
+  for (let index = history.length - 1;
+    index >= oldestScannedIndex && latestTurns.length < MAX_CHAT_HISTORY_TURNS;
+    index -= 1) {
     const item: unknown = history[index];
     if (!item || typeof item !== 'object') continue;
 
