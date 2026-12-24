@@ -41,6 +41,7 @@ import { sanitizeLocalPreviewLeads } from '../utils/leadPreview';
 import { resolveAssignableProvider } from '../utils/providerAssignment';
 import { acquireLeadConversionLock, assertLeadCanConvert } from '../utils/leadConversion';
 import { addServiceWithinLimit, createUniqueServiceId, importServiceDraftsWithinLimit } from '../utils/serviceCatalogLimit';
+import { createUniqueId } from '../utils/uniqueId.ts';
 
 const INITIAL_AI_SESSIONS: AIChatSession[] = [
   {
@@ -342,6 +343,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return INITIAL_OFFERS;
     }
   });
+  const offersRef = useRef(offers);
+  useEffect(() => {
+    offersRef.current = offers;
+  }, [offers]);
 
   // Dynamic Site Content CMS
   const [siteContent, setSiteContent] = useState<SiteContent>(() => {
@@ -907,6 +912,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         servicesRef.current = loadedServices;
         setServices(loadedServices);
+        offersRef.current = loadedOffers;
         setOffers(loadedOffers);
         setSiteContent(loadedSiteContent);
         // Treat the server response as the saved baseline so login/hydration alone
@@ -1238,24 +1244,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addOffer = (offerData: Omit<OfferItem, 'id'>) => {
     const newOffer: OfferItem = {
       ...offerData,
-      id: `off-${Date.now()}`,
+      id: createUniqueId('off', offersRef.current),
     };
-    setOffers((prev) => [newOffer, ...prev]);
+    offersRef.current = [newOffer, ...offersRef.current];
+    setOffers(offersRef.current);
     return newOffer;
   };
 
   const updateOffer = (updated: OfferItem) => {
-    setOffers((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+    offersRef.current = offersRef.current.map((offer) => (offer.id === updated.id ? updated : offer));
+    setOffers(offersRef.current);
   };
 
   const deleteOffer = (id: string) => {
-    setOffers((prev) => prev.filter((o) => o.id !== id));
+    offersRef.current = offersRef.current.filter((offer) => offer.id !== id);
+    setOffers(offersRef.current);
   };
 
   const toggleOffer = (id: string) => {
-    setOffers((prev) =>
-      prev.map((o) => (o.id === id ? { ...o, active: !o.active } : o))
-    );
+    offersRef.current = offersRef.current.map((offer) => (
+      offer.id === id ? { ...offer, active: !offer.active } : offer
+    ));
+    setOffers(offersRef.current);
   };
 
   // Dynamic Site Content CMS
@@ -2290,7 +2300,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setRole('customer');
     servicesRef.current = import.meta.env.DEV ? INITIAL_SERVICES : [];
     setServices(servicesRef.current);
-    setOffers(import.meta.env.DEV ? INITIAL_OFFERS : []);
+    offersRef.current = import.meta.env.DEV ? INITIAL_OFFERS : [];
+    setOffers(offersRef.current);
     setSiteContent(INITIAL_SITE_CONTENT);
     setProviders(import.meta.env.DEV ? INITIAL_PROVIDERS : []);
     setBookings(import.meta.env.DEV ? INITIAL_BOOKINGS : []);
