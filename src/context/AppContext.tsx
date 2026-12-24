@@ -41,7 +41,7 @@ import { sanitizeLocalPreviewLeads } from '../utils/leadPreview';
 import { resolveAssignableProvider } from '../utils/providerAssignment';
 import { acquireLeadConversionLock, assertLeadCanConvert } from '../utils/leadConversion';
 import { addServiceWithinLimit, createUniqueServiceId, importServiceDraftsWithinLimit } from '../utils/serviceCatalogLimit';
-import { createUniqueId } from '../utils/uniqueId.ts';
+import { addOfferWithinLimit } from '../utils/offerCatalogLimit.ts';
 
 const INITIAL_AI_SESSIONS: AIChatSession[] = [
   {
@@ -1242,13 +1242,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Dynamic Offers CMS
   const addOffer = (offerData: Omit<OfferItem, 'id'>) => {
-    const newOffer: OfferItem = {
-      ...offerData,
-      id: createUniqueId('off', offersRef.current),
-    };
-    offersRef.current = [newOffer, ...offersRef.current];
+    const result = addOfferWithinLimit(offersRef.current, offerData);
+    offersRef.current = result.offers;
     setOffers(offersRef.current);
-    return newOffer;
+    return result.added;
   };
 
   const updateOffer = (updated: OfferItem) => {
