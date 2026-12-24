@@ -661,6 +661,8 @@ test('runtime database target diagnostic is admin-only, no-store, and exposes no
 
 
 test('runtime database target diagnostic fails closed when the runtime database query errors', async () => {
+  const previousExpectedBranch = process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
+  process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID = 'br-falling-thunder-a14kjtu7';
   const adminRow = {
     id: actorId,
     email: 'admin@example.test',
@@ -696,6 +698,8 @@ test('runtime database target diagnostic fails closed when the runtime database 
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), { status: 'unavailable' });
   } finally {
+    if (previousExpectedBranch === undefined) delete process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
+    else process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID = previousExpectedBranch;
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
