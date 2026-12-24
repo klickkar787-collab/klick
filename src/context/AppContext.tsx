@@ -1,5 +1,6 @@
 import { normalizeCapturedLead } from '../server/leadCapture';
 import { hasCmsBundleChanged, serializeCmsBundle } from '../utils/cmsPersistence';
+import { sanitizeSettingsForBrowserStorage } from '../utils/settingsStorage';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   UserRole,
@@ -700,16 +701,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       const parsed = saved ? JSON.parse(saved) as AppSettings : OFFICIAL_COMPANY_DETAILS;
-      return {
-        ...parsed,
-        telegram: {
-          ...OFFICIAL_COMPANY_DETAILS.telegram,
-          ...(parsed.telegram || {}),
-          botToken: '',
-        },
-      };
+      // Production must not restore bank account details from browser storage.
+      return sanitizeSettingsForBrowserStorage(parsed, import.meta.env.DEV);
     } catch {
-      return OFFICIAL_COMPANY_DETAILS;
+      return sanitizeSettingsForBrowserStorage(OFFICIAL_COMPANY_DETAILS, import.meta.env.DEV);
     }
   });
 
@@ -922,10 +917,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [aiSessions]);
 
   useEffect(() => {
-    const safeSettings = {
-      ...settings,
-      telegram: { ...settings.telegram, botToken: '' },
-    };
+    // Financial account details stay in memory in production, not browser storage.
+    const safeSettings = sanitizeSettingsForBrowserStorage(settings, import.meta.env.DEV);
     localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(safeSettings));
   }, [settings]);
 
