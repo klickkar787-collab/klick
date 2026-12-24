@@ -112,32 +112,36 @@ export function createAdminRouter(pool: Pool | null): Router {
     const settings = validatePersistedAppSettings(req.body?.settings);
     if (!settings) return res.status(400).json({ error: 'Company settings contain invalid or oversized fields.' });
 
-    const client = await pool.connect();
     try {
-      await client.query('BEGIN');
-      await client.query(
-        `INSERT INTO app_settings (setting_key, setting_value, visibility, updated_by)
-         VALUES ($1, $2::jsonb, 'admin', $3)
-         ON CONFLICT (setting_key) DO UPDATE
-         SET setting_value = EXCLUDED.setting_value,
-             visibility = 'admin',
-             updated_by = EXCLUDED.updated_by,
-             updated_at = now()`,
-        [companySettingsKey, JSON.stringify(settings), res.locals.authUser.id],
-      );
-      await client.query(
-        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
-         VALUES ($1, 'company_settings.updated', 'app_settings', $2, $3)`,
-        [res.locals.authUser.id, companySettingsKey, JSON.stringify({ bank_details_included: true, integration_secrets_excluded: true })],
-      );
-      await client.query('COMMIT');
-      return res.json({ settings });
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO app_settings (setting_key, setting_value, visibility, updated_by)
+           VALUES ($1, $2::jsonb, 'admin', $3)
+           ON CONFLICT (setting_key) DO UPDATE
+           SET setting_value = EXCLUDED.setting_value,
+               visibility = 'admin',
+               updated_by = EXCLUDED.updated_by,
+               updated_at = now()`,
+          [companySettingsKey, JSON.stringify(settings), res.locals.authUser.id],
+        );
+        await client.query(
+          `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+           VALUES ($1, 'company_settings.updated', 'app_settings', $2, $3)`,
+          [res.locals.authUser.id, companySettingsKey, JSON.stringify({ integration_secrets_excluded: true })],
+        );
+        await client.query('COMMIT');
+        return res.json({ settings });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined);
       console.error('Admin settings save failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to save company settings.' });
-    } finally {
-      client.release();
     }
   });
 
