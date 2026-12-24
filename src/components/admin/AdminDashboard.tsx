@@ -499,19 +499,24 @@ export const AdminDashboard: React.FC = () => {
         priceOnRequest: servicePriceOnRequest,
       });
     } else {
-      addService({
-        name: cleanName,
-        category: cleanCategory,
-        hsnSac: cleanHsn,
-        basePrice: Number(servicePrice),
-        unit: cleanUnit,
-        imageUrl,
-        description: cleanDescription,
-        features: featArray,
-        popular: servicePopular,
-        priceOnRequest: servicePriceOnRequest,
-        published: false,
-      });
+      try {
+        addService({
+          name: cleanName,
+          category: cleanCategory,
+          hsnSac: cleanHsn,
+          basePrice: Number(servicePrice),
+          unit: cleanUnit,
+          imageUrl,
+          description: cleanDescription,
+          features: featArray,
+          popular: servicePopular,
+          priceOnRequest: servicePriceOnRequest,
+          published: false,
+        });
+      } catch (error) {
+        setServiceValidationError(error instanceof Error ? error.message : 'Unable to add service.');
+        return;
+      }
     }
     setShowServiceModal(false);
   };
