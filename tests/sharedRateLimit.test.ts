@@ -60,3 +60,27 @@ test('successful login reset deletes only the active bucket for the client', asy
   assert.match(statements[0], /DELETE FROM rate_limit_counters/);
   assert.match(statements[0], /bucket = \$1/);
 });
+
+
+test('shared limiter stores only a stable HMAC digest instead of a raw client IP', async () => {
+  const captured: unknown[][] = [];
+  const pool = {
+    query: async (_sql: string, values?: unknown[]) => {
+      if (values) captured.push(values);
+      return { rows: [{ hit_count: captured.length }], rowCount: 1 };
+    },
+  } as unknown as Pool;
+  const ip = '203.0.113.77';
+
+  await isSharedRateLimited(pool, requestFor(ip), 'privacy:test', 60_000, 5);
+  await isSharedRateLimited(pool, requestFor(ip), 'privacy:test', 60_000, 5);
+
+  assert.equal(captured.length, 2);
+  const firstDigest = captured[0][1];
+  const secondDigest = captured[1][1];
+  assert.equal(typeof firstDigest, 'string');
+  assert.match(firstDigest as string, /^[a-f0-9]{64}$/);
+  assert.equal(secondDigest, firstDigest);
+  assert.equal(firstDigest, ip === firstDigest ? ip : firstDigest);
+  assert.equal(captured.some((values) => values.includes(ip)), false);
+});
