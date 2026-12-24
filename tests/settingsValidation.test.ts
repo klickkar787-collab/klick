@@ -34,3 +34,22 @@ test('persisted company settings reject missing nested structures', () => {
   const missing = { ...structuredClone(OFFICIAL_COMPANY_DETAILS), bankAccount: null };
   assert.equal(validatePersistedAppSettings(missing), null);
 });
+
+
+test('persisted company settings reject unsafe external link schemes and embedded credentials', () => {
+  const javascriptUrl = structuredClone(OFFICIAL_COMPANY_DETAILS);
+  javascriptUrl.website = 'javascript:alert(1)';
+  assert.equal(validatePersistedAppSettings(javascriptUrl), null);
+
+  const dataUrl = structuredClone(OFFICIAL_COMPANY_DETAILS);
+  dataUrl.googleProfileUrl = 'data:text/html,not-a-profile';
+  assert.equal(validatePersistedAppSettings(dataUrl), null);
+
+  const credentialUrl = structuredClone(OFFICIAL_COMPANY_DETAILS);
+  credentialUrl.website = 'https://user:password@example.com/';
+  assert.equal(validatePersistedAppSettings(credentialUrl), null);
+
+  const relativeUrl = structuredClone(OFFICIAL_COMPANY_DETAILS);
+  relativeUrl.googleProfileUrl = '/business-profile';
+  assert.equal(validatePersistedAppSettings(relativeUrl), null);
+});
