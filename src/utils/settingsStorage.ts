@@ -26,3 +26,22 @@ export function sanitizeSettingsForBrowserStorage(
     },
   };
 }
+
+/**
+ * Persist only the sanitized settings snapshot. Browser storage can be disabled
+ * or full, so persistence failure must never crash the React application.
+ */
+export function persistSettingsToBrowserStorage(
+  storage: Pick<Storage, 'setItem'>,
+  storageKey: string,
+  settings: AppSettings,
+  allowBankDetails = false,
+): boolean {
+  try {
+    const safeSettings = sanitizeSettingsForBrowserStorage(settings, allowBankDetails);
+    storage.setItem(storageKey, JSON.stringify(safeSettings));
+    return true;
+  } catch {
+    return false;
+  }
+}
