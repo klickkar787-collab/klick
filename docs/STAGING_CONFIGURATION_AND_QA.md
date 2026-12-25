@@ -3,20 +3,19 @@
 Last reviewed: 2026-12-25  
 Scope: development branch and Render staging only. Production is intentionally out of scope.
 
-## Approved staging deployment handoff
+## Current staging deployment handoff (2026-12-25)
 
-The owner approved deploying `work/phase2-admin-hardening` to the existing Render staging service only. This approval does not authorize production changes, PR merge, database migrations, or secret-value edits.
+PR #1 was merged into `security-hardening-dev`. Render service `klickkar-security-staging` tracks that branch and automatically deployed merge commit `0fcbb9a193d4e60f5a7242112ac4250483f56861`. Render reports deployment `dep-dcna64p5efls73dgm10g` as `live`; build logs show a successful production build and server startup.
 
-The existing Render service was last verified with its linked branch set to `security-hardening-dev`, while the approved PR branch is `work/phase2-admin-hardening`. Do not use **Manual Deploy** while the service still tracks `security-hardening-dev`; that would deploy the wrong source.
+This confirms deployment/liveness only. Independent HTTP verification of `/healthz` and `/readyz` has not yet succeeded through the available check path. No production deployment, migration, or secret-value change was performed.
 
-Before deployment:
-1. In the existing `klickkar-security-staging` Render web service, open **Settings** and change the linked Git branch to `work/phase2-admin-hardening`. The service has automatic deploys enabled, so saving the branch change may start a deployment automatically.
-2. Confirm the resulting deployment commit is the current PR head from `klickkar787-collab/klick`, not the old staging-branch commit.
-3. Wait for the deployment to finish successfully, then verify `/healthz` and `/readyz`. A live Render service or successful liveness check alone does not prove database readiness or the intended Neon branch.
-4. Sign in with an authorized staging admin account and verify `/api/admin/system/database-target` reports the expected branch match before any database-backed QA that depends on the target. Do not run migrations as part of this handoff.
-5. Continue with the manual browser/mobile and Cashfree sandbox checklist below. Keep production untouched and leave PR #1 Draft/Open/Unmerged.
+Next gates:
+1. Verify `/healthz` and `/readyz` over HTTP from an authorized browser/network.
+2. Sign in with an authorized staging admin account and verify `/api/admin/system/database-target` reports `status: verified`; do not expose branch IDs or connection strings in reports.
+3. Resolve the Neon staging branch availability issue recorded below before database-backed QA.
+4. Perform manual browser/mobile and Cashfree sandbox checks only after the database target and required sandbox configuration are verified.
 
-If the branch setting cannot be changed or the deployed commit does not match the PR head, stop; do not trigger a deployment of the old branch.
+Production remains out of scope. Do not run migrations or change secret values without explicit approval.
 
 ## Runtime configuration
 
@@ -50,7 +49,8 @@ Cashfree remains unverified end-to-end until the staging values are checked in R
 - Application runtime uses `DATABASE_URL`; schema migrations should prefer `DATABASE_URL_DIRECT`.
 - Before running a migration, verify the selected Neon project, branch and database. Never run staging migration commands against production.
 - Do not seed invented service, testimonial, client, property, or gallery content. Admin-approved business data must come from the owner.
-- The last recorded Neon development-branch inspection (2026-12-20) found branch `br-falling-thunder-a14kjtu7` READY and its application tables present. A read-only SQL query to that branch succeeded. At that inspection, the services, site content, property listings, leads, user accounts, bookings, invoices, quotations, and payment records tables contained zero rows. This is a historical development-branch snapshot only; recheck before relying on it and do not infer production state.
+- Historical snapshot (2026-12-20): Neon development branch `br-falling-thunder-a14kjtu7` was READY and application tables were present. This is not current evidence.
+- Current check (2026-12-25): Neon project `klickkar-dev` (`polished-wildflower-63387762`) returned three branches — `production`, `development`, and `test-regression` — and all three currently report `current_state: archived`. No branch was unarchived, no database was modified, and no migration was run. Treat staging database readiness and the Render runtime target as BLOCKED until an authorized project owner restores/provisions the intended staging branch and the admin runtime diagnostic verifies it.
 - The actual target branch of Render's secret `DATABASE_URL` is not independently verified until the authenticated admin diagnostic `GET /api/admin/system/database-target` returns `status: verified`. The diagnostic compares `current_setting('neon.branch_id', true)` from the application pool against `KLICKKAR_EXPECTED_NEON_BRANCH_ID`; it returns only configured/match booleans and never returns either branch ID or a connection string. Configure the expected branch ID in the Render web service environment. A missing/malformed expected ID, mismatch, or database error fails closed. Do not infer the runtime target from the variable name or expose the `DATABASE_URL` value. A successful direct query to Neon proves the Neon branch is reachable through its connector, not that Render is connected to it.
 
 ## Render health check
@@ -100,10 +100,10 @@ The older lockfile-drift notes and instructions to regenerate/commit the lockfil
 - Do not claim a booking is confirmed merely because a public enquiry was submitted.
 
 
-## Latest-head CI verification (2026-12-25)
-- Feature-branch documentation head before this refresh: `2946c784435341c5e4ed154af89c9c08e86dde00`.
-- Push workflow run [51816263157](https://github.com/klickkar787-collab/klick/actions/runs/51816263157) completed **successfully**. Frozen Bun installation, lint, full tests, production build, and the scoped lockfile artifact/commit job all completed successfully.
-- Pull-request workflow run [51816268029](https://github.com/klickkar787-collab/klick/actions/runs/51816268029) completed **successfully**. Frozen Bun installation, lint, full tests, and production build all passed; the lockfile commit job was correctly skipped for the PR event.
-- These latest-head results supersede the earlier note that PR-event verification was still pending or action-required on the prior lockfile commit.
-- Current Render staging configuration was rechecked: service `klickkar-security-staging` still tracks `security-hardening-dev`, not `work/phase2-admin-hardening`. No deploy was triggered. The owner must switch the linked branch in the Render Dashboard before the approved staging deployment can proceed.
-- PR #1 remains Draft / Open / Unmerged. No production deployment, merge, migration, or secret/environment-variable change was performed.
+## Latest deployment and CI verification (2026-12-25)
+
+- PR #1 was merged into `security-hardening-dev`; merge commit: `0fcbb9a193d4e60f5a7242112ac4250483f56861`.
+- Render staging service `klickkar-security-staging` is linked to `security-hardening-dev` and deployed that exact merge commit. Deployment `dep-dcna64p5efls73dgm10g` is reported `live`.
+- Render build logs show `Build successful`, `KlickKar.com Server running`, and `Your service is live`.
+- The deployment log confirms server startup, but independent HTTP probes for `/healthz` and `/readyz` have not yet been verified. Do not infer DB readiness from Render's `live` status.
+- No production deploy, database migration, Neon branch restore, or secret/environment-value change was performed.
