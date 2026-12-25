@@ -46,7 +46,7 @@ Cashfree remains unverified end-to-end until the staging values are checked in R
 
 ## Database migration safety
 
-- On the Neon development branch, the `schema_migrations` table currently records `0001_initial_schema`, `0002_property_listings`, `0003_workflow_metadata`, and `0004_shared_rate_limits`.
+- The last recorded Neon development-branch inspection (2026-12-20) found `schema_migrations` entries `0001_initial_schema`, `0002_property_listings`, `0003_workflow_metadata`, and `0004_shared_rate_limits`. This is a historical snapshot; recheck the current branch before relying on it.
 - Application runtime uses `DATABASE_URL`; schema migrations should prefer `DATABASE_URL_DIRECT`.
 - Before running a migration, verify the selected Neon project, branch and database. Never run staging migration commands against production.
 - Do not seed invented service, testimonial, client, property, or gallery content. Admin-approved business data must come from the owner.
