@@ -3,7 +3,6 @@ import { useApp } from '../../context/AppContext';
 import { GSTInvoice } from '../../types';
 import { ASSETS, OFFICIAL_COMPANY_DETAILS } from '../../data/companyDetails';
 import { formatINR, formatDateIN } from '../../utils/gstHelper';
-import { exportInvoicePDF } from '../../utils/pdfGenerator';
 import {
   X,
   Printer,
@@ -27,7 +26,8 @@ export const GSTInvoiceModal: React.FC = () => {
     window.print();
   };
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
+    const { exportInvoicePDF } = await import('../../utils/pdfGenerator');
     exportInvoicePDF(selectedInvoice);
   };
 

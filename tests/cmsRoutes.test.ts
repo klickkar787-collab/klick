@@ -34,7 +34,7 @@ function createPool() {
   return { pool, getConnectCalls: () => connectCalls };
 }
 
-test('CMS admin write rejects same-host cross-scheme Origin before database writes', async () => {
+test('CMS admin write rejects missing and non-canonical Origin values before database writes', async () => {
   const poolState = createPool();
   const app = express();
   app.use(express.json());
@@ -44,19 +44,22 @@ test('CMS admin write rejects same-host cross-scheme Origin before database writ
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
   const baseUrl = `http://127.0.0.1:${address.port}`;
+  const invalidOrigins = [undefined, `https://127.0.0.1:${address.port}`, `${baseUrl}/unexpected-path`, `${baseUrl}?unexpected=query`, `http://user:password@127.0.0.1:${address.port}`];
   try {
-    const response = await fetch(`${baseUrl}/api/cms`, {
-      method: 'PUT',
-      headers: {
+    for (const origin of invalidOrigins) {
+      const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-        Origin: `https://127.0.0.1:${address.port}`,
         Cookie: `${SESSION_COOKIE_NAME}=test-session`,
-      },
-      body: JSON.stringify({
-        bundle: { services: [], offers: [], siteContent: {} },
-      }),
-    });
-    assert.equal(response.status, 403);
+      };
+      if (origin !== undefined) headers.Origin = origin;
+      const response = await fetch(`${baseUrl}/api/cms`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ bundle: { services: [], offers: [], siteContent: {} } }),
+      });
+      assert.equal(response.status, 403);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+    }
     assert.equal(poolState.getConnectCalls(), 0);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -102,6 +105,60 @@ const validCmsBundle = {
   },
 };
 
+test('CMS admin write rolls back and releases its client when audit logging fails', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const pool = {
+    query: async () => ({
+      rows: [{
+        id: '123e4567-e89b-42d3-a456-426614174001',
+        email: 'admin@example.test',
+        full_name: 'Test Admin',
+        phone: null,
+        company_name: null,
+        role: 'admin',
+        status: 'active',
+        password_hash: 'not-used',
+        created_at: new Date('2026-12-18T00:00:00.000Z'),
+        last_login_at: null,
+      }],
+    }),
+    connect: async () => ({
+      query: async (sql: string) => {
+        statements.push(sql.replace(/\s+/g, ' ').trim().match(/^INSERT INTO ([\w]+)/)?.[1] ?? sql.trim());
+        if (sql.includes('INSERT INTO audit_log')) throw new Error('simulated audit write failure');
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => { releaseCalls += 1; },
+    }),
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cms', createCmsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/cms`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ bundle: validCmsBundle }),
+    });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(statements, ['BEGIN', 'site_content', 'audit_log', 'ROLLBACK']);
+    assert.equal(releaseCalls, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('CMS admin write response is not cacheable', async () => {
   const poolState = createPool();
   const app = express();
@@ -126,6 +183,34 @@ test('CMS admin write response is not cacheable', async () => {
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), { success: true });
     assert.equal(poolState.getConnectCalls(), 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('CMS admin write rejects invalid bundles before opening a database transaction', async () => {
+  const poolState = createPool();
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cms', createCmsRouter(poolState.pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/cms`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ bundle: { services: [], offers: [], siteContent: {}, privateField: 'must-not-persist' } }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(poolState.getConnectCalls(), 0);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
@@ -166,9 +251,29 @@ test('CMS bundle rejects invalid nested service prices and unsafe image URLs', (
   insecureClientLogo.siteContent.clients![0].logoUrl = 'http://example.test/logo.png';
   assert.equal(isBundle(insecureClientLogo), false);
 
+  const whitespaceServiceImage = structuredClone(validCmsBundle);
+  whitespaceServiceImage.services[0].imageUrl = ' https://example.test/service.jpg';
+  assert.equal(isBundle(whitespaceServiceImage), false);
+
+  const whitespaceClientLogo = structuredClone(validCmsBundle);
+  whitespaceClientLogo.siteContent.clients![0].logoUrl = 'https://example.test/logo.png ';
+  assert.equal(isBundle(whitespaceClientLogo), false);
+
+  const whitespaceGalleryImage = structuredClone(validCmsBundle);
+  whitespaceGalleryImage.siteContent.galleryItems![0].imageUrl = ' https://example.test/gallery.jpg';
+  assert.equal(isBundle(whitespaceGalleryImage), false);
+
   const credentialedLogo = structuredClone(validCmsBundle);
   credentialedLogo.siteContent.clients![0].logoUrl = 'https://user:password@example.test/logo.png';
   assert.equal(isBundle(credentialedLogo), false);
+
+  const insecureWebsite = structuredClone(validCmsBundle);
+  insecureWebsite.siteContent.clients![0].websiteUrl = 'http://example.test/';
+  assert.equal(isBundle(insecureWebsite), false);
+
+  const whitespaceWebsite = structuredClone(validCmsBundle);
+  whitespaceWebsite.siteContent.clients![0].websiteUrl = ' https://example.test/';
+  assert.equal(isBundle(whitespaceWebsite), false);
 
   const credentialedWebsite = structuredClone(validCmsBundle);
   credentialedWebsite.siteContent.clients![0].websiteUrl = 'https://user:password@example.test/';
@@ -179,6 +284,26 @@ test('CMS bundle rejects invalid offers and malformed public trust content', () 
   const invalidOffer = structuredClone(validCmsBundle);
   invalidOffer.offers[0].discountPercentage = 150;
   assert.equal(isBundle(invalidOffer), false);
+
+  const zeroDiscount = structuredClone(validCmsBundle);
+  zeroDiscount.offers[0].discountPercentage = 0;
+  assert.equal(isBundle(zeroDiscount), false);
+
+  const excessiveDiscount = structuredClone(validCmsBundle);
+  excessiveDiscount.offers[0].discountPercentage = 51;
+  assert.equal(isBundle(excessiveDiscount), false);
+
+  const lowercaseCouponCode = structuredClone(validCmsBundle);
+  lowercaseCouponCode.offers[0].code = 'welcome';
+  assert.equal(isBundle(lowercaseCouponCode), false);
+
+  const spacedCouponCode = structuredClone(validCmsBundle);
+  spacedCouponCode.offers[0].code = 'WELCOME OFFER';
+  assert.equal(isBundle(spacedCouponCode), false);
+
+  const shortCouponCode = structuredClone(validCmsBundle);
+  shortCouponCode.offers[0].code = 'A';
+  assert.equal(isBundle(shortCouponCode), false);
 
   const invalidTestimonial = structuredClone(validCmsBundle);
   invalidTestimonial.siteContent.testimonials[0].rating = 9;
@@ -222,12 +347,40 @@ test('CMS bundle rejects unexpected nested fields and impossible offer dates', (
 });
 
 test('CMS bundle enforces collection limits and rejects unexpected top-level fields', () => {
+  const tooManyServices = structuredClone(validCmsBundle);
+  tooManyServices.services = Array.from({ length: 201 }, (_, index) => ({
+    ...validCmsBundle.services[0],
+    id: `service-${index}`,
+  }));
+  assert.equal(isBundle(tooManyServices), false);
+
   const tooManyOffers = structuredClone(validCmsBundle);
   tooManyOffers.offers = Array.from({ length: 101 }, (_, index) => ({
     ...validCmsBundle.offers[0],
     id: `offer-${index}`,
   }));
   assert.equal(isBundle(tooManyOffers), false);
+
+  const tooManyTestimonials = structuredClone(validCmsBundle);
+  tooManyTestimonials.siteContent.testimonials = Array.from({ length: 101 }, (_, index) => ({
+    ...validCmsBundle.siteContent.testimonials![0],
+    id: `testimonial-${index}`,
+  }));
+  assert.equal(isBundle(tooManyTestimonials), false);
+
+  const tooManyClients = structuredClone(validCmsBundle);
+  tooManyClients.siteContent.clients = Array.from({ length: 101 }, (_, index) => ({
+    ...validCmsBundle.siteContent.clients![0],
+    id: `client-${index}`,
+  }));
+  assert.equal(isBundle(tooManyClients), false);
+
+  const tooManyGalleryItems = structuredClone(validCmsBundle);
+  tooManyGalleryItems.siteContent.galleryItems = Array.from({ length: 101 }, (_, index) => ({
+    ...validCmsBundle.siteContent.galleryItems![0],
+    id: `gallery-${index}`,
+  }));
+  assert.equal(isBundle(tooManyGalleryItems), false);
 
   const extraField = { ...validCmsBundle, internal: true };
   assert.equal(isBundle(extraField), false);
@@ -274,6 +427,7 @@ test('public CMS read fails closed when stored bundle does not match the publish
   try {
     const response = await fetch(`http://127.0.0.1:${address.port}/api/cms`);
     assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), { error: 'Site content is temporarily unavailable.' });
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -307,6 +461,7 @@ test('CMS admin write rejects unauthenticated requests before opening a database
       body: JSON.stringify({ bundle: validCmsBundle }),
     });
     assert.equal(response.status, 401);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), { error: 'Authentication required.' });
     assert.equal(connectCalls, 0);
   } finally {
@@ -314,3 +469,152 @@ test('CMS admin write rejects unauthenticated requests before opening a database
   }
 });
 
+
+test('CMS admin write rolls back and releases its client when the content upsert fails', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const pool = {
+    query: async () => ({
+      rows: [{
+        id: '123e4567-e89b-42d3-a456-426614174001',
+        email: 'admin@example.test',
+        full_name: 'Test Admin',
+        phone: null,
+        company_name: null,
+        role: 'admin',
+        status: 'active',
+        password_hash: 'not-used',
+        created_at: new Date('2026-12-18T00:00:00.000Z'),
+        last_login_at: null,
+      }],
+    }),
+    connect: async () => ({
+      query: async (sql: string) => {
+        statements.push(sql.replace(/\s+/g, ' ').trim().match(/^INSERT INTO ([\w]+)/)?.[1] ?? sql.trim());
+        if (sql.includes('INSERT INTO site_content')) throw new Error('simulated content upsert failure');
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => { releaseCalls += 1; },
+    }),
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cms', createCmsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/cms`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ bundle: validCmsBundle }),
+    });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(statements, ['BEGIN', 'site_content', 'ROLLBACK']);
+    assert.equal(releaseCalls, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('CMS admin write rolls back published content when audit logging fails', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const pool = {
+    query: async () => ({
+      rows: [{
+        id: '123e4567-e89b-42d3-a456-426614174001',
+        email: 'admin@example.test',
+        full_name: 'Test Admin',
+        phone: null,
+        company_name: null,
+        role: 'admin',
+        status: 'active',
+        password_hash: 'not-used',
+        created_at: new Date('2026-12-18T00:00:00.000Z'),
+        last_login_at: null,
+      }],
+    }),
+    connect: async () => ({
+      query: async (sql: string) => {
+        const statement = sql.replace(/\s+/g, ' ').trim();
+        const operation = statement.match(/^(BEGIN|COMMIT|ROLLBACK)/)?.[1] ?? statement.match(/^INSERT INTO ([A-Za-z_]+)/)?.[1] ?? statement;
+        statements.push(operation);
+        if (sql.includes('INSERT INTO audit_log')) throw new Error('simulated audit log failure');
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => { releaseCalls += 1; },
+    }),
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cms', createCmsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/cms`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ bundle: validCmsBundle }),
+    });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { error: 'Unable to save site content.' });
+    assert.deepEqual(statements, ['BEGIN', 'site_content', 'audit_log', 'ROLLBACK']);
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(releaseCalls, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('public CMS successful reads are not cacheable', async () => {
+  const pool = {
+    query: async () => ({ rows: [{ content: validCmsBundle }], rowCount: 1 }),
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/cms', createCmsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/cms`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { bundle: validCmsBundle });
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('public CMS unavailable response is not cacheable', async () => {
+  const app = express();
+  app.use('/api/cms', createCmsRouter(null));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/cms`);
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});

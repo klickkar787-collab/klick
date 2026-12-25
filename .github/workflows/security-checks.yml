@@ -4,16 +4,19 @@ on:
   push:
     branches:
       - security-hardening-dev
+      - 'work/**'
   pull_request:
     branches:
       - main
+      - security-hardening-dev
 
 # Cancel superseded runs on the same branch or pull request.
 concurrency:
   group: security-checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# This workflow only checks out source and runs tests; it needs no write permissions.
+# Verification remains read-only. Only the narrowly scoped lockfile commit job
+# below receives contents: write, and only on the trusted feature-branch push.
 permissions:
   contents: read
 
@@ -27,7 +30,45 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm install
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
+      - uses: oven-sh/setup-bun@v2
+      - name: Regenerate Bun lockfile
+        run: bun install --lockfile-only
+      - name: Verify frozen dependency installation
+        run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run test
+      - run: bun run build
+      - name: Upload verified Bun lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: bun-lockfile-${{ github.run_id }}
+          path: bun.lock
+          if-no-files-found: error
+          retention-days: 1
+
+  commit-lockfile:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/work/phase2-admin-hardening'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: work/phase2-admin-hardening
+      - uses: actions/download-artifact@v4
+        with:
+          name: bun-lockfile-${{ github.run_id }}
+          path: .lockfile-artifact
+      - name: Commit regenerated lockfile
+        run: |
+          cp .lockfile-artifact/bun.lock bun.lock
+          if git diff --quiet -- bun.lock; then
+            echo "bun.lock is already current"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bun.lock
+          git commit -m "chore: refresh Bun lockfile"
+          git push origin HEAD:work/phase2-admin-hardening

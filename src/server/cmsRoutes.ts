@@ -1,6 +1,9 @@
 import { Router, Request, Response, RequestHandler } from 'express';
 import type { Pool } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
+import { isValidDateOnly } from '../utils/dateOnly.ts';
+import { MAX_OFFER_CATALOG_ITEMS } from '../utils/offerCatalogLimit.ts';
+import { MAX_SERVICE_CATALOG_ITEMS } from '../utils/serviceCatalogLimit.ts';
 
 function isSameOrigin(req: Request): boolean {
   const origin = req.get('origin');
@@ -55,18 +58,15 @@ function hasUniqueOfferCodes(items: unknown[]): boolean {
 }
 
 function isDateOnly(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  return isValidDateOnly(value);
 }
 
 function isOptionalUrl(value: unknown): boolean {
   if (value === undefined || value === '') return true;
-  if (typeof value !== 'string' || value.length > 2048) return false;
+  if (typeof value !== 'string' || value.length > 2048 || value.trim() !== value) return false;
   try {
     const url = new URL(value);
-    return (url.protocol === 'https:' || url.protocol === 'http:')
-      && !url.username && !url.password;
+    return url.protocol === 'https:' && !url.username && !url.password;
   } catch {
     return false;
   }
@@ -74,7 +74,7 @@ function isOptionalUrl(value: unknown): boolean {
 
 function isOptionalHttpsUrl(value: unknown): boolean {
   if (value === undefined || value === '') return true;
-  if (typeof value !== 'string' || value.length > 2048) return false;
+  if (typeof value !== 'string' || value.length > 2048 || value.trim() !== value) return false;
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && !url.username && !url.password;
@@ -109,12 +109,13 @@ function isService(value: unknown): boolean {
 function isOffer(value: unknown): boolean {
   if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'code', 'title', 'discountPercentage', 'maxDiscount', 'description', 'validUntil', 'active', 'serviceCategory'])) return false;
   return isText(value.id, 120)
-    && isText(value.code, 80)
+    && typeof value.code === 'string'
+    && /^[A-Z0-9_-]{2,80}$/.test(value.code)
     && isText(value.title, 200)
     && typeof value.discountPercentage === 'number'
     && Number.isFinite(value.discountPercentage)
-    && value.discountPercentage >= 0
-    && value.discountPercentage <= 100
+    && value.discountPercentage >= 1
+    && value.discountPercentage <= 50
     && (value.maxDiscount === undefined
       || (typeof value.maxDiscount === 'number' && Number.isFinite(value.maxDiscount) && value.maxDiscount >= 0))
     && isText(value.description, 2000, true)
@@ -181,11 +182,11 @@ export function isBundle(value: unknown): value is Record<string, unknown> {
     && (!Array.isArray(siteContent.galleryItems) || siteContent.galleryItems.length > 100 || !siteContent.galleryItems.every(isGalleryItem) || !hasUniqueIds(siteContent.galleryItems))) return false;
 
   return Array.isArray(value.services)
-    && value.services.length <= 200
+    && value.services.length <= MAX_SERVICE_CATALOG_ITEMS
     && value.services.every(isService)
     && hasUniqueIds(value.services)
     && Array.isArray(value.offers)
-    && value.offers.length <= 100
+    && value.offers.length <= MAX_OFFER_CATALOG_ITEMS
     && value.offers.every(isOffer)
     && hasUniqueIds(value.offers)
     && hasUniqueOfferCodes(value.offers)
@@ -196,6 +197,7 @@ export function createCmsRouter(pool: Pool | null): Router {
   const router = Router();
 
   router.get('/', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
     if (!pool) return res.status(503).json({ error: 'CMS service is temporarily unavailable.' });
     try {
       const result = await pool.query<{ content: Record<string, unknown> }>(

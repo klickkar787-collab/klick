@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatINR, formatDateIN } from '../../utils/gstHelper';
-import { exportInvoicePDF } from '../../utils/pdfGenerator';
 import {
   FileText,
   Calendar,
@@ -95,6 +94,22 @@ export const CustomerPortal: React.FC = () => {
     );
   }
 
+  if (currentUser.role !== 'customer' && currentUser.role !== 'admin') {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-16">
+        <div className="bg-white rounded-3xl shadow-xl border border-slate-200 text-center p-8 sm:p-12">
+          <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-amber-100">
+            <Lock className="w-8 h-8" />
+          </div>
+          <h2 className="text-2xl font-black text-slate-900">Customer Portal Access Restricted</h2>
+          <p className="text-sm text-slate-600 mt-2">
+            This portal is available only to customer accounts and authorized administrators.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   // Strict Data Isolation:
   // If customer is logged in, ONLY show their bookings/quotations/invoices!
   const userEmail = currentUser.email.toLowerCase();
@@ -121,11 +136,42 @@ export const CustomerPortal: React.FC = () => {
     return matchesEmail || matchesPhone;
   });
 
-  const filteredBookings = myBookings.filter(
-    (b) =>
-      b.bookingNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      b.serviceName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      b.customerName.toLowerCase().includes(searchTerm.toLowerCase())
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+  const matchesSearch = (...values: Array<string | null | undefined>) =>
+    !normalizedSearch || values.some((value) => value?.toLowerCase().includes(normalizedSearch));
+
+  const filteredBookings = myBookings.filter((b) =>
+    matchesSearch(
+      b.bookingNumber,
+      b.serviceName,
+      b.serviceCategory,
+      b.customerName,
+      b.customerAddress,
+      b.description,
+      b.status,
+      b.paymentStatus
+    )
+  );
+  const filteredQuotations = myQuotations.filter((q) =>
+    matchesSearch(
+      q.quotationNumber,
+      q.serviceCategory,
+      q.customerName,
+      q.status,
+      ...q.items.flatMap((item) => [item.description, item.hsnSac, item.type]),
+      ...q.terms
+    )
+  );
+  const filteredInvoices = myInvoices.filter((inv) =>
+    matchesSearch(
+      inv.invoiceNumber,
+      inv.paymentStatus,
+      inv.paymentMode,
+      inv.placeOfSupply,
+      inv.customerName,
+      inv.notes,
+      ...inv.items.flatMap((item) => [item.description, item.hsnSac])
+    )
   );
 
   const getStatusBadge = (status: string) => {
@@ -216,6 +262,7 @@ export const CustomerPortal: React.FC = () => {
           <input
             type="text"
             placeholder="Search my records..."
+            maxLength={200}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-9 pr-4 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-64"
@@ -229,9 +276,13 @@ export const CustomerPortal: React.FC = () => {
           {filteredBookings.length === 0 ? (
             <div className="bg-white rounded-2xl p-12 text-center border border-slate-200">
               <Calendar className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-slate-700">No project bookings found</h3>
+              <h3 className="text-base font-bold text-slate-700">
+                {normalizedSearch ? 'No matching bookings found' : 'No project bookings found'}
+              </h3>
               <p className="text-xs text-slate-500 mt-1 mb-4">
-                You have not placed any project requests under this account yet.
+                {normalizedSearch
+                  ? 'Try a different search term or clear the search field.'
+                  : 'You have not placed any project requests under this account yet.'}
               </p>
               <button
                 onClick={() => setIsBookingModalOpen(true)}
@@ -331,12 +382,12 @@ export const CustomerPortal: React.FC = () => {
                 <div className="mt-4 pt-3 border-t border-slate-100">
                   <div className="flex items-center justify-between text-xs mb-1">
                     <span className="font-semibold text-slate-700">Execution Milestone Progress</span>
-                    <span className="font-bold text-blue-600">{b.progressPercentage || 10}%</span>
+                    <span className="font-bold text-blue-600">{b.progressPercentage ?? 10}%</span>
                   </div>
                   <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                     <div
                       className="bg-blue-600 h-full rounded-full transition-all duration-500"
-                      style={{ width: `${b.progressPercentage || 10}%` }}
+                      style={{ width: `${b.progressPercentage ?? 10}%` }}
                     ></div>
                   </div>
                 </div>
@@ -349,16 +400,16 @@ export const CustomerPortal: React.FC = () => {
       {/* Tab 2: Quotations */}
       {activeTab === 'quotes' && (
         <div className="space-y-4">
-          {myQuotations.length === 0 ? (
+          {filteredQuotations.length === 0 ? (
             <div className="bg-white rounded-2xl p-12 text-center border border-slate-200">
               <FileCheck2 className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-slate-700">No official quotations found</h3>
+              <h3 className="text-base font-bold text-slate-700">{normalizedSearch ? 'No matching quotations found' : 'No official quotations found'}</h3>
               <p className="text-xs text-slate-500 mt-1">
-                Quotations issued by our project engineering desk will be listed here with itemized material & labour breakdowns.
+                {normalizedSearch ? 'Try a different search term or clear the search field.' : 'Quotations issued by our project engineering desk will be listed here with itemized material & labour breakdowns.'}
               </p>
             </div>
           ) : (
-            myQuotations.map((q) => (
+            filteredQuotations.map((q) => (
               <div
                 key={q.id}
                 className="bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-shadow p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
@@ -406,16 +457,16 @@ export const CustomerPortal: React.FC = () => {
       {/* Tab 3: GST Tax Invoices */}
       {activeTab === 'invoices' && (
         <div className="space-y-4">
-          {myInvoices.length === 0 ? (
+          {filteredInvoices.length === 0 ? (
             <div className="bg-white rounded-2xl p-12 text-center border border-slate-200">
               <FileText className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-slate-700">No GST tax invoices issued yet</h3>
+              <h3 className="text-base font-bold text-slate-700">{normalizedSearch ? 'No matching invoices found' : 'No GST tax invoices issued yet'}</h3>
               <p className="text-xs text-slate-500 mt-1">
-                Official GST-compliant tax invoices under Mitaksh Infra (OPC) Private Limited will appear here once generated for completed milestones.
+                {normalizedSearch ? 'Try a different search term or clear the search field.' : 'Official GST-compliant tax invoices under Mitaksh Infra (OPC) Private Limited will appear here once generated for completed milestones.'}
               </p>
             </div>
           ) : (
-            myInvoices.map((inv) => (
+            filteredInvoices.map((inv) => (
               <div
                 key={inv.id}
                 className="bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-shadow p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
@@ -476,7 +527,7 @@ export const CustomerPortal: React.FC = () => {
                   </button>
 
                   <button
-                    onClick={() => exportInvoicePDF(inv)}
+                    onClick={async () => { const { exportInvoicePDF } = await import('../../utils/pdfGenerator'); exportInvoicePDF(inv); }}
                     className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-2 rounded-xl text-xs border border-slate-300 transition-all flex items-center gap-1 cursor-pointer"
                     title="Download PDF"
                   >

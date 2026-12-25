@@ -21,7 +21,9 @@ import {
   SiteGalleryCategory,
 } from '../../types';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
-import { exportInvoicePDF } from '../../utils/pdfGenerator';
+import { isValidDateOnly } from '../../utils/dateOnly';
+import { MAX_OFFER_CATALOG_ITEMS } from '../../utils/offerCatalogLimit';
+import { maskBankAccountNumber } from '../../utils/bankAccountDisplay';
 import { OFFICIAL_COMPANY_DETAILS, ASSETS, SERVICE_AREAS, GST_STATE_CODES } from '../../data/companyDetails';
 import {
   Building2,
@@ -61,6 +63,17 @@ import {
   Layers,
 } from 'lucide-react';
 
+const getTodayDateOnly = (): string => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+
+const getDefaultOfferExpiryDate = (): string => {
+  const date = new Date();
+  date.setDate(date.getDate() + 30);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+
 export const AdminDashboard: React.FC = () => {
   const {
     currentUser,
@@ -94,6 +107,7 @@ export const AdminDashboard: React.FC = () => {
     resetUserPassword,
     deleteUser,
     settings,
+    settingsPersistenceStatus,
     updateBookingStatus,
     assignProviderToBooking,
     createInvoiceFromBookingOrQuote,
@@ -120,6 +134,52 @@ export const AdminDashboard: React.FC = () => {
   const [isExportingLeads, setIsExportingLeads] = useState(false);
   const [convertingLeadId, setConvertingLeadId] = useState<string | null>(null);
   const [leadConversionMessage, setLeadConversionMessage] = useState('');
+  const [databaseTargetStatus, setDatabaseTargetStatus] = useState<'idle' | 'checking' | 'verified' | 'unverified' | 'unavailable'>('idle');
+  const [databaseTargetConfigured, setDatabaseTargetConfigured] = useState<boolean | null>(null);
+  const [showBankAccountNumber, setShowBankAccountNumber] = useState(false);
+
+  useEffect(() => {
+    const concealBankAccountNumber = () => setShowBankAccountNumber(false);
+    const concealWhenHidden = () => {
+      if (document.visibilityState !== 'visible') concealBankAccountNumber();
+    };
+
+    concealBankAccountNumber();
+    window.addEventListener('blur', concealBankAccountNumber);
+    document.addEventListener('visibilitychange', concealWhenHidden);
+    return () => {
+      window.removeEventListener('blur', concealBankAccountNumber);
+      document.removeEventListener('visibilitychange', concealWhenHidden);
+    };
+  }, [currentUser?.id, currentUser?.role, activeTab]);
+
+  const checkDatabaseTarget = async () => {
+    setDatabaseTargetStatus('checking');
+    setDatabaseTargetConfigured(null);
+    try {
+      const response = await fetch('/api/admin/system/database-target', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      const payload = await response.json() as {
+        status?: 'verified' | 'unverified' | 'unavailable';
+        expectedBranchConfigured?: boolean;
+      };
+      if (payload.status === 'verified' && response.ok) {
+        setDatabaseTargetStatus('verified');
+        setDatabaseTargetConfigured(payload.expectedBranchConfigured === true);
+      } else if (payload.status === 'unverified') {
+        setDatabaseTargetStatus('unverified');
+        setDatabaseTargetConfigured(payload.expectedBranchConfigured === true);
+      } else {
+        setDatabaseTargetStatus('unavailable');
+      }
+    } catch {
+      setDatabaseTargetStatus('unavailable');
+    }
+  };
 
   const handleLeadConversion = async (leadId: string) => {
     setConvertingLeadId(leadId);
@@ -157,7 +217,7 @@ export const AdminDashboard: React.FC = () => {
   const [offerPercent, setOfferPercent] = useState(10);
   const [offerMax, setOfferMax] = useState(25000);
   const [offerDesc, setOfferDesc] = useState('');
-  const [offerValidTill, setOfferValidTill] = useState('2026-12-31');
+  const [offerValidTill, setOfferValidTill] = useState(getDefaultOfferExpiryDate);
   const [offerValidationError, setOfferValidationError] = useState('');
 
   // Website Content CMS Form States
@@ -338,9 +398,15 @@ export const AdminDashboard: React.FC = () => {
 
   // Handlers for Services
   const handleImportServiceDrafts = () => {
+    if (services.length >= 200) {
+      setServiceImportMessage('Service catalogue limit reached (200 entries). Delete an entry before importing more.');
+      return;
+    }
     if (!window.confirm('Import the 41 home, handyman and cleaning service entries as unpublished drafts with Price on Request?')) return;
     const count = importServiceDrafts(HOME_SERVICE_DRAFTS);
-    setServiceImportMessage(`${count} draft services added. Review each entry before publishing.`);
+    setServiceImportMessage(count > 0
+      ? `${count} draft services added. Review each entry before publishing.`
+      : 'No draft services were added. The catalogue may already contain these entries or have reached its 200-entry limit.');
   };
 
   const openNewServiceModal = () => {
@@ -388,6 +454,10 @@ export const AdminDashboard: React.FC = () => {
       .map((f) => f.trim())
       .filter(Boolean);
 
+    if (!editingService && services.length >= 200) {
+      setServiceValidationError('Service catalogue limit reached (200 entries). Delete an entry before adding another.');
+      return;
+    }
     if (!cleanName || cleanName.length > 200) {
       setServiceValidationError('Enter a service name (maximum 200 characters).');
       return;
@@ -423,26 +493,31 @@ export const AdminDashboard: React.FC = () => {
         hsnSac: cleanHsn,
         basePrice: Number(servicePrice),
         unit: cleanUnit,
-        imageUrl: imageUrl || editingService.imageUrl,
+        imageUrl,
         description: cleanDescription,
         features: featArray,
         popular: servicePopular,
         priceOnRequest: servicePriceOnRequest,
       });
     } else {
-      addService({
-        name: cleanName,
-        category: cleanCategory,
-        hsnSac: cleanHsn,
-        basePrice: Number(servicePrice),
-        unit: cleanUnit,
-        imageUrl,
-        description: cleanDescription,
-        features: featArray,
-        popular: servicePopular,
-        priceOnRequest: servicePriceOnRequest,
-        published: false,
-      });
+      try {
+        addService({
+          name: cleanName,
+          category: cleanCategory,
+          hsnSac: cleanHsn,
+          basePrice: Number(servicePrice),
+          unit: cleanUnit,
+          imageUrl,
+          description: cleanDescription,
+          features: featArray,
+          popular: servicePopular,
+          priceOnRequest: servicePriceOnRequest,
+          published: false,
+        });
+      } catch (error) {
+        setServiceValidationError(error instanceof Error ? error.message : 'Unable to add service.');
+        return;
+      }
     }
     setShowServiceModal(false);
   };
@@ -450,14 +525,16 @@ export const AdminDashboard: React.FC = () => {
   // Handlers for Offers
   const handleSaveOffer = (e: React.FormEvent) => {
     e.preventDefault();
+    if (offers.length >= MAX_OFFER_CATALOG_ITEMS) {
+      setOfferValidationError(`Offer limit reached (${MAX_OFFER_CATALOG_ITEMS} entries). Delete an existing offer before creating another.`);
+      return;
+    }
     const cleanCode = offerCode.trim().toUpperCase();
     const cleanTitle = offerTitle.trim();
     const cleanDescription = offerDesc.trim();
     const cleanPercent = Number(offerPercent);
     const cleanMax = Number(offerMax);
-    const validDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(offerValidTill)
-      && !Number.isNaN(Date.parse(`${offerValidTill}T00:00:00Z`))
-      && new Date(`${offerValidTill}T00:00:00Z`).toISOString().slice(0, 10) === offerValidTill;
+    const validDate = isValidDateOnly(offerValidTill);
 
     if (!/^[A-Z0-9_-]{2,80}$/.test(cleanCode)) {
       setOfferValidationError('Coupon code must be 2–80 letters, numbers, hyphens or underscores.');
@@ -479,24 +556,30 @@ export const AdminDashboard: React.FC = () => {
       setOfferValidationError('Maximum discount cap must be a valid non-negative amount.');
       return;
     }
-    if (!validDate) {
-      setOfferValidationError('Choose a valid offer expiry date.');
+    if (!validDate || offerValidTill < getTodayDateOnly()) {
+      setOfferValidationError('Choose a valid offer expiry date that is today or later.');
       return;
     }
     setOfferValidationError('');
-    addOffer({
-      code: cleanCode,
-      title: cleanTitle,
-      discountPercentage: cleanPercent,
-      maxDiscount: cleanMax,
-      description: cleanDescription,
-      validUntil: offerValidTill,
-      active: true,
-    });
+    try {
+      addOffer({
+        code: cleanCode,
+        title: cleanTitle,
+        discountPercentage: cleanPercent,
+        maxDiscount: cleanMax,
+        description: cleanDescription,
+        validUntil: offerValidTill,
+        active: true,
+      });
+    } catch (error) {
+      setOfferValidationError(error instanceof Error ? error.message : 'Unable to create offer.');
+      return;
+    }
     setShowOfferModal(false);
     setOfferCode('');
     setOfferTitle('');
     setOfferDesc('');
+    setOfferValidTill(getDefaultOfferExpiryDate());
     setOfferValidationError('');
   };
 
@@ -550,6 +633,11 @@ export const AdminDashboard: React.FC = () => {
     const testimonials = testimonialsDraft.map((item) => ({ ...item, id: item.id.trim(), quote: item.quote.trim(), author: item.author.trim() }));
     const clients = clientsDraft.map((item) => ({ ...item, id: item.id.trim(), name: item.name.trim() }));
     const hasDuplicateIds = (items: Array<{ id: string }>) => new Set(items.map((item) => item.id)).size !== items.length;
+    if (testimonials.length > 100 || clients.length > 100) {
+      setContentValidationError('You can publish up to 100 testimonials and 100 clients.');
+      setContentSavedMsg(false);
+      return;
+    }
     if (testimonials.some((item) => !item.id || !item.quote || !item.author) || hasDuplicateIds(testimonials)) {
       setContentValidationError('Each testimonial needs a unique ID, approved quote, and author.');
       setContentSavedMsg(false);
@@ -710,7 +798,7 @@ export const AdminDashboard: React.FC = () => {
               KlickKar.com Enterprise Operations
             </h1>
             <p className="text-xs text-slate-400 font-mono mt-0.5">
-              Legal: {settings.legalEntity} • GSTIN: {settings.gstin} • Kotak Bank A/C: {settings.bankAccount.accountNumber}
+              Legal: {settings.legalEntity} • GSTIN: {settings.gstin} • Kotak Bank A/C: {settings.bankAccount.accountNumber ? maskBankAccountNumber(settings.bankAccount.accountNumber) : 'Not configured'}
             </p>
           </div>
 
@@ -724,7 +812,9 @@ export const AdminDashboard: React.FC = () => {
             </button>
             <button
               onClick={openNewServiceModal}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+              disabled={services.length >= 200}
+              title={services.length >= 200 ? 'Maximum 200 services reached' : undefined}
+              className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold px-3.5 py-2.5 rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add Service</span>
@@ -983,7 +1073,7 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">Current Account Number:</span>
-                    <span className="font-mono font-bold text-amber-400">{settings.bankAccount.accountNumber}</span>
+                    <span className="font-mono font-bold text-amber-400">{settings.bankAccount.accountNumber ? maskBankAccountNumber(settings.bankAccount.accountNumber) : "Not configured"}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">IFSC Code:</span>
@@ -1038,12 +1128,14 @@ export const AdminDashboard: React.FC = () => {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={handleImportServiceDrafts} className="border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs px-4 py-2 rounded-xl cursor-pointer">
+              <button type="button" onClick={handleImportServiceDrafts} disabled={services.length >= 200} title={services.length >= 200 ? 'Maximum 200 services reached' : undefined} className="border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 font-bold text-xs px-4 py-2 rounded-xl cursor-pointer">
                 Import 41 Draft Services
               </button>
               <button
                 onClick={openNewServiceModal}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+                disabled={services.length >= 200}
+                title={services.length >= 200 ? 'Maximum 200 services reached' : undefined}
+                className="bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add New Service</span>
@@ -1150,7 +1242,7 @@ export const AdminDashboard: React.FC = () => {
               <button type="button" onClick={() => setGalleryDraft((items) => [...items, {
                 id: `gallery-${Date.now()}-${items.length}`, title: '', category: 'Prefabrication',
                 imageUrl: '', description: '', active: true,
-              }])} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white">Add project photo</button>
+              }])} disabled={galleryDraft.length >= 100} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Add project photo</button>
             </div>
             {galleryDraft.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500">No portfolio photos added. Add an approved project image URL to publish it.</p>}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1164,7 +1256,7 @@ export const AdminDashboard: React.FC = () => {
                   <select aria-label="Gallery category" value={item.category} onChange={(e) => updateGalleryDraft(index, { category: e.target.value as SiteGalleryCategory })} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900">
                     {(['Prefabrication', 'Fabrication', 'Automation', 'Security', 'Services'] as SiteGalleryCategory[]).map((category) => <option key={category} value={category}>{category}</option>)}
                   </select>
-                  <input aria-label="Public HTTPS image URL" type="url" value={item.imageUrl} onChange={(e) => updateGalleryDraft(index, { imageUrl: e.target.value })} placeholder="https://… public image URL" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                  <input aria-label="Public HTTPS image URL" type="url" maxLength={2048} value={item.imageUrl} onChange={(e) => updateGalleryDraft(index, { imageUrl: e.target.value })} placeholder="https://… public image URL" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                   <textarea aria-label="Project description" rows={2} value={item.description ?? ''} onChange={(e) => updateGalleryDraft(index, { description: e.target.value })} placeholder="Short project description (optional)" maxLength={2000} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                   <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={item.active !== false} onChange={(e) => updateGalleryDraft(index, { active: e.target.checked })} /> Published on website</label>
                   {item.imageUrl.startsWith('https://') && <img src={item.imageUrl} alt={item.title || 'Gallery preview'} loading="lazy" className="max-h-40 w-full rounded-lg bg-slate-100 object-cover" />}
@@ -1228,6 +1320,7 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="text"
                     value={contentForm.announcementBar}
+                    maxLength={4000}
                     onChange={(e) => setContentForm({ ...contentForm, announcementBar: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
@@ -1238,6 +1331,7 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="text"
                     value={contentForm.heroTagline}
+                    maxLength={4000}
                     onChange={(e) => setContentForm({ ...contentForm, heroTagline: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
@@ -1249,6 +1343,7 @@ export const AdminDashboard: React.FC = () => {
                 <input
                   type="text"
                   value={contentForm.heroHeadline}
+                  maxLength={4000}
                   onChange={(e) => setContentForm({ ...contentForm, heroHeadline: e.target.value })}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-rose-500"
                 />
@@ -1259,6 +1354,7 @@ export const AdminDashboard: React.FC = () => {
                 <textarea
                   rows={2}
                   value={contentForm.heroSubheadline}
+                  maxLength={4000}
                   onChange={(e) => setContentForm({ ...contentForm, heroSubheadline: e.target.value })}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
                 ></textarea>
@@ -1270,6 +1366,7 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="text"
                     value={contentForm.aboutHeadline}
+                    maxLength={4000}
                     onChange={(e) => setContentForm({ ...contentForm, aboutHeadline: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
@@ -1280,6 +1377,7 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="text"
                     value={contentForm.footerNotice}
+                    maxLength={4000}
                     onChange={(e) => setContentForm({ ...contentForm, footerNotice: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
@@ -1290,16 +1388,16 @@ export const AdminDashboard: React.FC = () => {
                 <section className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div><h3 className="font-bold text-slate-700 uppercase">Testimonials</h3><p className="text-[11px] text-slate-500">Only add customer feedback that has been approved for publication.</p></div>
-                    <button type="button" onClick={() => setTestimonialsDraft((items) => [...items, { id: `testimonial-${Date.now()}`, quote: '', author: '', active: true }])} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white">Add testimonial</button>
+                    <button type="button" onClick={() => setTestimonialsDraft((items) => [...items, { id: `testimonial-${Date.now()}`, quote: '', author: '', active: true }])} disabled={testimonialsDraft.length >= 100} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Add testimonial</button>
                   </div>
                   {testimonialsDraft.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">No testimonials added yet.</p>}
                   {testimonialsDraft.map((item, index) => <div key={item.id || index} className="space-y-2 rounded-xl border border-slate-200 p-3">
                     <div className="flex items-center justify-between"><span className="text-[11px] font-bold text-slate-500">TESTIMONIAL {index + 1}</span><button type="button" onClick={() => setTestimonialsDraft((items) => items.filter((_, itemIndex) => itemIndex !== index))} className="text-[11px] font-semibold text-rose-600">Remove</button></div>
-                    <textarea aria-label={`Testimonial ${index + 1} quote`} rows={3} value={item.quote} onChange={(e) => updateTestimonialDraft(index, { quote: e.target.value })} placeholder="Approved customer feedback" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                    <textarea aria-label={`Testimonial ${index + 1} quote`} rows={3} maxLength={3000} value={item.quote} onChange={(e) => updateTestimonialDraft(index, { quote: e.target.value })} placeholder="Approved customer feedback" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                     <div className="grid grid-cols-2 gap-2">
-                      <input aria-label="Author" value={item.author} onChange={(e) => updateTestimonialDraft(index, { author: e.target.value })} placeholder="Author" className="min-w-0 rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
-                      <input aria-label="Role or company" value={item.role ?? ''} onChange={(e) => updateTestimonialDraft(index, { role: e.target.value })} placeholder="Role" className="min-w-0 rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
-                      <input aria-label="Company" value={item.company ?? ''} onChange={(e) => updateTestimonialDraft(index, { company: e.target.value })} placeholder="Company" className="min-w-0 rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                      <input aria-label="Author" maxLength={200} value={item.author} onChange={(e) => updateTestimonialDraft(index, { author: e.target.value })} placeholder="Author" className="min-w-0 rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                      <input aria-label="Role or company" maxLength={200} value={item.role ?? ''} onChange={(e) => updateTestimonialDraft(index, { role: e.target.value })} placeholder="Role" className="min-w-0 rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                      <input aria-label="Company" maxLength={200} value={item.company ?? ''} onChange={(e) => updateTestimonialDraft(index, { company: e.target.value })} placeholder="Company" className="min-w-0 rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                       <select aria-label="Rating" value={item.rating ?? ''} onChange={(e) => updateTestimonialDraft(index, { rating: e.target.value ? Number(e.target.value) : undefined })} className="min-w-0 rounded-lg border border-slate-300 p-2 text-xs text-slate-900"><option value="">No rating</option>{[1,2,3,4,5].map((rating) => <option key={rating} value={rating}>{rating} / 5</option>)}</select>
                     </div>
                     <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={item.active !== false} onChange={(e) => updateTestimonialDraft(index, { active: e.target.checked })} /> Published on website</label>
@@ -1308,14 +1406,14 @@ export const AdminDashboard: React.FC = () => {
                 <section className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div><h3 className="font-bold text-slate-700 uppercase">Clients & Partners</h3><p className="text-[11px] text-slate-500">Manage approved client names and optional public logo links.</p></div>
-                    <button type="button" onClick={() => setClientsDraft((items) => [...items, { id: `client-${Date.now()}`, name: '', active: true }])} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white">Add client</button>
+                    <button type="button" onClick={() => setClientsDraft((items) => [...items, { id: `client-${Date.now()}`, name: '', active: true }])} disabled={clientsDraft.length >= 100} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Add client</button>
                   </div>
                   {clientsDraft.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">No clients or partners added yet.</p>}
                   {clientsDraft.map((item, index) => <div key={item.id || index} className="space-y-2 rounded-xl border border-slate-200 p-3">
                     <div className="flex items-center justify-between"><span className="text-[11px] font-bold text-slate-500">CLIENT {index + 1}</span><button type="button" onClick={() => setClientsDraft((items) => items.filter((_, itemIndex) => itemIndex !== index))} className="text-[11px] font-semibold text-rose-600">Remove</button></div>
-                    <input aria-label={`Client ${index + 1} name`} value={item.name} onChange={(e) => updateClientDraft(index, { name: e.target.value })} placeholder="Client or partner name" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
-                    <input aria-label="Logo URL" value={item.logoUrl ?? ''} onChange={(e) => updateClientDraft(index, { logoUrl: e.target.value })} placeholder="Public logo URL (optional)" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
-                    <input aria-label="Website URL" value={item.websiteUrl ?? ''} onChange={(e) => updateClientDraft(index, { websiteUrl: e.target.value })} placeholder="Website URL (optional)" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                    <input aria-label={`Client ${index + 1} name`} maxLength={200} value={item.name} onChange={(e) => updateClientDraft(index, { name: e.target.value })} placeholder="Client or partner name" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                    <input aria-label="Logo URL" maxLength={2048} value={item.logoUrl ?? ''} onChange={(e) => updateClientDraft(index, { logoUrl: e.target.value })} placeholder="Public logo URL (optional)" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                    <input aria-label="Website URL" maxLength={2048} value={item.websiteUrl ?? ''} onChange={(e) => updateClientDraft(index, { websiteUrl: e.target.value })} placeholder="Website URL (optional)" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                     <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={item.active !== false} onChange={(e) => updateClientDraft(index, { active: e.target.checked })} /> Published on website</label>
                   </div>)}
                 </section>
@@ -1346,8 +1444,14 @@ export const AdminDashboard: React.FC = () => {
                 </p>
               </div>
               <button
-                onClick={() => setShowOfferModal(true)}
-                className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+                onClick={() => {
+                  setOfferValidTill(getDefaultOfferExpiryDate());
+                  setOfferValidationError('');
+                  setShowOfferModal(true);
+                }}
+                disabled={offers.length >= 100}
+                title={offers.length >= 100 ? 'Maximum 100 offers reached' : undefined}
+                className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <Plus className="w-4 h-4" />
                 <span>Create New Offer</span>
@@ -1612,7 +1716,7 @@ export const AdminDashboard: React.FC = () => {
                   </button>
 
                   <button
-                    onClick={() => exportInvoicePDF(inv)}
+                    onClick={async () => { const { exportInvoicePDF } = await import('../../utils/pdfGenerator'); exportInvoicePDF(inv); }}
                     className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs px-3 py-2 rounded-xl border border-slate-300 transition-all cursor-pointer flex items-center gap-1"
                     title="Download PDF"
                   >
@@ -1722,6 +1826,7 @@ export const AdminDashboard: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <input
               type="search"
+              maxLength={200}
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder="Search name, phone, service or location..."
@@ -1918,6 +2023,7 @@ export const AdminDashboard: React.FC = () => {
                         <input
                           type="text"
                           placeholder="Add local preview message..."
+                          maxLength={2000}
                           value={replyText}
                           onChange={(e) => setReplyText(e.target.value)}
                           className="flex-1 bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
@@ -2100,6 +2206,100 @@ export const AdminDashboard: React.FC = () => {
             <p className="text-xs text-slate-500 mt-0.5">
               These details strictly appear on all official GST tax invoices, quotations, and footers.
             </p>
+
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Runtime database target</h3>
+                <p className="text-xs text-slate-600 mt-1">
+                  Confirm the application is connected to its configured Neon branch before staging changes. No branch IDs or connection details are displayed.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={checkDatabaseTarget}
+                disabled={databaseTargetStatus === 'checking'}
+                className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-60"
+              >
+                {databaseTargetStatus === 'checking' ? 'Checking…' : 'Verify database target'}
+              </button>
+            </div>
+            <div role="status" aria-live="polite" className="flex items-center gap-2 text-xs">
+              {databaseTargetStatus === 'verified' ? (
+                <><ShieldCheck className="h-4 w-4 text-emerald-700" /><span className="font-semibold text-emerald-800">Verified — runtime database matches the configured branch.</span></>
+              ) : databaseTargetStatus === 'unverified' ? (
+                <><ShieldAlert className="h-4 w-4 text-amber-700" /><span className="font-semibold text-amber-800">{databaseTargetConfigured ? 'Branch mismatch — staging changes must remain blocked.' : 'Expected branch is not configured — staging changes must remain blocked.'}</span></>
+              ) : databaseTargetStatus === 'unavailable' ? (
+                <><AlertTriangle className="h-4 w-4 text-rose-700" /><span className="font-semibold text-rose-800">Unable to verify database target. Check runtime connectivity and configuration.</span></>
+              ) : (
+                <><ShieldAlert className="h-4 w-4 text-slate-500" /><span className="text-slate-600">Not checked in this session.</span></>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Edit company and bank details</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-600">
+                  Changes are saved to the admin-only settings store. Integration credentials are not stored here.
+                </p>
+                <span role="status" aria-live="polite" className={`text-xs font-semibold ${settingsPersistenceStatus === 'saved' || settingsPersistenceStatus === 'ready' ? 'text-emerald-700' : settingsPersistenceStatus === 'error' ? 'text-rose-700' : 'text-slate-600'}`}>
+                  {settingsPersistenceStatus === 'loading' ? 'Loading settings…'
+                    : settingsPersistenceStatus === 'saving' ? 'Saving…'
+                      : settingsPersistenceStatus === 'saved' ? 'Saved'
+                        : settingsPersistenceStatus === 'error' ? 'Save unavailable — check database connection'
+                          : settingsPersistenceStatus === 'ready' ? 'Ready to edit' : 'Not connected'}
+                </span>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="text-xs font-semibold text-slate-700">
+                Legal entity
+                <input value={settings.legalEntity} maxLength={250} onChange={(event) => updateSettings({ legalEntity: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                GSTIN
+                <input value={settings.gstin} maxLength={32} onChange={(event) => updateSettings({ gstin: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                CIN
+                <input value={settings.cin} maxLength={32} onChange={(event) => updateSettings({ cin: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                PAN
+                <input value={settings.pan} maxLength={20} onChange={(event) => updateSettings({ pan: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                TAN
+                <input value={settings.tan} maxLength={20} onChange={(event) => updateSettings({ tan: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                MSME / Udyam
+                <input value={settings.msme} maxLength={64} onChange={(event) => updateSettings({ msme: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Bank account holder
+                <input value={settings.bankAccount.accountHolder} maxLength={160} onChange={(event) => updateSettings({ bankAccount: { ...settings.bankAccount, accountHolder: event.target.value } })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Bank name
+                <input value={settings.bankAccount.bankName} maxLength={160} onChange={(event) => updateSettings({ bankAccount: { ...settings.bankAccount, bankName: event.target.value } })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Account number
+                <input type={showBankAccountNumber ? 'text' : 'password'} value={settings.bankAccount.accountNumber} maxLength={64} autoComplete="off" aria-label="Bank account number" onChange={(event) => updateSettings({ bankAccount: { ...settings.bankAccount, accountNumber: event.target.value } })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal font-mono" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                IFSC
+                <input value={settings.bankAccount.ifsc} maxLength={20} autoComplete="off" onChange={(event) => updateSettings({ bankAccount: { ...settings.bankAccount, ifsc: event.target.value } })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal font-mono uppercase" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700 md:col-span-2">
+                Bank branch
+                <input value={settings.bankAccount.branch} maxLength={160} onChange={(event) => updateSettings({ bankAccount: { ...settings.bankAccount, branch: event.target.value } })} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" />
+              </label>
+            </div>
+          </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
@@ -2133,9 +2333,16 @@ export const AdminDashboard: React.FC = () => {
                 <span className="text-slate-500">Account Holder:</span>
                 <span className="font-bold">{settings.bankAccount.accountHolder}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-slate-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 py-1 border-b border-slate-200">
                 <span className="text-slate-500">Account Number:</span>
-                <span className="font-mono font-bold text-blue-700">{settings.bankAccount.accountNumber}</span>
+                <span className="flex items-center gap-2">
+                  <span className="font-mono font-bold text-blue-700">{showBankAccountNumber ? settings.bankAccount.accountNumber || 'Not configured' : settings.bankAccount.accountNumber ? maskBankAccountNumber(settings.bankAccount.accountNumber) : 'Not configured'}</span>
+                  {settings.bankAccount.accountNumber && (
+                    <button type="button" onClick={() => setShowBankAccountNumber((visible) => !visible)} aria-label={showBankAccountNumber ? 'Hide bank account number' : 'Reveal bank account number'} aria-pressed={showBankAccountNumber} className="rounded-md border border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100">
+                      <span className="inline-flex items-center gap-1"><Eye className="h-3 w-3" />{showBankAccountNumber ? 'Hide' : 'Reveal'}</span>
+                    </button>
+                  )}
+                </span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-200">
                 <span className="text-slate-500">IFSC Code:</span>
@@ -2163,6 +2370,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Service Name *</label>
                 <input
                   type="text"
+                  maxLength={200}
                   value={serviceName}
                   onChange={(e) => setServiceName(e.target.value)}
                   required
@@ -2194,6 +2402,7 @@ export const AdminDashboard: React.FC = () => {
                   <label className="block font-bold text-slate-700 uppercase mb-1">HSN / SAC Code</label>
                   <input
                     type="text"
+                    maxLength={40}
                     value={serviceHsn}
                     onChange={(e) => setServiceHsn(e.target.value)}
                     placeholder="7308 / 9954"
@@ -2219,6 +2428,7 @@ export const AdminDashboard: React.FC = () => {
                   <label className="block font-bold text-slate-700 uppercase mb-1">Pricing Unit</label>
                   <input
                     type="text"
+                    maxLength={80}
                     value={serviceUnit}
                     onChange={(e) => setServiceUnit(e.target.value)}
                     placeholder="per unit / per sq. ft / per job"
@@ -2236,6 +2446,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Image URL</label>
                 <input
                   type="url"
+                  maxLength={2048}
                   value={serviceImg}
                   onChange={(e) => setServiceImg(e.target.value)}
                   placeholder="https://images.unsplash.com/..."
@@ -2247,6 +2458,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Description</label>
                 <textarea
                   rows={2}
+                  maxLength={4000}
                   value={serviceDesc}
                   onChange={(e) => setServiceDesc(e.target.value)}
                   placeholder="Detailed engineering scope of work..."
@@ -2258,6 +2470,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Features (One per line)</label>
                 <textarea
                   rows={3}
+                  maxLength={25049}
                   value={serviceFeatures}
                   onChange={(e) => setServiceFeatures(e.target.value)}
                   placeholder="Feature 1&#10;Feature 2&#10;Feature 3"
@@ -2312,6 +2525,7 @@ export const AdminDashboard: React.FC = () => {
                   <label className="block font-bold text-slate-700 uppercase mb-1">Coupon Code *</label>
                   <input
                     type="text"
+                    maxLength={80}
                     value={offerCode}
                     onChange={(e) => setOfferCode(e.target.value)}
                     required
@@ -2337,6 +2551,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Offer Title *</label>
                 <input
                   type="text"
+                  maxLength={200}
                   value={offerTitle}
                   onChange={(e) => setOfferTitle(e.target.value)}
                   required
@@ -2359,6 +2574,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Description</label>
                 <textarea
                   rows={2}
+                  maxLength={2000}
                   value={offerDesc}
                   onChange={(e) => setOfferDesc(e.target.value)}
                   placeholder="Terms and conditions..."
@@ -2370,6 +2586,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Valid Until</label>
                 <input
                   type="date"
+                  min={getTodayDateOnly()}
                   value={offerValidTill}
                   onChange={(e) => setOfferValidTill(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs"
@@ -2421,6 +2638,7 @@ export const AdminDashboard: React.FC = () => {
                 <input
                   type="text"
                   value={newUserName}
+                  maxLength={160}
                   onChange={(e) => setNewUserName(e.target.value)}
                   required
                   placeholder="e.g. Satish Sharma"
@@ -2433,6 +2651,7 @@ export const AdminDashboard: React.FC = () => {
                 <input
                   type="email"
                   value={newUserEmail}
+                  maxLength={254}
                   onChange={(e) => setNewUserEmail(e.target.value)}
                   required
                   placeholder="satish@example.com"
@@ -2461,6 +2680,7 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="tel"
                     value={newUserPhone}
+                    maxLength={40}
                     onChange={(e) => setNewUserPhone(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs"
                   />
@@ -2470,6 +2690,7 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="text"
                     value={newUserCompany}
+                    maxLength={160}
                     onChange={(e) => setNewUserCompany(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs"
                   />
@@ -2583,6 +2804,7 @@ export const AdminDashboard: React.FC = () => {
                 <input
                   type="text"
                   required
+                  maxLength={160}
                   value={newInvCustomer}
                   onChange={(e) => setNewInvCustomer(e.target.value)}
                   placeholder="e.g. Apex Industrial Solutions Ltd"
@@ -2595,6 +2817,7 @@ export const AdminDashboard: React.FC = () => {
                   <label className="block font-bold text-slate-700 uppercase mb-1">Phone Number</label>
                   <input
                     type="tel"
+                    maxLength={40}
                     value={newInvPhone}
                     onChange={(e) => setNewInvPhone(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs"
@@ -2604,6 +2827,7 @@ export const AdminDashboard: React.FC = () => {
                   <label className="block font-bold text-slate-700 uppercase mb-1">Client GSTIN</label>
                   <input
                     type="text"
+                    maxLength={30}
                     value={newInvGstin}
                     onChange={(e) => setNewInvGstin(e.target.value)}
                     placeholder="e.g. 09AABCS1429B1Z8"
@@ -2635,6 +2859,8 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Site / Billing Address</label>
                 <input
                   type="text"
+                  required
+                  maxLength={300}
                   value={newInvAddress}
                   onChange={(e) => setNewInvAddress(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs"
@@ -2645,6 +2871,8 @@ export const AdminDashboard: React.FC = () => {
                 <label className="block font-bold text-slate-700 uppercase mb-1">Service Description</label>
                 <input
                   type="text"
+                  required
+                  maxLength={500}
                   value={newInvDesc}
                   onChange={(e) => setNewInvDesc(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs"
@@ -2656,6 +2884,7 @@ export const AdminDashboard: React.FC = () => {
                   <label className="block font-bold text-slate-700 uppercase mb-1">HSN/SAC Code</label>
                   <input
                     type="text"
+                    maxLength={40}
                     value={newInvHsn}
                     onChange={(e) => setNewInvHsn(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
@@ -2666,6 +2895,9 @@ export const AdminDashboard: React.FC = () => {
                   <input
                     type="number"
                     required
+                    min="0.01"
+                    max="100000000"
+                    step="0.01"
                     value={newInvAmount}
                     onChange={(e) => setNewInvAmount(Number(e.target.value))}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold"

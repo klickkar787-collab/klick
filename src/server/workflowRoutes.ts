@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { Router, Request, Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
+import { isValidDateOnly } from '../utils/dateOnly.ts';
+import { GST_STATE_CODES, isValidGstPlaceOfSupply } from '../utils/gstStateCodes.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Cash on Site', 'Bank Transfer (NEFT/RTGS)'];
@@ -33,10 +35,22 @@ function amount(value: unknown): number | null {
     ? Math.round((value + Number.EPSILON) * 100) / 100 : null;
 }
 function dateOnly(value: unknown): string | null {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : null;
+  return isValidDateOnly(value) ? value : null;
 }
+export function parseBookingStatusInput(value: unknown): { status: string; notes?: string; progress?: number } | null {
+  if (!record(value)) return null;
+  const allowed = ['Requested','Pending','Under Review','Quote Sent','Accepted','Scheduled','In Progress','Completed','Cancelled','Rejected','Awaiting Information'];
+  if (typeof value.status !== 'string' || !allowed.includes(value.status)) return null;
+  if (value.notes !== undefined && (typeof value.notes !== 'string' || value.notes.length > 2000)) return null;
+  const progress = value.progress === undefined ? undefined : amount(value.progress);
+  if (value.progress !== undefined && (progress === null || progress === undefined || progress > 100)) return null;
+  return {
+    status: value.status === 'Requested' ? 'Pending' : value.status,
+    ...(value.notes !== undefined ? { notes: value.notes.trim() } : {}),
+    ...(progress !== undefined && progress !== null ? { progress } : {}),
+  };
+}
+
 export function parseLeadConversionInput(value: unknown): { serviceName: string; serviceCategory: string } | null {
   if (!record(value) || typeof value.serviceName !== 'string' || value.serviceName.length > 180
     || typeof value.serviceCategory !== 'string' || value.serviceCategory.length > 100) return null;
@@ -54,7 +68,7 @@ export function parseQuoteInput(value: unknown) {
   const gstRate = amount(value.gstRate);
   const discount = amount(value.discount ?? 0);
   if (!validUntil || validUntil < new Date().toISOString().slice(0, 10)
-    || !serviceCategory || !/^\d{2}-.+/.test(placeOfSupply) || gstRate === null || gstRate > 28 || discount === null
+    || !serviceCategory || !isValidGstPlaceOfSupply(placeOfSupply) || gstRate === null || gstRate > 28 || discount === null
     || !Array.isArray(value.items) || value.items.length < 1 || value.items.length > 100
     || !Array.isArray(value.terms) || value.terms.length > 40
     || !value.terms.every((v: unknown) => typeof v === 'string' && v.length <= 1000)) return null;
@@ -70,28 +84,92 @@ export function parseQuoteInput(value: unknown) {
       || !['material', 'labour', 'equipment'].includes(String(raw.type))) return null;
     items.push({ description, hsnSac, quantity, unit, unitPrice, type: String(raw.type) });
   }
-  const subtotal = Math.round(items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0) * 100) / 100;
+  // Use the same per-line rounding and proportional discount allocation as invoice creation.
+  // This keeps the approved quotation total reconcilable with the invoice generated from it.
+  const lineBases = items.map((item) => Math.round(item.quantity * item.unitPrice * 100) / 100);
+  const subtotal = Math.round(lineBases.reduce((sum, lineBase) => sum + lineBase, 0) * 100) / 100;
   if (!Number.isFinite(subtotal) || subtotal <= 0 || discount > subtotal) return null;
   const gstType = placeOfSupply.slice(0, 2) === '09' ? 'CGST_SGST' : 'IGST';
-  const taxable = subtotal - discount;
-  const tax = Math.round(taxable * gstRate) / 100;
-  const cgstAmount = gstType === 'CGST_SGST' ? Math.round(tax / 2 * 100) / 100 : 0;
-  const sgstAmount = gstType === 'CGST_SGST' ? Math.round((tax - cgstAmount) * 100) / 100 : 0;
+  let discountAllocated = 0;
+  let cgstAmount = 0;
+  let sgstAmount = 0;
+  let igstAmount = 0;
+  for (let index = 0; index < lineBases.length; index++) {
+    const lineBase = lineBases[index];
+    const share = index === lineBases.length - 1
+      ? Math.round((discount - discountAllocated) * 100) / 100
+      : Math.round((discount * lineBase / subtotal) * 100) / 100;
+    discountAllocated += share;
+    const taxableValue = Math.max(0, Math.round((lineBase - share) * 100) / 100);
+    const tax = Math.round(taxableValue * gstRate) / 100;
+    if (gstType === 'CGST_SGST') {
+      const lineCgst = Math.round(tax / 2 * 100) / 100;
+      cgstAmount += lineCgst;
+      sgstAmount += Math.round((tax - lineCgst) * 100) / 100;
+    } else {
+      igstAmount += tax;
+    }
+  }
+  cgstAmount = Math.round(cgstAmount * 100) / 100;
+  sgstAmount = Math.round(sgstAmount * 100) / 100;
+  igstAmount = Math.round(igstAmount * 100) / 100;
+  const taxTotal = cgstAmount + sgstAmount + igstAmount;
   const status = value.status === 'Sent' ? 'Sent' : 'Draft';
   return {
     bookingId: String(value.bookingId), validUntil, serviceCategory, placeOfSupply, gstRate, discount,
-    gstType, items, subtotal, cgstAmount, sgstAmount,
-    igstAmount: gstType === 'IGST' ? tax : 0,
-    grandTotal: Math.round((taxable + tax) * 100) / 100,
+    gstType, items, subtotal, cgstAmount, sgstAmount, igstAmount,
+    grandTotal: Math.round((subtotal - discount + taxTotal) * 100) / 100,
     terms: (value.terms as string[]).map((v) => v.trim()).filter(Boolean),
     providerNotes: text(value.providerNotes, 2000), status,
   };
+}
+
+export function hasMatchingGstStateOfSupply(quotationPlace: unknown, invoicePlace: unknown): boolean {
+  if (typeof quotationPlace !== 'string' || typeof invoicePlace !== 'string'
+    || !isValidGstPlaceOfSupply(quotationPlace) || !isValidGstPlaceOfSupply(invoicePlace)) return false;
+  return quotationPlace.slice(0, 2) === invoicePlace.slice(0, 2);
+}
+
+export function isValidInvoiceGstBreakdown(value: Record<string, unknown>, placeOfSupplyStateCode: string): boolean {
+  const taxableValue = amount(value.taxableValue);
+  const gstRate = amount(value.gstRate);
+  const cgstRate = amount(value.cgstRate);
+  const sgstRate = amount(value.sgstRate);
+  const igstRate = amount(value.igstRate);
+  const cgstAmount = amount(value.cgstAmount);
+  const sgstAmount = amount(value.sgstAmount);
+  const igstAmount = amount(value.igstAmount);
+  if (taxableValue === null || taxableValue <= 0 || gstRate === null || gstRate > 28
+    || cgstRate === null || cgstRate > 28 || sgstRate === null || sgstRate > 28
+    || igstRate === null || igstRate > 28 || cgstAmount === null || sgstAmount === null || igstAmount === null) return false;
+
+  const expectedComponentTax = (rate: number) => Math.round(taxableValue * rate) / 100;
+  const close = (left: number, right: number) => Math.abs(left - right) <= 0.02;
+  if (!Object.hasOwn(GST_STATE_CODES, placeOfSupplyStateCode)) return false;
+  if (placeOfSupplyStateCode === '09') {
+    return close(cgstRate + sgstRate, gstRate)
+      && close(cgstRate, sgstRate)
+      && igstAmount === 0
+      && igstRate === 0
+      && close(cgstAmount, expectedComponentTax(cgstRate))
+      && close(sgstAmount, expectedComponentTax(sgstRate));
+  }
+  return close(igstRate, gstRate)
+    && cgstRate === 0 && sgstRate === 0
+    && cgstAmount === 0 && sgstAmount === 0
+    && close(igstAmount, expectedComponentTax(igstRate));
 }
 
 export function parsePaymentInput(value: unknown): {
   invoiceId: string; amount: number; paymentMode: string; transactionReference: string; idempotencyKey: string;
 } | null {
   if (!record(value)) return null;
+  // Reject oversized identifiers instead of silently truncating them into valid UUIDs.
+  if (typeof value.invoiceId !== 'string' || value.invoiceId.length > 64
+    || typeof value.paymentMode !== 'string' || value.paymentMode.length > 60
+    || typeof value.idempotencyKey !== 'string' || value.idempotencyKey.length > 64
+    || (value.transactionReference !== undefined && value.transactionReference !== null
+      && (typeof value.transactionReference !== 'string' || value.transactionReference.length > 120))) return null;
   const invoiceId = text(value.invoiceId, 64);
   const paymentMode = text(value.paymentMode, 60);
   const paymentAmount = amount(value.amount);
@@ -120,7 +198,8 @@ async function createQuotation(client: PoolClient, input: NonNullable<ReturnType
   const metadata = {
     customerName: booking.customer_name, customerPhone: booking.customer_phone,
     customerEmail: booking.customer_email || '', customerAddress: booking.location,
-    serviceCategory: input.serviceCategory, items: input.items, discount: input.discount,
+    serviceCategory: input.serviceCategory, placeOfSupply: input.placeOfSupply,
+    items: input.items, discount: input.discount,
     gstRate: input.gstRate, gstType: input.gstType, cgstAmount: input.cgstAmount,
     sgstAmount: input.sgstAmount, igstAmount: input.igstAmount,
     terms: input.terms, providerNotes: input.providerNotes,
@@ -422,16 +501,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
   router.patch('/bookings/:id/status', requireAuthenticated(pool), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({error:'Request origin could not be verified.'});
     if (!UUID.test(req.params.id)) return res.status(400).json({error:'Invalid booking ID.'});
-    const body = record(req.body) ? req.body : {};
-    const allowed = ['Requested','Pending','Under Review','Quote Sent','Accepted','Scheduled','In Progress','Completed','Cancelled','Rejected','Awaiting Information'];
-    const requestedStatus = text(body.status,40);
-    const status = requestedStatus === 'Requested' ? 'Pending' : requestedStatus;
-    const notes = body.notes === undefined ? undefined : text(body.notes,2000);
-    const progress = body.progress === undefined ? undefined : amount(body.progress);
-    if (!allowed.includes(requestedStatus) || (body.notes !== undefined && typeof body.notes !== 'string')
-      || (body.progress !== undefined && (progress === null || progress === undefined || progress > 100))) {
-      return res.status(400).json({error:'Invalid booking status, notes or progress value.'});
-    }
+    const input = parseBookingStatusInput(req.body);
+    if (!input) return res.status(400).json({error:'Invalid booking status, notes or progress value.'});
+    const { status, notes, progress } = input;
     if (res.locals.authUser.role !== 'admin' && res.locals.authUser.role !== 'provider') {
       return res.status(403).json({error:'Only admins or assigned providers can update booking status.'});
     }
@@ -444,10 +516,6 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const result=await client.query(`SELECT id,status,assigned_provider_id,metadata FROM bookings WHERE id=$1 FOR UPDATE`,[req.params.id]);
       const booking=result.rows[0];
       if(!booking){await client.query('ROLLBACK');return res.status(404).json({error:'Booking not found.'});}
-      if(res.locals.authUser.role==='provider' && !canProviderTransitionBookingStatus(booking.status,status)){
-        await client.query('ROLLBACK');
-        return res.status(409).json({error:'This booking cannot move from its current stage to the requested stage.'});
-      }
       if(res.locals.authUser.role==='provider'){
         const assigned=booking.assigned_provider_id
           ? await lockActiveProviderForAssignment(client,booking.assigned_provider_id)
@@ -455,6 +523,11 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         if(!assigned || assigned.user_id !== res.locals.authUser.id){
           await client.query('ROLLBACK');
           return res.status(403).json({error:'This booking is not assigned to your active provider account.'});
+        }
+        // Check transition validity only after ownership to avoid exposing another provider's booking state.
+        if(!canProviderTransitionBookingStatus(booking.status,status)){
+          await client.query('ROLLBACK');
+          return res.status(409).json({error:'This booking cannot move from its current stage to the requested stage.'});
         }
       }
       const metadata=record(booking.metadata)?booking.metadata:{};
@@ -533,6 +606,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const expiry = new Date(quote.valid_until);
       if (!Number.isFinite(expiry.getTime()) || expiry.toISOString().slice(0,10) < new Date().toISOString().slice(0,10)) {
         await client.query(`UPDATE quotations SET status='Expired',updated_at=now() WHERE id=$1`,[quote.id]);
+        await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+          VALUES ($1,'quotation.expired','quotation',$2,$3::jsonb)`,
+          [res.locals.authUser.id,quote.id,JSON.stringify({bookingId:quote.booking_id,expiredDuringApproval:true})]);
         await client.query('COMMIT');
         return res.status(409).json({error:'Quotation has expired.'});
       }
@@ -590,7 +666,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     if (!sameOrigin(req)) return res.status(403).json({error:'Request origin could not be verified.'});
     if (!UUID.test(req.params.id)) return res.status(400).json({error:'Invalid quotation ID.'});
     const placeOfSupply = text(req.body?.placeOfSupply,120);
-    if (!/^\d{2}-.+/.test(placeOfSupply)) return res.status(400).json({error:'A valid GST place of supply is required.'});
+    if (!isValidGstPlaceOfSupply(placeOfSupply)) return res.status(400).json({error:'A valid GST place of supply is required.'});
     let client: PoolClient | undefined;
     try {
       client=await pool.connect(); await client.query('BEGIN');
@@ -603,6 +679,12 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const meta=quote.metadata;
       if(!record(meta)||!text(meta.customerName,160)||!text(meta.customerAddress,300)||!Array.isArray(meta.items)||!meta.items.length){
         await client.query('ROLLBACK');return res.status(409).json({error:'Quotation customer details or itemized pricing are incomplete.'});
+      }
+      // The approved quotation's tax split and total are calculated for its original state.
+      // Do not let invoice creation silently change the place of supply and retain stale GST.
+      if (!hasMatchingGstStateOfSupply(meta.placeOfSupply, placeOfSupply)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({error:'Invoice place of supply must match the approved quotation.'});
       }
       const id=randomUUID();
       const invoiceNumber=`KK-INV-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
@@ -682,7 +764,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     const customerGstin = text(body.customerGstin,30);
     const customerPan = text(body.customerPan,20);
     const placeOfSupply = text(body.placeOfSupply,120);
-    if (!customerName || !customerAddress || !/^\d{2}-.+/.test(placeOfSupply)
+    if (!customerName || !customerAddress || !isValidGstPlaceOfSupply(placeOfSupply)
       || !Array.isArray(body.items) || body.items.length < 1 || body.items.length > 100) {
       return res.status(400).json({error:'Customer name, billing address, actual GST place of supply and priced line items are required.'});
     }
@@ -694,16 +776,12 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const taxableValue = amount(raw.taxableValue), gstRate = amount(raw.gstRate);
       const cgstAmount = amount(raw.cgstAmount), sgstAmount = amount(raw.sgstAmount), igstAmount = amount(raw.igstAmount);
       const total = amount(raw.total);
-      const expectedTax = taxableValue === null || gstRate === null ? null : Math.round(taxableValue * gstRate) / 100;
-      const suppliedTax = cgstAmount === null || sgstAmount === null || igstAmount === null
-        ? null : cgstAmount + sgstAmount + igstAmount;
       if (!description || !unit || quantity === null || quantity <= 0 || unitPrice === null
         || taxableValue === null || taxableValue <= 0 || gstRate === null || gstRate > 28
         || cgstAmount === null || sgstAmount === null || igstAmount === null || total === null || total <= 0
         || Math.abs(quantity * unitPrice - taxableValue) > 0.02
         || Math.abs(total - taxableValue - cgstAmount - sgstAmount - igstAmount) > 0.02
-        || expectedTax === null || suppliedTax === null || Math.abs(expectedTax - suppliedTax) > 0.02
-        || (igstAmount > 0 && (cgstAmount > 0 || sgstAmount > 0))) {
+        || !isValidInvoiceGstBreakdown(raw, placeOfSupply.slice(0, 2))) {
         return res.status(400).json({error:'Invoice line items must have consistent quantities, taxable values and calculated GST totals.'});
       }
       items.push({id:randomUUID(),description,hsnSac,unit,quantity,unitPrice,taxableValue,gstRate,

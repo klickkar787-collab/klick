@@ -22,6 +22,8 @@ export function applySecurityHeaders(
 ): void {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('X-Frame-Options', 'DENY');
+  response.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   // Observe CSP compatibility without breaking Cashfree checkout or approved remote CMS images.
   response.setHeader('Content-Security-Policy-Report-Only', CSP_REPORT_ONLY);
@@ -31,7 +33,7 @@ export function applySecurityHeaders(
     response.setHeader('Strict-Transport-Security', 'max-age=15552000');
   }
 }
- 
+
 export function noStore(_req: Request, res: Response, next: NextFunction): void {
   res.setHeader('Cache-Control', 'no-store');
   next();

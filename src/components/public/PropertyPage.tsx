@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PropertyCategory, PropertyListing } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { formatPropertyPrice } from '../../utils/propertyPrice';
 
 const NCR_AREAS = [
   { label: 'Noida Sector 62', value: 'Sector 62' },
@@ -18,11 +19,6 @@ const CATEGORIES: Array<{ value: 'all' | PropertyCategory; label: string }> = [
   { value: 'Farm House', label: 'Farm House' },
   { value: 'Agricultural Property', label: 'Agricultural' },
 ];
-
-function formatPropertyPrice(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) return 'Price on Request';
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value);
-}
 
 export const PropertyPage: React.FC = () => {
   const { properties, propertyLoadStatus, retryPropertyLoad, setActiveNav } = useApp();
@@ -86,7 +82,7 @@ export const PropertyPage: React.FC = () => {
     }
     setSubmitting(true);
     setError('');
-    const serviceRequired = `Property for Sale: ${enquiry.title} (${enquiry.category})`;
+    const serviceRequired = `Property: ${enquiry.title} (${enquiry.category})`;
     const budget = formatPropertyPrice(enquiry.askingPrice);
     const visitRequest = preferredVisitDate
       ? `Preferred site visit: ${preferredVisitDate} (${preferredVisitSlot}).`
@@ -129,7 +125,7 @@ export const PropertyPage: React.FC = () => {
               <button key={item.value} type="button" onClick={() => setCategory(item.value)} className={`shrink-0 px-3 py-2 rounded-full text-xs font-bold border ${category === item.value ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{item.label}</button>
             ))}
           </div>
-          <input aria-label="Search properties by title, category or location" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by property or location..." className="w-full lg:max-w-xs bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm" />
+          <input aria-label="Search properties by title, category or location" maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by property or location..." className="w-full lg:max-w-xs bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm" />
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto pb-1" aria-label="Quick location filters">
@@ -214,7 +210,7 @@ export const PropertyPage: React.FC = () => {
                   <input required autoComplete="name" maxLength={120} value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
                 </label>
                 <label className="block text-xs font-bold">Mobile number *
-                  <input required type="tel" inputMode="tel" autoComplete="tel" maxLength={16} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
+                  <input required type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="block text-xs font-bold">Preferred Site Visit Date
@@ -230,7 +226,7 @@ export const PropertyPage: React.FC = () => {
                   </label>
                 </div>
                 <label className="block text-xs font-bold">Notes
-                  <textarea rows={3} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" placeholder="Property details or site visit requirements..." />
+                  <textarea rows={3} maxLength={1600} value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" placeholder="Property details or site visit requirements..." />
                 </label>
                 {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
                 <button type="submit" disabled={submitting} className="w-full rounded-xl bg-rose-600 text-white p-3 text-xs font-bold disabled:opacity-50">{submitting ? 'Submitting…' : 'Submit Enquiry'}</button>

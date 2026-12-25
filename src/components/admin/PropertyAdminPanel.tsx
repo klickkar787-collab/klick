@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { PropertyCategory, PropertyListing } from '../../types';
 import { useApp } from '../../context/AppContext';
 
@@ -42,7 +42,7 @@ function isValidHttpsUrl(value: string): boolean {
 function priceLabel(value: number | null): string {
   return value === null || !Number.isFinite(value) || value <= 0
     ? 'Price on Request'
-    : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value);
+    : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
 }
 
 export const PropertyAdminPanel: React.FC = () => {
@@ -54,15 +54,54 @@ export const PropertyAdminPanel: React.FC = () => {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [visibilityChangeId, setVisibilityChangeId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const dialogRef = useRef<HTMLFormElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const savingRef = useRef(saving);
+  savingRef.current = saving;
 
   useEffect(() => {
     if (!showForm) return undefined;
+    previousFocusRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+
+    const focusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+    const getFocusableElements = () => Array.from(
+      dialogRef.current?.querySelectorAll<HTMLElement>(focusableSelector) ?? [],
+    ).filter((element) => !element.hidden && element.getAttribute('aria-hidden') !== 'true');
+
+    dialogRef.current?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')?.focus();
+
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !saving) setShowForm(false);
+      if (event.key === 'Escape') {
+        if (!savingRef.current) setShowForm(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const focusable = getFocusableElements();
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const focusIsInsideDialog = dialogRef.current?.contains(document.activeElement) ?? false;
+      if (event.shiftKey && (document.activeElement === first || !focusIsInsideDialog)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !focusIsInsideDialog)) {
+        event.preventDefault();
+        first.focus();
+      }
     };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showForm, saving]);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      if (previousFocusRef.current?.isConnected) previousFocusRef.current.focus();
+    };
+  }, [showForm]);
 
   const openNew = () => {
     if (saving || deletingId || visibilityChangeId) return;
@@ -117,8 +156,9 @@ export const PropertyAdminPanel: React.FC = () => {
       setError('Plot area aur built-up area maximum 120 characters ke ho sakte hain.');
       return;
     }
-    if (form.askingPrice !== null && (!Number.isFinite(form.askingPrice) || form.askingPrice < 0 || form.askingPrice > 999999999999)) {
-      setError('Asking price 0 se 999,999,999,999 ke beech honi chahiye; blank ya 0 = Price on Request.');
+    if (form.askingPrice !== null && (!Number.isFinite(form.askingPrice) || form.askingPrice < 0 || form.askingPrice > 999999999999
+      || Math.abs(form.askingPrice * 100 - Math.round(form.askingPrice * 100)) > 1e-7)) {
+      setError('Asking price 0 se 999,999,999,999 ke beech aur maximum 2 decimal places tak honi chahiye; blank ya 0 = Price on Request.');
       return;
     }
     setSaving(true);
@@ -228,7 +268,7 @@ export const PropertyAdminPanel: React.FC = () => {
 
       {showForm && (
         <div role="dialog" aria-modal="true" aria-labelledby="property-admin-form-title" className="fixed inset-0 z-[100] bg-slate-950/70 p-3 sm:p-6 overflow-y-auto flex items-start justify-center">
-          <form onSubmit={submit} className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl p-5 sm:p-7 space-y-4 my-4">
+          <form ref={dialogRef} onSubmit={submit} className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl p-5 sm:p-7 space-y-4 my-4">
             <div className="flex items-center justify-between">
               <h3 id="property-admin-form-title" className="text-lg font-black text-slate-900">{editing ? 'Edit Property' : 'Add Property'}</h3>
               <button type="button" aria-label="Close property editor" onClick={() => setShowForm(false)} disabled={saving} className="text-sm text-slate-500 font-bold disabled:opacity-50 disabled:cursor-not-allowed">Close</button>
@@ -247,28 +287,28 @@ export const PropertyAdminPanel: React.FC = () => {
                 <input required autoComplete="address-level2" maxLength={240} value={form.location} onChange={(e) => setField('location', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Sector / City / District" />
               </label>
               <label className="text-xs font-bold text-slate-700">Plot area
-                <input value={form.plotArea} onChange={(e) => setField('plotArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 500 sq yd" />
+                <input maxLength={120} value={form.plotArea} onChange={(e) => setField('plotArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 500 sq yd" />
               </label>
               <label className="text-xs font-bold text-slate-700">Built-up area
-                <input value={form.builtUpArea} onChange={(e) => setField('builtUpArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 2,000 sq ft" />
+                <input maxLength={120} value={form.builtUpArea} onChange={(e) => setField('builtUpArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 2,000 sq ft" />
               </label>
               <label className="text-xs font-bold text-slate-700">Asking price (₹)
-                <input type="number" inputMode="numeric" min="0" max="999999999999" step="1" value={form.askingPrice ?? ''} onChange={(e) => setField('askingPrice', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Blank / 0 = Price on Request" />
+                <input type="number" inputMode="decimal" min="0" max="999999999999" step="0.01" value={form.askingPrice ?? ''} onChange={(e) => setField('askingPrice', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Blank / 0 = Price on Request" />
               </label>
               <label className="text-xs font-bold text-slate-700">Availability
                 <input readOnly value="Available for Sale" className="mt-1 w-full border rounded-lg p-2.5 bg-slate-50 font-normal" />
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Primary image URL (HTTPS)
-                <input type="url" value={form.imageUrl} onChange={(e) => setField('imageUrl', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="https://..." />
+                <input type="url" maxLength={2048} value={form.imageUrl} onChange={(e) => setField('imageUrl', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="https://..." />
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Additional image URLs (one HTTPS URL per line, max 10)
-                <textarea rows={3} value={form.additionalImages.join('\n')} onChange={(e) => setField('additionalImages', e.target.value.split('\n').map((item) => item.trim()).filter(Boolean))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
+                <textarea rows={3} maxLength={20489} value={form.additionalImages.join('\n')} onChange={(e) => setField('additionalImages', e.target.value.split('\n').map((item) => item.trim()).filter(Boolean))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Description
                 <textarea rows={4} maxLength={12000} value={form.description} onChange={(e) => setField('description', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
               </label>
               <label className="text-xs font-bold text-slate-700 sm:col-span-2">Features (one per line)
-                <textarea rows={3} value={form.features.join('\n')} onChange={(e) => setField('features', e.target.value.split('\n').map((item) => item.trim()).filter(Boolean))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
+                <textarea rows={3} maxLength={7229} value={form.features.join('\n')} onChange={(e) => setField('features', e.target.value.split('\n').map((item) => item.trim()).filter(Boolean))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" />
               </label>
             </div>
             <div className="flex flex-wrap gap-5 text-xs font-semibold text-slate-700">

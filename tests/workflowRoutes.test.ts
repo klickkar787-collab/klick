@@ -2,8 +2,28 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isValidInvoiceGstBreakdown, hasMatchingGstStateOfSupply, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
+import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
+
+
+test('GST place of supply must match a configured state code and exact state name', () => {
+  assert.equal(isValidGstPlaceOfSupply('09-Uttar Pradesh'), true);
+  assert.equal(isValidGstPlaceOfSupply('07-Delhi'), true);
+  assert.equal(isValidGstPlaceOfSupply('99-Unknown State'), false);
+  assert.equal(isValidGstPlaceOfSupply('25-Daman and Diu'), false);
+  assert.equal(isValidGstPlaceOfSupply('07-Uttar Pradesh'), false);
+  assert.equal(isValidGstPlaceOfSupply('09-uttar pradesh'), false);
+  assert.equal(isValidGstPlaceOfSupply('09'), false);
+});
+
+test('invoice place of supply must preserve the approved quotation GST state', () => {
+  assert.equal(hasMatchingGstStateOfSupply('09-Uttar Pradesh', '09-Uttar Pradesh'), true);
+  assert.equal(hasMatchingGstStateOfSupply('09-Uttar Pradesh', '09-Uttar Pradesh '), false);
+  assert.equal(hasMatchingGstStateOfSupply('09-Uttar Pradesh', '07-Delhi'), false);
+  assert.equal(hasMatchingGstStateOfSupply('invalid', '09-Uttar Pradesh'), false);
+  assert.equal(hasMatchingGstStateOfSupply('09-Uttar Pradesh', null), false);
+});
 
 test('accepts a configured service mapping', () => {
   assert.deepEqual(
@@ -50,6 +70,26 @@ test('quotation parser recalculates totals and GST from bounded item inputs', ()
   assert.equal(quote?.status, 'Sent');
 });
 
+test('quotation GST totals use the same per-line rounding as invoice generation', () => {
+  const quote = parseQuoteInput({
+    bookingId: '123e4567-e89b-42d3-a456-426614174000',
+    validUntil: '2099-01-01',
+    serviceCategory: 'Fabrication',
+    placeOfSupply: '07-Delhi',
+    items: Array.from({ length: 10 }, (_, index) => ({
+      description: `Small item ${index + 1}`, hsnSac: '0000', quantity: 1,
+      unit: 'unit', unitPrice: 0.04, type: 'material',
+    })),
+    discount: 0,
+    gstRate: 18,
+    terms: [],
+  });
+
+  assert.equal(quote?.subtotal, 0.4);
+  assert.equal(quote?.igstAmount, 0.1);
+  assert.equal(quote?.grandTotal, 0.5);
+});
+
 test('quotation parser rejects invalid dates, totals, and malformed items', () => {
   const base = {
     bookingId: '123e4567-e89b-42d3-a456-426614174000',
@@ -63,6 +103,49 @@ test('quotation parser rejects invalid dates, totals, and malformed items', () =
   assert.equal(parseQuoteInput({ ...base, discount: 300 }), null);
   assert.equal(parseQuoteInput({ ...base, items: [{ ...base.items[0], quantity: -1 }] }), null);
   assert.equal(parseQuoteInput({ ...base, gstRate: 40 }), null);
+  assert.equal(parseQuoteInput({ ...base, placeOfSupply: '99-Unknown State' }), null);
+});
+
+test('booking status parser rejects oversized notes instead of silently truncating them', () => {
+  assert.equal(parseBookingStatusInput({ status: 'In Progress', notes: 'x'.repeat(2001) }), null);
+  assert.equal(parseBookingStatusInput({ status: 'In Progress', notes: 42 }), null);
+  assert.equal(parseBookingStatusInput({ status: 'Unknown' }), null);
+  assert.equal(parseBookingStatusInput([]), null);
+  assert.deepEqual(parseBookingStatusInput({ status: 'Requested', notes: '  Customer update  ', progress: 45.126 }), {
+    status: 'Pending',
+    notes: 'Customer update',
+    progress: 45.13,
+  });
+  assert.equal(parseBookingStatusInput({ status: 'In Progress', notes: 'x'.repeat(2000) })?.notes?.length, 2000);
+  assert.equal(parseBookingStatusInput({ status: 'In Progress', progress: 101 }), null);
+});
+
+test('custom invoice GST breakdown validates component rates and calculated amounts', () => {
+  const intraState = {
+    taxableValue: 100, gstRate: 18,
+    cgstRate: 9, cgstAmount: 9,
+    sgstRate: 9, sgstAmount: 9,
+    igstRate: 0, igstAmount: 0,
+  };
+  assert.equal(isValidInvoiceGstBreakdown(intraState, '09'), true);
+  assert.equal(isValidInvoiceGstBreakdown(intraState, '99'), false, 'unknown GST state codes are rejected');
+
+  const interState = {
+    taxableValue: 100, gstRate: 18,
+    cgstRate: 0, cgstAmount: 0,
+    sgstRate: 0, sgstAmount: 0,
+    igstRate: 18, igstAmount: 18,
+  };
+  assert.equal(isValidInvoiceGstBreakdown(interState, '27'), true);
+  assert.equal(isValidInvoiceGstBreakdown(intraState, '27'), false);
+  assert.equal(isValidInvoiceGstBreakdown(interState, '09'), false);
+  assert.equal(isValidInvoiceGstBreakdown(intraState, 'invalid'), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, cgstRate: 12 }, '09'), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, sgstAmount: 8 }, '09'), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, igstRate: 18 }, '09'), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...interState, igstRate: 5 }, '27'), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...interState, cgstAmount: 1 }, '27'), false);
+  assert.equal(isValidInvoiceGstBreakdown({ ...intraState, gstRate: 28 }, '09'), false);
 });
 
 test('payment parser accepts only confirmed invoice payments with idempotency keys', () => {
@@ -77,6 +160,9 @@ test('payment parser accepts only confirmed invoice payments with idempotency ke
   assert.equal(parsePaymentInput(input)?.amount, 500);
   assert.equal(parsePaymentInput({ ...input, status: 'Pending' }), null);
   assert.equal(parsePaymentInput({ ...input, amount: -10 }), null);
+  assert.equal(parsePaymentInput({ ...input, idempotencyKey: '123e4567-e89b-42d3-a456-426614174001-extra' }), null);
+  assert.equal(parsePaymentInput({ ...input, invoiceId: '123e4567-e89b-42d3-a456-426614174000-extra' }), null);
+  assert.equal(parsePaymentInput({ ...input, transactionReference: 'x'.repeat(121) }), null);
   assert.equal(parsePaymentInput({ ...input, idempotencyKey: 'bad-key' }), null);
   assert.equal(parsePaymentInput({ ...input, paymentMode: 'Pay Now (Online)' }), null);
 });
@@ -195,6 +281,326 @@ test('workflow snapshot rejects unauthenticated customer requests before queryin
     const response = await fetch(`http://127.0.0.1:${address.port}/api/workflows/snapshot`);
     assert.equal(response.status, 401);
     assert.equal(workflowQueries, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('providers cannot infer another provider booking state through status transition errors', async () => {
+  const providerUserId = '523e4567-e89b-42d3-a456-426614174004';
+  const otherProviderUserId = '623e4567-e89b-42d3-a456-426614174005';
+  const providerRow = {
+    id: providerUserId,
+    email: 'provider@example.test',
+    full_name: 'Test Provider',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'provider',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const statements: string[] = [];
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes('FROM bookings WHERE id=$1 FOR UPDATE')) {
+        return { rows: [{ id: '723e4567-e89b-42d3-a456-426614174006', status: 'Completed', assigned_provider_id: '823e4567-e89b-42d3-a456-426614174007', metadata: {} }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT user_id FROM service_providers')) return { rows: [{ user_id: otherProviderUserId }], rowCount: 1 };
+      if (sql.includes('FROM user_accounts')) return { rows: [{ id: otherProviderUserId }], rowCount: 1 };
+      if (sql.includes('SELECT id,display_name,user_id FROM service_providers')) {
+        return { rows: [{ id: '823e4567-e89b-42d3-a456-426614174007', user_id: otherProviderUserId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [providerRow], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/bookings/723e4567-e89b-42d3-a456-426614174006/status`, {
+      method: 'PATCH',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ status: 'In Progress' }),
+    });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: 'This booking is not assigned to your active provider account.' });
+    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.some((sql) => sql.includes('UPDATE bookings SET status=')), false);
+    assert.equal(statements.some((sql) => sql.includes('INSERT INTO audit_log')), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('customers cannot update booking status through the workflow API', async () => {
+  const customerId = '323e4567-e89b-42d3-a456-426614174002';
+  const customerRow = {
+    id: customerId,
+    email: 'customer@example.test',
+    full_name: 'Test Customer',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  let mutationQueries = 0;
+  let connectCalls = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [customerRow], rowCount: 1 };
+      mutationQueries += 1;
+      return { rows: [], rowCount: 0 };
+    },
+    connect: async () => {
+      connectCalls += 1;
+      throw new Error('Customer status updates must be rejected before opening a transaction.');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const url = `http://127.0.0.1:${address.port}/api/workflows/bookings/123e4567-e89b-42d3-a456-426614174000/status`;
+    const response = await fetch(url, {
+      method: 'PATCH',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: `http://127.0.0.1:${address.port}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ status: 'Completed' }),
+    });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: 'Only admins or assigned providers can update booking status.' });
+    assert.equal(mutationQueries, 0);
+    assert.equal(connectCalls, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('customers cannot record manual invoice payments through the workflow API', async () => {
+  const customerRow = {
+    id: '323e4567-e89b-42d3-a456-426614174002',
+    email: 'customer@example.test',
+    full_name: 'Test Customer',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  let nonSessionQueries = 0;
+  let connectCalls = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [customerRow], rowCount: 1 };
+      nonSessionQueries += 1;
+      return { rows: [], rowCount: 0 };
+    },
+    connect: async () => {
+      connectCalls += 1;
+      throw new Error('Customer payment recording must be rejected before opening a transaction.');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/payments`, {
+      method: 'POST',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        invoiceId: '123e4567-e89b-42d3-a456-426614174000',
+        amount: 100,
+        paymentMode: 'UPI',
+        idempotencyKey: '123e4567-e89b-42d3-a456-426614174001',
+      }),
+    });
+    assert.equal(response.status, 403);
+    assert.equal(nonSessionQueries, 0);
+    assert.equal(connectCalls, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('customers cannot create invoices from quotations or through custom invoice entry', async () => {
+  const customerRow = {
+    id: '323e4567-e89b-42d3-a456-426614174002',
+    email: 'customer@example.test',
+    full_name: 'Test Customer',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  let nonSessionQueries = 0;
+  let connectCalls = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [customerRow], rowCount: 1 };
+      nonSessionQueries += 1;
+      return { rows: [], rowCount: 0 };
+    },
+    connect: async () => {
+      connectCalls += 1;
+      throw new Error('Customer invoice creation must be rejected before opening a transaction.');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const headers = {
+      Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      Origin: origin,
+      'Content-Type': 'application/json',
+    };
+    const fromQuotation = await fetch(`${origin}/api/workflows/invoices/from-quotation/123e4567-e89b-42d3-a456-426614174000`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ placeOfSupply: '09-Uttar Pradesh' }),
+    });
+    const customInvoice = await fetch(`${origin}/api/workflows/invoices/custom`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        customerName: 'Test Customer',
+        customerAddress: 'Noida',
+        placeOfSupply: '09-Uttar Pradesh',
+        items: [{ description: 'Service', quantity: 1, rate: 100 }],
+      }),
+    });
+    assert.equal(fromQuotation.status, 403);
+    assert.equal(customInvoice.status, 403);
+    assert.equal(nonSessionQueries, 0);
+    assert.equal(connectCalls, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('custom invoice creation rolls back invoice records when audit logging fails', async () => {
+  const adminRow = {
+    id: '523e4567-e89b-42d3-a456-426614174004',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: '+919876543212',
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const statements: string[] = [];
+  const client = {
+    query: async (sql: string) => {
+      const normalized = sql.trim();
+      statements.push(normalized);
+      if (normalized.startsWith('INSERT INTO invoices')) {
+        return { rows: [{ id: '923e4567-e89b-42d3-a456-426614174008' }], rowCount: 1 };
+      }
+      if (normalized.startsWith('INSERT INTO audit_log')) {
+        throw new Error('audit storage unavailable');
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [adminRow], rowCount: 1 };
+      throw new Error('Unexpected pool query');
+    },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/invoices/custom`, {
+      method: 'POST',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        customerName: 'Test Customer',
+        customerAddress: 'Noida',
+        placeOfSupply: '09-Uttar Pradesh',
+        items: [{
+          description: 'Service', unit: 'Job', quantity: 1, unitPrice: 100,
+          taxableValue: 100, gstRate: 18,
+          cgstRate: 9, cgstAmount: 9, sgstRate: 9, sgstAmount: 9,
+          igstRate: 0, igstAmount: 0, total: 118,
+        }],
+      }),
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'Unable to save manual invoice.' });
+    assert.ok(statements.some((sql) => sql === 'BEGIN'));
+    assert.ok(statements.some((sql) => sql.startsWith('INSERT INTO invoices')));
+    assert.ok(statements.some((sql) => sql.startsWith('INSERT INTO invoice_items')));
+    assert.ok(statements.some((sql) => sql === 'ROLLBACK'));
+    assert.equal(statements.some((sql) => sql === 'COMMIT'), false);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
@@ -354,6 +760,57 @@ test('manual payment reconciliation locks the booking before recalculating aggre
 });
 
 
+test('customer workflow snapshot scopes every record collection to the authenticated customer', async () => {
+  const customerId = '923e4567-e89b-42d3-a456-426614174008';
+  const customerRow = {
+    id: customerId,
+    email: 'customer@example.test',
+    full_name: 'Test Customer',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const queries: Array<{ sql: string; values?: unknown[] }> = [];
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [customerRow], rowCount: 1 };
+      queries.push({ sql, values });
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/snapshot`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      bookings: [], quotations: [], invoices: [], payments: [], providers: [],
+    });
+    assert.equal(queries.length, 4);
+    for (const query of queries) {
+      assert.deepEqual(query.values, [customerId]);
+    }
+    assert.match(queries[0].sql, /WHERE b\.customer_user_id=\$1/);
+    assert.match(queries[1].sql, /WHERE q\.customer_user_id=\$1/);
+    assert.match(queries[2].sql, /WHERE i\.customer_user_id=\$1/);
+    assert.match(queries[3].sql, /WHERE i\.customer_user_id=\$1 OR \(p\.customer_user_id=\$1 AND p\.invoice_id IS NULL\)/);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('workflow snapshot database failures return a generic no-store response without leaking database details', async () => {
   const customerId = '323e4567-e89b-42d3-a456-426614174002';
   const customerRow = {
@@ -482,6 +939,69 @@ test('quotation creation cannot reopen a completed booking', async () => {
   }
 });
 
+test('quotation creation persists GST place of supply in metadata for invoice conversion', async () => {
+  const adminId = '523e4567-e89b-42d3-a456-426614174004';
+  const adminRow = {
+    id: adminId, email: 'admin@example.test', full_name: 'Test Admin',
+    phone: '+919876543212', company_name: null, role: 'admin', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const bookingId = '123e4567-e89b-42d3-a456-426614174000';
+  let savedMetadata: Record<string, unknown> | undefined;
+  const client = {
+    query: async (sql: string, params?: unknown[]) => {
+      if (sql.includes('FROM bookings WHERE id=$1 FOR UPDATE')) return {
+        rows: [{
+          id: bookingId, booking_number: 'KK-BK-TEST', status: 'Pending',
+          customer_user_id: null, customer_name: 'Test Customer',
+          customer_phone: '+919876543213', customer_email: 'customer@example.test',
+          location: 'Test Location', assigned_provider_id: null,
+        }], rowCount: 1,
+      };
+      if (sql.includes('INSERT INTO quotations')) {
+        savedMetadata = JSON.parse(String(params?.[11]));
+        return { rows: [{ id: 'a23e4567-e89b-42d3-a456-426614174009', metadata: savedMetadata }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 } : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/workflows/quotations`, {
+      method: 'POST',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: baseUrl,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        bookingId, validUntil: '2099-01-01', serviceCategory: 'Fabrication',
+        placeOfSupply: '09-Uttar Pradesh',
+        items: [{ description: 'Fabrication work', hsnSac: '7308', quantity: 1, unit: 'unit', unitPrice: 100, type: 'labour' }],
+        discount: 0, gstRate: 18, terms: [], status: 'Draft',
+      }),
+    });
+    assert.equal(response.status, 201);
+    assert.equal(savedMetadata?.placeOfSupply, '09-Uttar Pradesh');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('quotation creation hides unassigned booking state from providers', async () => {
   const providerUserId = '623e4567-e89b-42d3-a456-426614174005';
   const otherUserId = '723e4567-e89b-42d3-a456-426614174006';
@@ -575,6 +1095,82 @@ test('quotation creation hides unassigned booking state from providers', async (
 });
 
 
+test('customers cannot approve another customer quotation', async () => {
+  const customerId = '323e4567-e89b-42d3-a456-426614174002';
+  const otherCustomerId = '423e4567-e89b-42d3-a456-426614174003';
+  const customerRow = {
+    id: customerId,
+    email: 'customer@example.test',
+    full_name: 'Test Customer',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const quotationId = 'a23e4567-e89b-42d3-a456-426614174009';
+  const calls: string[] = [];
+  const client = {
+    query: async (sql: string) => {
+      calls.push(sql);
+      if (sql.includes('FROM quotations WHERE id=$1 FOR UPDATE')) {
+        return {
+          rows: [{
+            id: quotationId,
+            booking_id: null,
+            customer_user_id: otherCustomerId,
+            status: 'Sent',
+            valid_until: '2099-01-01',
+            total: 100,
+            metadata: {},
+          }],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [customerRow], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/workflows/quotations/${quotationId}/approve`, {
+      method: 'POST',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: baseUrl,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), {
+      error: 'Only an admin or the customer associated with this quotation can approve it.',
+    });
+    assert.ok(calls.includes('BEGIN'));
+    assert.ok(calls.includes('ROLLBACK'));
+    assert.equal(calls.some((sql) => sql.includes("SET status='Approved'")), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('admin approval marks a quotation approved without reopening a cancelled booking', async () => {
   const adminId = '923e4567-e89b-42d3-a456-426614174008';
   const adminRow = {
@@ -645,6 +1241,184 @@ test('admin approval marks a quotation approved without reopening a cancelled bo
     assert.ok(calls.some((sql) => sql.includes("UPDATE quotations SET status='Approved'")));
     assert.equal(calls.some((sql) => sql.includes('UPDATE bookings SET status=')), false);
     assert.ok(calls.includes('COMMIT'));
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+
+test('expired quotation approval records an audit event transactionally', async () => {
+  const adminId = '923e4567-e89b-42d3-a456-426614174008';
+  const adminRow = {
+    id: adminId, email: 'admin@example.test', full_name: 'Test Admin',
+    phone: '+919876543215', company_name: null, role: 'admin', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const quotationId = 'a23e4567-e89b-42d3-a456-426614174009';
+  const calls: string[] = [];
+  const client = {
+    query: async (sql: string) => {
+      calls.push(sql);
+      if (sql.includes('FROM quotations WHERE id=$1 FOR UPDATE')) {
+        return { rows: [{
+          id: quotationId, booking_id: null, customer_user_id: null, status: 'Sent',
+          valid_until: '2000-01-01', total: '100', metadata: { items: [{ description: 'Test item' }] },
+        }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 } : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/workflows/quotations/${quotationId}/approve`, {
+      method: 'POST',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session`, Origin: baseUrl },
+    });
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { error: 'Quotation has expired.' });
+    assert.ok(calls.some((sql) => sql.includes("UPDATE quotations SET status='Expired'")));
+    assert.ok(calls.some((sql) => sql.includes("'quotation.expired'")));
+    assert.ok(calls.includes('COMMIT'));
+    assert.equal(calls.includes('ROLLBACK'), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('expired quotation status rolls back when its audit event cannot be recorded', async () => {
+  const adminId = '923e4567-e89b-42d3-a456-426614174008';
+  const adminRow = {
+    id: adminId, email: 'admin@example.test', full_name: 'Test Admin',
+    phone: '+919876543215', company_name: null, role: 'admin', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const quotationId = 'a23e4567-e89b-42d3-a456-426614174009';
+  const calls: string[] = [];
+  const client = {
+    query: async (sql: string) => {
+      calls.push(sql);
+      if (sql.includes('FROM quotations WHERE id=$1 FOR UPDATE')) {
+        return { rows: [{
+          id: quotationId, booking_id: null, customer_user_id: null, status: 'Sent',
+          valid_until: '2000-01-01', total: '100', metadata: { items: [{ description: 'Test item' }] },
+        }], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO audit_log')) throw new Error('audit unavailable');
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 } : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/workflows/quotations/${quotationId}/approve`, {
+      method: 'POST',
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session`, Origin: baseUrl },
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'Unable to approve quotation.' });
+    assert.ok(calls.some((sql) => sql.includes("UPDATE quotations SET status='Expired'")));
+    assert.ok(calls.some((sql) => sql.includes('INSERT INTO audit_log')));
+    assert.ok(calls.includes('ROLLBACK'));
+    assert.equal(calls.includes('COMMIT'), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('customers cannot reject another customer quotation', async () => {
+  const customerId = '323e4567-e89b-42d3-a456-426614174002';
+  const otherCustomerId = '423e4567-e89b-42d3-a456-426614174003';
+  const customerRow = {
+    id: customerId,
+    email: 'customer@example.test',
+    full_name: 'Test Customer',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const quotationId = 'a23e4567-e89b-42d3-a456-426614174009';
+  const calls: string[] = [];
+  const client = {
+    query: async (sql: string) => {
+      calls.push(sql);
+      if (sql.includes('FROM quotations WHERE id=$1 FOR UPDATE')) {
+        return {
+          rows: [{
+            id: quotationId,
+            booking_id: null,
+            customer_user_id: otherCustomerId,
+            status: 'Sent',
+          }],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [customerRow], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/workflows/quotations/${quotationId}/reject`, {
+      method: 'POST',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: baseUrl,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), {
+      error: 'Only an admin or the customer associated with this quotation can reject it.',
+    });
+    assert.ok(calls.includes('BEGIN'));
+    assert.ok(calls.includes('ROLLBACK'));
+    assert.equal(calls.some((sql) => sql.includes("SET status='Rejected'")), false);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

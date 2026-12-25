@@ -9,8 +9,61 @@ import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 const adminId = '123e4567-e89b-42d3-a456-426614174000';
 const actorId = '223e4567-e89b-42d3-a456-426614174001';
 
+
+test('admin password reset rejects malformed payloads and out-of-range password lengths before opening a transaction', async () => {
+  let connectionAttempts = 0;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow], rowCount: 1 }),
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('Invalid password payload must not open a transaction');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    for (const password of [[], null, 42, {}, '', 'x'.repeat(11), 'x'.repeat(257)]) {
+      const response = await fetch(`${baseUrl}/api/admin/users/${adminId}/password`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: baseUrl,
+          Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        },
+        body: JSON.stringify({ password }),
+      });
+      assert.equal(response.status, 400);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+    }
+    assert.equal(connectionAttempts, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
 test('admin cannot disable the last active administrator', async () => {
   const clientQueries: string[] = [];
+  let releasedConnections = 0;
   const adminRow = {
     id: actorId,
     email: 'admin@example.test',
@@ -31,7 +84,7 @@ test('admin cannot disable the last active administrator', async () => {
         if (sql.includes('SELECT id FROM user_accounts')) return { rows: [{ id: adminId }], rowCount: 1 };
         return { rows: [], rowCount: 1 };
       },
-      release: () => undefined,
+      release: () => { releasedConnections += 1; },
     }),
   } as unknown as Pool;
 
@@ -67,7 +120,11 @@ test('admin cannot disable the last active administrator', async () => {
       },
     });
     assert.equal(disableResponse.status, 409);
+    assert.equal(disableResponse.headers.get('cache-control'), 'no-store');
     assert.equal(clientQueries.some((sql) => sql.includes("UPDATE user_accounts SET status = 'disabled'")), false);
+    assert.equal(clientQueries.filter((sql) => sql === 'ROLLBACK').length, 2);
+    assert.equal(clientQueries.includes('COMMIT'), false);
+    assert.equal(releasedConnections, 2);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
@@ -126,9 +183,27 @@ test('admin mutation endpoints reject missing and cross-origin requests before o
         method: 'DELETE',
         headers: { Origin: 'https://attacker.example', Cookie: `${SESSION_COOKIE_NAME}=test-session` },
       }),
+      fetch(`${baseUrl}/api/admin/users/${adminId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Origin: `${baseUrl}/unexpected-path`, Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+        body: JSON.stringify({ status: 'Suspended' }),
+      }),
+      fetch(`${baseUrl}/api/admin/users/${adminId}/password`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Origin: `${baseUrl}?next=attacker`, Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+        body: JSON.stringify({ password: 'a-new-long-test-password' }),
+      }),
+      fetch(`${baseUrl}/api/admin/users/${adminId}`, {
+        method: 'DELETE',
+        headers: { Origin: 'null', Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+      }),
+      fetch(`${baseUrl}/api/admin/users/${adminId}`, {
+        method: 'DELETE',
+        headers: { Origin: `http://user@127.0.0.1:${address.port}`, Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+      }),
     ];
     const responses = await Promise.all(requests);
-    assert.deepEqual(responses.map((response) => response.status), [403, 403, 403, 403]);
+    assert.deepEqual(responses.map((response) => response.status), [403, 403, 403, 403, 403, 403, 403, 403]);
     assert.ok(responses.every((response) => response.headers.get('cache-control') === 'no-store'));
     assert.equal(connectionAttempts, 0);
   } finally {
@@ -197,6 +272,7 @@ test('admin disabling a provider also marks the provider profile inactive', asyn
 
 test('admin password reset revokes existing sessions in the same transaction', async () => {
   const statements: string[] = [];
+  let released = false;
   const adminRow = {
     id: actorId,
     email: 'admin@example.test',
@@ -217,7 +293,7 @@ test('admin password reset revokes existing sessions in the same transaction', a
         if (sql.startsWith('UPDATE user_accounts SET password_hash')) return { rows: [], rowCount: 1 };
         return { rows: [], rowCount: 1 };
       },
-      release: () => undefined,
+      release: () => { released = true; },
     }),
   } as unknown as Pool;
 
@@ -241,11 +317,19 @@ test('admin password reset revokes existing sessions in the same transaction', a
       body: JSON.stringify({ password: 'a-new-test-password-long-enough' }),
     });
     assert.equal(response.status, 204);
-    assert.ok(statements.indexOf('BEGIN') >= 0);
-    assert.ok(statements.some((sql) => sql.startsWith('UPDATE user_accounts SET password_hash')));
-    assert.ok(statements.some((sql) => sql.includes('UPDATE user_sessions SET revoked_at')));
-    assert.ok(statements.some((sql) => sql.includes('user.password_reset')));
-    assert.ok(statements.indexOf('COMMIT') > statements.findIndex((sql) => sql.includes('UPDATE user_sessions SET revoked_at')));
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const begin = statements.indexOf('BEGIN');
+    const accountUpdate = statements.findIndex((sql) => sql.startsWith('UPDATE user_accounts SET password_hash'));
+    const sessionRevoke = statements.findIndex((sql) => sql.includes('UPDATE user_sessions SET revoked_at'));
+    const auditInsert = statements.findIndex((sql) => sql.includes('user.password_reset'));
+    const commit = statements.indexOf('COMMIT');
+    assert.ok(begin >= 0);
+    assert.ok(accountUpdate > begin);
+    assert.ok(sessionRevoke > accountUpdate);
+    assert.ok(auditInsert > sessionRevoke);
+    assert.ok(commit > auditInsert);
+    assert.equal(statements.includes('ROLLBACK'), false);
+    assert.equal(released, true);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
@@ -360,11 +444,12 @@ test('admin password reset rolls back when its audit record cannot be written', 
       body: JSON.stringify({ password: 'a-new-test-password-long-enough' }),
     });
     assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.ok(statements.includes('BEGIN'));
     assert.ok(statements.some((sql) => sql.startsWith('UPDATE user_accounts SET password_hash')));
     assert.ok(statements.some((sql) => sql.includes('UPDATE user_sessions SET revoked_at')));
     assert.ok(statements.some((sql) => sql.includes('INSERT INTO audit_log')));
-    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.filter((sql) => sql === 'ROLLBACK').length, 1);
     assert.equal(statements.includes('COMMIT'), false);
     assert.equal(released, true);
   } finally {
@@ -576,6 +661,8 @@ test('runtime database target diagnostic is admin-only, no-store, and exposes no
 
 
 test('runtime database target diagnostic fails closed when the runtime database query errors', async () => {
+  const previousExpectedBranch = process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
+  process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID = 'br-falling-thunder-a14kjtu7';
   const adminRow = {
     id: actorId,
     email: 'admin@example.test',
@@ -610,6 +697,570 @@ test('runtime database target diagnostic fails closed when the runtime database 
     assert.equal(response.status, 503);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), { status: 'unavailable' });
+  } finally {
+    if (previousExpectedBranch === undefined) delete process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID;
+    else process.env.KLICKKAR_EXPECTED_NEON_BRANCH_ID = previousExpectedBranch;
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('non-admin accounts cannot read admin user records', async () => {
+  let authenticationQueries = 0;
+  const providerRow = {
+    id: actorId,
+    email: 'provider@example.test',
+    full_name: 'Test Provider',
+    phone: null,
+    company_name: null,
+    role: 'provider',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => {
+      authenticationQueries += 1;
+      return { rows: [providerRow] };
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/admin/users`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { error: 'Insufficient permissions.' });
+    // Only the session-to-user authentication lookup may run; the admin handler must not query user records.
+    assert.equal(authenticationQueries, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('suspended accounts cannot enter admin routes', async () => {
+  const suspendedAdmin = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Suspended Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'suspended',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [suspendedAdmin] }),
+  } as unknown as Pool;
+
+  const app = express();
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/admin/users`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('admin user disable rolls back session revocation and provider deactivation when audit logging fails', async () => {
+  const statements: string[] = [];
+  let released = false;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow] }),
+    connect: async () => ({
+      query: async (sql: string) => {
+        statements.push(sql.replace(/\s+/g, ' ').trim());
+        if (sql.includes('SELECT id FROM user_accounts')) {
+          return { rows: [{ id: actorId }, { id: adminId }], rowCount: 2 };
+        }
+        if (sql.includes("UPDATE user_accounts SET status = 'disabled'")) {
+          return { rows: [{ role: 'provider' }], rowCount: 1 };
+        }
+        if (sql.includes('INSERT INTO audit_log')) throw new Error('Audit storage unavailable');
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => { released = true; },
+    }),
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/users/${adminId}`, {
+      method: 'DELETE',
+      headers: {
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+    });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { error: 'Unable to disable user account.' });
+    assert.ok(statements.some((sql) => sql.includes('UPDATE user_sessions SET revoked_at')));
+    assert.ok(statements.some((sql) => sql.includes("UPDATE service_providers SET status = 'inactive'")));
+    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(released, true);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('admin self-disable and malformed account IDs are rejected before opening a transaction', async () => {
+  let connectionAttempts = 0;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow] }),
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('Rejected admin account mutation must not open a transaction');
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const headers = {
+    'Content-Type': 'application/json',
+    Origin: baseUrl,
+    Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+  };
+
+  try {
+    const responses = await Promise.all([
+      fetch(`${baseUrl}/api/admin/users/${actorId}/status`, {
+        method: 'PATCH', headers, body: JSON.stringify({ status: 'Suspended' }),
+      }),
+      fetch(`${baseUrl}/api/admin/users/${actorId}`, { method: 'DELETE', headers }),
+      fetch(`${baseUrl}/api/admin/users/not-a-uuid/status`, {
+        method: 'PATCH', headers, body: JSON.stringify({ status: 'Disabled' }),
+      }),
+      fetch(`${baseUrl}/api/admin/users/not-a-uuid/password`, {
+        method: 'PATCH', headers, body: JSON.stringify({ password: 'a-valid-length-test-password' }),
+      }),
+      fetch(`${baseUrl}/api/admin/users/not-a-uuid`, { method: 'DELETE', headers }),
+      ...[[], { status: [] }, { status: 'active' }, { status: 'suspended' }].map((body) => fetch(
+        `${baseUrl}/api/admin/users/${adminId}/status`,
+        { method: 'PATCH', headers, body: JSON.stringify(body) },
+      )),
+    ]);
+
+    assert.deepEqual(responses.map((response) => response.status), [400, 400, 400, 400, 400, 400, 400, 400, 400]);
+    assert.ok(responses.every((response) => response.headers.get('cache-control') === 'no-store'));
+    assert.equal(connectionAttempts, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('admin provider creation rolls back the account when provider profile creation fails', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const createdProvider = {
+    id: adminId,
+    email: 'provider@example.test',
+    full_name: 'New Provider',
+    phone: '9999999999',
+    company_name: null,
+    role: 'provider',
+    status: 'active',
+    created_at: new Date('2026-12-22T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow] }),
+    connect: async () => ({
+      query: async (sql: string) => {
+        statements.push(sql);
+        if (sql.includes('INSERT INTO user_accounts')) return { rows: [createdProvider], rowCount: 1 };
+        if (sql.includes('INSERT INTO service_providers')) throw new Error('Simulated provider profile insert failure');
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => { releaseCalls += 1; },
+    }),
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({
+        name: 'New Provider',
+        email: 'provider@example.test',
+        password: 'a-long-provider-password',
+        phone: '9999999999',
+        role: 'provider',
+      }),
+    });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.ok(statements.includes('BEGIN'));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO service_providers')));
+    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.some((sql) => sql.includes('INSERT INTO audit_log')), false);
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(releaseCalls, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('admin provider creation commits the account, provider profile, and audit record together', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const createdProvider = {
+    id: adminId,
+    email: 'provider@example.test',
+    full_name: 'New Provider',
+    phone: '9999999999',
+    company_name: null,
+    role: 'provider',
+    status: 'active',
+    created_at: new Date('2026-12-22T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow] }),
+    connect: async () => ({
+      query: async (sql: string) => {
+        statements.push(sql);
+        if (sql.includes('INSERT INTO user_accounts')) return { rows: [createdProvider], rowCount: 1 };
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => { releaseCalls += 1; },
+    }),
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({
+        name: 'New Provider',
+        email: 'provider@example.test',
+        password: 'a-long-provider-password',
+        phone: '9999999999',
+        role: 'provider',
+      }),
+    });
+    assert.equal(response.status, 201);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const payload = await response.json();
+    assert.equal(payload.user.id, adminId);
+    assert.equal(payload.user.role, 'provider');
+    const begin = statements.indexOf('BEGIN');
+    const accountInsert = statements.findIndex((sql) => sql.includes('INSERT INTO user_accounts'));
+    const profileInsert = statements.findIndex((sql) => sql.includes('INSERT INTO service_providers'));
+    const auditInsert = statements.findIndex((sql) => sql.includes('INSERT INTO audit_log'));
+    const commit = statements.indexOf('COMMIT');
+    assert.ok(begin >= 0);
+    assert.ok(accountInsert > begin);
+    assert.ok(profileInsert > accountInsert);
+    assert.ok(auditInsert > profileInsert);
+    assert.ok(commit > auditInsert);
+    assert.equal(statements.includes('ROLLBACK'), false);
+    assert.equal(releaseCalls, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('admin duplicate account creation rolls back cleanly without writing an audit record', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow] }),
+    connect: async () => ({
+      query: async (sql: string) => {
+        statements.push(sql);
+        if (sql.includes('INSERT INTO user_accounts')) return { rows: [], rowCount: 0 };
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => { releaseCalls += 1; },
+    }),
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({
+        name: 'Existing Customer',
+        email: 'EXISTING@example.test',
+        password: 'a-long-test-password',
+        role: 'customer',
+      }),
+    });
+    assert.equal(response.status, 409);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { error: 'An account with this email already exists.' });
+    assert.ok(statements.includes('BEGIN'));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
+    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.some((sql) => sql.includes('INSERT INTO audit_log')), false);
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(releaseCalls, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('admin account creation rejects privileged or invalid roles before opening a transaction', async () => {
+  let connectionAttempts = 0;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow] }),
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('Invalid account role must be rejected before opening a transaction');
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const invalidAccounts: unknown[] = [
+      [],
+      ...['admin', 'superadmin', '', null].map((role) => ({
+        name: 'Attempted Privileged User', email: 'attempt@example.test',
+        password: 'a-long-test-password', role,
+      })),
+      {
+        name: 'Oversized Phone', email: 'phone@example.test',
+        password: 'a-long-test-password', role: 'customer', phone: '9'.repeat(41),
+      },
+      {
+        name: 'Oversized Company', email: 'company@example.test',
+        password: 'a-long-test-password', role: 'customer', companyName: 'C'.repeat(161),
+      },
+    ];
+    const responses = await Promise.all(invalidAccounts.map((body) => fetch(`${baseUrl}/api/admin/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify(body),
+    })));
+
+    assert.ok(responses.every((response) => response.status === 400));
+    assert.ok(responses.every((response) => response.headers.get('cache-control') === 'no-store'));
+    assert.ok(responses.every((response) => response.headers.get('content-type')?.includes('application/json')));
+    assert.equal(connectionAttempts, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('admin user creation rejects overlong profile fields before opening a transaction', async () => {
+  let connectionAttempts = 0;
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow], rowCount: 1 }),
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('Invalid profile fields must not open a transaction');
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const valid = {
+      name: 'New Customer',
+      email: 'new@example.test',
+      password: 'a-long-test-password',
+      role: 'customer',
+    };
+    const payloads = [
+      { ...valid, phone: '1'.repeat(41) },
+      { ...valid, companyName: 'C'.repeat(161) },
+      { ...valid, name: 'N'.repeat(161) },
+    ];
+    const responses = await Promise.all(payloads.map((payload) => fetch(`${baseUrl}/api/admin/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify(payload),
+    })));
+
+    assert.deepEqual(responses.map((response) => response.status), [400, 400, 400]);
+    assert.ok(responses.every((response) => response.headers.get('cache-control') === 'no-store'));
+    assert.equal(connectionAttempts, 0);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

@@ -27,6 +27,14 @@ async function withAuthServer(run: (baseUrl: string) => Promise<void>, clientHos
 }
 
 test('auth login rejects missing or mismatched Origin before database access', async () => {
+  let databaseConnections = 0;
+  const pool = {
+    connect: async () => {
+      databaseConnections += 1;
+      throw new Error('Origin validation must run before database access');
+    },
+  } as unknown as Pool;
+
   await withAuthServer(async (baseUrl) => {
     const missingOrigin = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
@@ -34,6 +42,7 @@ test('auth login rejects missing or mismatched Origin before database access', a
       body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
     });
     assert.equal(missingOrigin.status, 403);
+    assert.equal(missingOrigin.headers.get('cache-control'), 'no-store');
 
     const mismatchedOrigin = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
@@ -44,6 +53,7 @@ test('auth login rejects missing or mismatched Origin before database access', a
       body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
     });
     assert.equal(mismatchedOrigin.status, 403);
+    assert.equal(mismatchedOrigin.headers.get('cache-control'), 'no-store');
 
     const sameHostWrongScheme = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
@@ -54,7 +64,28 @@ test('auth login rejects missing or mismatched Origin before database access', a
       body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
     });
     assert.equal(sameHostWrongScheme.status, 403);
-  });
+    assert.equal(sameHostWrongScheme.headers.get('cache-control'), 'no-store');
+
+    const originsWithUnexpectedComponents = [
+      `${baseUrl}/unexpected-path`,
+      `${baseUrl}?next=attacker`,
+      'null',
+      baseUrl.replace('http://', 'http://user@'),
+    ];
+    const malformedOriginResponses = await Promise.all(originsWithUnexpectedComponents.map((origin) =>
+      fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: origin,
+        },
+        body: JSON.stringify({ email: 'test@example.com', password: 'a-very-long-test-password' }),
+      }),
+    ));
+    assert.deepEqual(malformedOriginResponses.map((response) => response.status), [403, 403, 403, 403]);
+    assert.ok(malformedOriginResponses.every((response) => response.headers.get('cache-control') === 'no-store'));
+    assert.equal(databaseConnections, 0);
+  }, '127.0.0.1', pool);
 });
 
 test('auth endpoints fail closed when the database is not configured', async () => {
@@ -97,6 +128,43 @@ test('auth login rate limit blocks repeated attempts from one client', async () 
     assert.ok(statuses.includes(503));
     assert.equal(statuses.at(-1), 429);
   }, '127.0.0.2');
+});
+
+test('customer registration rejects invalid Indian mobile numbers before database access', async () => {
+  let databaseConnections = 0;
+  const pool = {
+    connect: async () => {
+      databaseConnections += 1;
+      throw new Error('Invalid phone numbers must not reach the database.');
+    },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const invalidPhones = [
+      '1234567890',
+      '987654321',
+      '98765432100',
+      'abcdefghij',
+      '+1 9876543210',
+      '+91 5123456789',
+    ];
+
+    for (const phone of invalidPhones) {
+      const response = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify({
+          name: 'Test Customer',
+          email: 'invalid-phone@example.com',
+          phone,
+          password: 'a-very-long-test-password',
+        }),
+      });
+      assert.equal(response.status, 400, `Expected ${phone} to be rejected`);
+    }
+
+    assert.equal(databaseConnections, 0);
+  }, '127.0.0.9', pool);
 });
 
 test('customer registration handles database connection failures', async () => {
@@ -268,7 +336,7 @@ test('admin authorization rejects missing, revoked, suspended, and non-admin ses
   let databaseQueries = 0;
   let row: Record<string, unknown> | null = null;
   const pool = {
-    query: async () => {
+    query: async (sql: string) => {
       databaseQueries += 1;
       return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
     },
@@ -367,3 +435,453 @@ test('logout revokes only the presented session and clears the browser cookie', 
   }, '127.0.0.9', pool);
 });
 
+test('auth registration and logout reject untrusted Origin before database access', async () => {
+  await withAuthServer(async (baseUrl) => {
+    const invalidOrigins = ['https://attacker.example', 'null', `${baseUrl}/unexpected-path`];
+
+    for (const origin of invalidOrigins) {
+      const registration = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: origin },
+        body: JSON.stringify({
+          name: 'Test Customer',
+          email: 'customer@example.test',
+          phone: '9999999999',
+          password: 'a-long-test-password',
+        }),
+      });
+      assert.equal(registration.status, 403);
+      assert.equal(registration.headers.get('cache-control'), 'no-store');
+
+      const logout = await fetch(`${baseUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: { Origin: origin },
+      });
+      assert.equal(logout.status, 403);
+      assert.equal(logout.headers.get('cache-control'), 'no-store');
+    }
+  });
+});
+
+test('duplicate customer registration rolls back without creating a session', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes('INSERT INTO user_accounts')) return { rows: [], rowCount: 0 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releaseCalls += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({
+        name: 'Existing Customer',
+        email: 'existing@example.test',
+        phone: '+91 9876543210',
+        password: 'a-long-test-password',
+      }),
+    });
+
+    assert.equal(response.status, 409);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+      error: 'An account with this email already exists. Please log in.',
+    });
+    assert.ok(statements.includes('BEGIN'));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
+    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.some((sql) => sql.includes('INSERT INTO user_sessions')), false);
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(releaseCalls, 1);
+  }, '127.0.0.10', pool);
+});
+
+test('logout database failure keeps the session cookie intact and returns no-store', async () => {
+  const pool = {
+    query: async () => { throw new Error('simulated session revocation failure'); },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=session-that-could-not-be-revoked`,
+      },
+    });
+
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+      error: 'Could not end the session. Please try again.',
+    });
+    assert.equal(response.headers.get('set-cookie'), null);
+  }, '127.0.0.11', pool);
+});
+
+test('logout without a session cookie clears stale browser state without querying the database', async () => {
+  let databaseCalls = 0;
+  const pool = {
+    query: async () => {
+      databaseCalls += 1;
+      throw new Error('database should not be queried without a session cookie');
+    },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { Origin: baseUrl },
+    });
+
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.match(response.headers.get('set-cookie') || '', /Max-Age=0/);
+    assert.match(response.headers.get('set-cookie') || '', /HttpOnly/);
+    assert.equal(databaseCalls, 0);
+  }, '127.0.0.12', pool);
+});
+
+test('customer registration creates the account and session atomically', async () => {
+  const statements: string[] = [];
+  const auditInsertValues: unknown[][] = [];
+  let releaseCalls = 0;
+  const createdAt = new Date('2026-12-22T10:00:00.000Z');
+  const user = {
+    id: 'customer-registered-1',
+    email: 'newcustomer@example.test',
+    full_name: 'New Customer',
+    phone: '+91 9876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'test-password-hash',
+    created_at: createdAt,
+    last_login_at: null,
+  };
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push(sql);
+      if (sql.includes('customer.registered')) auditInsertValues.push(values || []);
+      if (sql.includes('INSERT INTO user_accounts')) return { rows: [user], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releaseCalls += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({
+        name: '  New Customer  ',
+        email: ' NewCustomer@Example.Test ',
+        phone: ' +91 9876543210 ',
+        password: 'a-long-test-password',
+      }),
+    });
+
+    assert.equal(response.status, 201);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.full_name,
+        phone: user.phone,
+        role: 'customer',
+        status: 'Active',
+        createdAt: '2026-12-22',
+      },
+    });
+    const cookie = response.headers.get('set-cookie') || '';
+    assert.match(cookie, new RegExp(`^${SESSION_COOKIE_NAME}=[^;]+; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`));
+    assert.ok(statements.indexOf('BEGIN') >= 0);
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_sessions')));
+    assert.ok(statements.some((sql) => sql.includes("customer.registered")));
+    assert.deepEqual(auditInsertValues, [[user.id, JSON.stringify({ role: 'customer' })]]);
+    assert.ok(statements.indexOf('COMMIT') > statements.findIndex((sql) => sql.includes("customer.registered")));
+    assert.equal(statements.includes('ROLLBACK'), false);
+    assert.equal(releaseCalls, 1);
+  }, '127.0.0.13', pool);
+});
+
+test('customer registration rolls back the account when session creation fails', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const user = {
+    id: 'customer-session-failure',
+    email: 'sessionfailure@example.test',
+    full_name: 'Session Failure',
+    phone: '+91 9876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'test-password-hash',
+    created_at: new Date('2026-12-22T10:00:00.000Z'),
+    last_login_at: null,
+  };
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes('INSERT INTO user_accounts')) return { rows: [user], rowCount: 1 };
+      if (sql.includes('INSERT INTO user_sessions')) throw new Error('simulated session insert failure');
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releaseCalls += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({
+        name: 'Session Failure',
+        email: 'sessionfailure@example.test',
+        phone: '+91 9876543210',
+        password: 'a-long-test-password',
+      }),
+    });
+
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+      error: 'Account registration is temporarily unavailable.',
+    });
+    assert.ok(statements.includes('BEGIN'));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_sessions')));
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(statements.includes('ROLLBACK'), true);
+    assert.equal(releaseCalls, 1);
+    assert.equal(response.headers.get('set-cookie'), null);
+  }, '127.0.0.14', pool);
+});
+
+test('customer registration releases its connection when the transaction cannot begin', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql === 'BEGIN') throw new Error('simulated transaction begin failure');
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releaseCalls += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({
+        name: 'Begin Failure',
+        email: 'beginfailure@example.test',
+        phone: '+91 9876543210',
+        password: 'a-long-test-password',
+      }),
+    });
+
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+      error: 'Account registration is temporarily unavailable.',
+    });
+    assert.deepEqual(statements, ['BEGIN', 'ROLLBACK']);
+    assert.equal(releaseCalls, 1);
+    assert.equal(response.headers.get('set-cookie'), null);
+  }, '127.0.0.15', pool);
+});
+
+test('customer registration rejects invalid input before rate limiting or database access', async () => {
+  let rateLimitQueries = 0;
+  let connectionAttempts = 0;
+  const pool = {
+    query: async () => {
+      rateLimitQueries += 1;
+      return { rows: [{ hit_count: 1 }], rowCount: 1 };
+    },
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('database connection must not be acquired for invalid input');
+    },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const invalidRequests: unknown[] = [
+      [],
+      {
+        name: 'Invalid Email',
+        email: 'not-an-email',
+        phone: '+91 9876543210',
+        password: 'a-long-test-password',
+      },
+      {
+        name: 'Short Password',
+        email: 'short-password@example.test',
+        phone: '+91 9876543210',
+        password: 'short',
+      },
+      {
+        name: '',
+        email: 'missing-name@example.test',
+        phone: '+91 9876543210',
+        password: 'a-long-test-password',
+      },
+      {
+        name: 'Oversized Phone',
+        email: 'oversized-phone@example.test',
+        phone: '9'.repeat(41),
+        password: 'a-long-test-password',
+      },
+      {
+        name: 'Oversized Company',
+        email: 'oversized-company@example.test',
+        phone: '+91 9876543210',
+        companyName: 'C'.repeat(161),
+        password: 'a-long-test-password',
+      },
+    ];
+
+    for (const body of invalidRequests) {
+      const response = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, 400);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal(response.headers.get('set-cookie'), null);
+    }
+    assert.equal(rateLimitQueries, 0);
+    assert.equal(connectionAttempts, 0);
+  }, '127.0.0.16', pool);
+});
+
+test('login rejects malformed input before shared rate-limit database access', async () => {
+  let rateLimitQueries = 0;
+  const pool = {
+    query: async () => {
+      rateLimitQueries += 1;
+      return { rows: [{ hit_count: 1 }], rowCount: 1 };
+    },
+    connect: async () => {
+      throw new Error('database connection must not be acquired for invalid login input');
+    },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const invalidBodies: unknown[] = [
+      [],
+      {},
+      { email: 'not-an-email', password: 'a-very-long-test-password' },
+      { email: 'valid@example.test', password: 'short' },
+      { email: '', password: 'a-very-long-test-password' },
+      { email: 'valid@example.test', password: 'a-very-long-test-password', requiredRole: 'superadmin' },
+      { email: 'valid@example.test', password: 'a-very-long-test-password', requiredRole: 42 },
+      { email: 'valid@example.test', password: 'a-very-long-test-password', requiredRole: [] },
+    ];
+
+    for (const body of invalidBodies) {
+      const response = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, 400);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal(response.headers.get('set-cookie'), null);
+    }
+
+    assert.equal(rateLimitQueries, 0, 'malformed login requests must not consume shared rate-limit queries');
+  }, '127.0.0.17', pool);
+});
+
+
+test('customer registration rolls back account and session when audit logging fails', async () => {
+  const statements: string[] = [];
+  let releaseCalls = 0;
+  const user = {
+    id: 'customer-audit-failure',
+    email: 'auditfailure@example.test',
+    full_name: 'Audit Failure',
+    phone: '+91 9876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'test-password-hash',
+    created_at: new Date('2026-12-22T10:00:00.000Z'),
+    last_login_at: null,
+  };
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes('INSERT INTO user_accounts')) return { rows: [user], rowCount: 1 };
+      if (sql.includes('customer.registered')) throw new Error('simulated audit insert failure');
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releaseCalls += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({
+        name: 'Audit Failure',
+        email: 'auditfailure@example.test',
+        phone: '+91 9876543210',
+        password: 'a-long-test-password',
+      }),
+    });
+
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+      error: 'Account registration is temporarily unavailable.',
+    });
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_accounts')));
+    assert.ok(statements.some((sql) => sql.includes('INSERT INTO user_sessions')));
+    assert.ok(statements.some((sql) => sql.includes('customer.registered')));
+    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(response.headers.get('set-cookie'), null);
+    assert.equal(releaseCalls, 1);
+  }, '127.0.0.14', pool);
+});

@@ -19,6 +19,8 @@ test('security headers are set for every response without forcing HTTPS in devel
   assert.equal(headers.get('X-Content-Type-Options'), 'nosniff');
   assert.equal(headers.get('X-Frame-Options'), 'DENY');
   assert.equal(headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
+  assert.equal(headers.get('X-Permitted-Cross-Domain-Policies'), 'none');
+  assert.equal(headers.get('Permissions-Policy'), 'camera=(), microphone=(), geolocation=()');
   assert.equal(headers.has('Strict-Transport-Security'), false);
   assert.match(headers.get('Content-Security-Policy-Report-Only') || '', /default-src 'self'/);
 });

@@ -19,6 +19,8 @@ import { isSharedRateLimited } from './src/server/sharedRateLimit.ts';
 import { apiNotFound } from './src/server/apiNotFound.ts';
 import { apiBodyParserError } from './src/server/apiBodyParserError.ts';
 import { sanitizeChatHistory } from './src/server/chatHistory.ts';
+import { validateChatRequest } from './src/server/chatRequest.ts';
+import { parseServerPort } from './src/server/serverPortConfig.ts';
 
 dotenv.config();
 
@@ -37,9 +39,12 @@ app.get('/healthz', createLivenessHandler());
 
 // Database readiness is separate from liveness; Render continues to use /healthz.
 app.get('/readyz', createReadinessHandler(checkDatabaseConnection));
-const port = parseInt(process.env.PORT || '3000', 10);
+const port = parseServerPort(process.env.PORT);
 
 // Bounded payload size supports up to 20 x 2,000 UTF-16-code-unit chat messages, including JSON escaping overhead.
+// Parse CSP reports with their stricter 16 KB route limit before the general API JSON parser.
+app.use('/api/security/csp-report', createCspReportRouter(pool));
+
 app.use(express.json({
   limit: '320kb',
   verify: (req, _res, buffer) => { (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer); },
@@ -50,7 +55,6 @@ app.use('/api/cms', createCmsRouter(pool));
 app.use('/api/properties', createPropertyRouter(pool));
 app.use('/api/workflows', createWorkflowRouter(pool));
 app.use('/api/cashfree', createCashfreeRouter(pool));
-app.use('/api/security/csp-report', createCspReportRouter(pool));
 
 const apiKey = process.env.GEMINI_API_KEY;
 let aiClient: GoogleGenAI | null = null;
@@ -91,16 +95,17 @@ Important accuracy rules:
 
 // AI Chatbot Route
 app.post('/api/chat', async (req: Request, res: Response) => {
+  // Reject malformed input before touching the shared rate-limit store.
+  const validation = validateChatRequest(req.body);
+  if (!validation.ok) {
+    return res.status(validation.status).json({ error: validation.error });
+  }
+  const { message, history } = validation;
+
   if (await isSharedRateLimited(pool, req, 'public:chat', 10 * 60 * 1000, 30)) {
     return res.status(429).json({ error: 'Too many chat requests. Please try again in a few minutes.' });
   }
   try {
-    const { message, history } = req.body || {};
-
-    if (typeof message !== 'string' || !message.trim() || message.length > 4000) {
-      return res.status(400).json({ error: 'Message must contain 1 to 4000 characters.' });
-    }
-
     if (aiClient) {
       const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
 

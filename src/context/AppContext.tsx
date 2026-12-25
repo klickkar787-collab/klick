@@ -1,4 +1,6 @@
 import { normalizeCapturedLead } from '../server/leadCapture';
+import { hasCmsBundleChanged, serializeCmsBundle } from '../utils/cmsPersistence';
+import { persistJsonToBrowserStorage, persistSettingsToBrowserStorage, removeBrowserStorageItems, sanitizeSettingsForBrowserStorage } from '../utils/settingsStorage';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   UserRole,
@@ -38,6 +40,8 @@ import { calculateGSTBreakdown, numberToIndianWords } from '../utils/gstHelper';
 import { sanitizeLocalPreviewLeads } from '../utils/leadPreview';
 import { resolveAssignableProvider } from '../utils/providerAssignment';
 import { acquireLeadConversionLock, assertLeadCanConvert } from '../utils/leadConversion';
+import { addServiceWithinLimit, createUniqueServiceId, importServiceDraftsWithinLimit } from '../utils/serviceCatalogLimit';
+import { addOfferWithinLimit } from '../utils/offerCatalogLimit.ts';
 
 const INITIAL_AI_SESSIONS: AIChatSession[] = [
   {
@@ -143,6 +147,7 @@ interface AppContextType {
   leads: TelegramLead[];
   payments: PaymentRecord[];
   settings: AppSettings;
+  settingsPersistenceStatus: 'idle' | 'loading' | 'ready' | 'saving' | 'saved' | 'error';
 
   // Modals & Active Items
   selectedInvoice: GSTInvoice | null;
@@ -308,6 +313,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const cmsSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const cmsSaveVersion = useRef(0);
+  const lastPersistedCmsPayloadRef = useRef<string | null>(null);
   const aiLeadSubmissionRef = useRef<Set<string>>(new Set());
   // Synchronous guard closes the gap before React state reflects a conversion.
   const convertedLeadIdsRef = useRef<Set<string>>(new Set());
@@ -322,6 +328,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return INITIAL_SERVICES;
     }
   });
+  const servicesRef = useRef(services);
+  useEffect(() => {
+    servicesRef.current = services;
+  }, [services]);
 
   // Dynamic Offers CMS
   const [offers, setOffers] = useState<OfferItem[]>(() => {
@@ -333,6 +343,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return INITIAL_OFFERS;
     }
   });
+  const offersRef = useRef(offers);
+  useEffect(() => {
+    offersRef.current = offers;
+  }, [offers]);
 
   // Dynamic Site Content CMS
   const [siteContent, setSiteContent] = useState<SiteContent>(() => {
@@ -657,7 +671,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setInvoices(dbInvoices);
           setPayments(dbPayments);
         } else {
-          if (dbProviders.length) setProviders(dbProviders);
+          // The server snapshot is authoritative, including when there are zero providers.
+          // Clear stale cached provider rows instead of leaving them visible in the admin/provider UI.
+          if (Array.isArray(payload.providers)) setProviders(dbProviders);
           setBookings((previous) => [...dbBookings, ...previous.filter((item) => !uuidPattern.test(item.id))]);
           setQuotations((previous) => [...dbQuotations, ...previous.filter((item) => !uuidPattern.test(item.id))]);
           setInvoices((previous) => [...dbInvoices, ...previous.filter((item) => !uuidPattern.test(item.id))]);
@@ -696,18 +712,99 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       const parsed = saved ? JSON.parse(saved) as AppSettings : OFFICIAL_COMPANY_DETAILS;
-      return {
-        ...parsed,
-        telegram: {
-          ...OFFICIAL_COMPANY_DETAILS.telegram,
-          ...(parsed.telegram || {}),
-          botToken: '',
-        },
-      };
+      // Production must not restore bank account details from browser storage.
+      return sanitizeSettingsForBrowserStorage(parsed, import.meta.env.DEV);
     } catch {
-      return OFFICIAL_COMPANY_DETAILS;
+      return sanitizeSettingsForBrowserStorage(OFFICIAL_COMPANY_DETAILS, import.meta.env.DEV);
     }
   });
+
+  const adminSettingsHydratedRef = useRef(false);
+  const [adminSettingsRevision, setAdminSettingsRevision] = useState(0);
+  const [settingsPersistenceStatus, setSettingsPersistenceStatus] = useState<'idle' | 'loading' | 'ready' | 'saving' | 'saved' | 'error'>('idle');
+
+  // Financial and statutory settings are hydrated only from the authenticated admin API.
+  useEffect(() => {
+    let active = true;
+    adminSettingsHydratedRef.current = false;
+    setAdminSettingsRevision(0);
+
+    if (currentUser?.role !== 'admin') {
+      setSettingsPersistenceStatus('idle');
+      setSettings((previous) => sanitizeSettingsForBrowserStorage(previous, import.meta.env.DEV));
+      return () => { active = false; };
+    }
+
+    // Clear the previous administrator's financial data immediately on account switch.
+    // The next admin's values are restored only after this session's authenticated GET succeeds.
+    setSettings((previous) => sanitizeSettingsForBrowserStorage(previous, false));
+    setSettingsPersistenceStatus('loading');
+    fetch('/api/admin/settings', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Company settings could not be loaded.');
+        return response.json();
+      })
+      .then((payload) => {
+        if (!active) return;
+        setSettings(payload?.settings
+          ? sanitizeSettingsForBrowserStorage(payload.settings as AppSettings, true)
+          : OFFICIAL_COMPANY_DETAILS);
+        adminSettingsHydratedRef.current = true;
+        setSettingsPersistenceStatus('ready');
+      })
+      .catch((error) => {
+        if (active) {
+          adminSettingsHydratedRef.current = false;
+          setSettingsPersistenceStatus('error');
+          console.error('Admin company settings load failed:', error instanceof Error ? error.message : 'Unknown error');
+        }
+      });
+
+    return () => { active = false; };
+  }, [currentUser?.id, currentUser?.role]);
+
+  // Serialize writes: aborting fetch in the browser does not guarantee the server
+  // stopped processing an already-received PUT, so overlapping writes could persist out of order.
+  const adminSettingsSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  // Persist only explicit admin edits; never auto-save initial defaults or browser cache hydration.
+  useEffect(() => {
+    if (adminSettingsRevision === 0 || currentUser?.role !== 'admin' || !adminSettingsHydratedRef.current) return;
+    let active = true;
+    const savingAdminId = currentUser.id;
+    const timeout = window.setTimeout(() => {
+      if (!active || activeAdminUserIdRef.current !== savingAdminId) return;
+      setSettingsPersistenceStatus('saving');
+      const requestBody = JSON.stringify({ settings });
+      adminSettingsSaveQueueRef.current = adminSettingsSaveQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          // A queued write from a previous session must never run with a later user's cookie.
+          if (!active || activeAdminUserIdRef.current !== savingAdminId) return;
+          const response = await fetch('/api/admin/settings', {
+            method: 'PUT',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' },
+            body: requestBody,
+          });
+          const payload = await response.json().catch(() => null);
+          if (!response.ok) throw new Error(payload?.error || 'Company settings could not be saved.');
+          if (active) setSettingsPersistenceStatus('saved');
+        })
+        .catch((error) => {
+          if (active) {
+            setSettingsPersistenceStatus('error');
+            console.error('Admin company settings save failed:', error instanceof Error ? error.message : 'Unknown error');
+          }
+        });
+    }, 500);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [settings, adminSettingsRevision, currentUser?.id, currentUser?.role]);
 
   // Modals
   const [selectedInvoice, setSelectedInvoice] = useState<GSTInvoice | null>(null);
@@ -744,21 +841,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Sync with LocalStorage
   useEffect(() => {
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(payments));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.PAYMENTS, payments);
   }, [payments]);
   useEffect(() => {
     if (import.meta.env.DEV) return;
     // Remove legacy production browser caches; operational records are loaded only from authenticated APIs.
-    [STORAGE_KEYS.BOOKINGS, STORAGE_KEYS.QUOTATIONS, STORAGE_KEYS.INVOICES,
-      STORAGE_KEYS.LEADS, STORAGE_KEYS.PAYMENTS, STORAGE_KEYS.AI_SESSIONS]
-      .forEach((key) => localStorage.removeItem(key));
+    removeBrowserStorageItems(() => window.localStorage, [
+      STORAGE_KEYS.BOOKINGS, STORAGE_KEYS.QUOTATIONS, STORAGE_KEYS.INVOICES,
+      STORAGE_KEYS.LEADS, STORAGE_KEYS.PAYMENTS, STORAGE_KEYS.AI_SESSIONS,
+    ]);
   }, []);
 
   useEffect(() => {
     // Remove legacy browser-stored identity and plaintext demo-account data.
-    localStorage.removeItem(STORAGE_KEYS.AUTH_USER);
-    localStorage.removeItem(STORAGE_KEYS.USERS);
-    localStorage.removeItem(STORAGE_KEYS.ROLE);
+    removeBrowserStorageItems(() => window.localStorage, [
+      STORAGE_KEYS.AUTH_USER, STORAGE_KEYS.USERS, STORAGE_KEYS.ROLE,
+    ]);
     let active = true;
     const authVersion = authStateVersionRef.current;
     fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
@@ -796,20 +894,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
       .then((payload) => {
         if (!active) return;
+        let loadedServices = services;
+        let loadedOffers = offers;
+        let loadedSiteContent = siteContent;
         if (payload?.bundle) {
           const bundle = payload.bundle as { services?: ServiceItem[]; offers?: OfferItem[]; siteContent?: Partial<SiteContent> };
-          if (Array.isArray(bundle.services)) setServices(bundle.services);
-          if (Array.isArray(bundle.offers)) setOffers(bundle.offers);
+          if (Array.isArray(bundle.services)) loadedServices = bundle.services;
+          if (Array.isArray(bundle.offers)) loadedOffers = bundle.offers;
           if (bundle.siteContent && typeof bundle.siteContent === 'object') {
-            setSiteContent((previous) => ({ ...previous, ...bundle.siteContent }));
+            loadedSiteContent = { ...siteContent, ...bundle.siteContent };
           }
         } else {
           // No approved public bundle exists: never expose or publish local demo catalogue data.
-          setServices([]);
-          setOffers([]);
-          setSiteContent(INITIAL_SITE_CONTENT);
+          loadedServices = [];
+          loadedOffers = [];
+          loadedSiteContent = INITIAL_SITE_CONTENT;
         }
-        // Only a successful CMS response unlocks admin persistence.
+        servicesRef.current = loadedServices;
+        setServices(loadedServices);
+        offersRef.current = loadedOffers;
+        setOffers(loadedOffers);
+        setSiteContent(loadedSiteContent);
+        // Treat the server response as the saved baseline so login/hydration alone
+        // cannot trigger a redundant PUT. Failed edits remain eligible for retry.
+        lastPersistedCmsPayloadRef.current = serializeCmsBundle({
+          services: loadedServices,
+          offers: loadedOffers,
+          siteContent: loadedSiteContent as unknown as Record<string, unknown>,
+        });
+        // Clear a prior load error after a successful retry; only a successful CMS response unlocks admin persistence.
+        setCmsSaveStatus('idle');
         setCmsLoaded(true);
       })
       .catch(() => {
@@ -823,7 +937,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const savingAdminId = currentUser.id;
     const version = ++cmsSaveVersion.current;
-    const payload = JSON.stringify({ bundle: { services, offers, siteContent } });
+    const payload = serializeCmsBundle({
+      services,
+      offers,
+      siteContent: siteContent as unknown as Record<string, unknown>,
+    });
+    if (!hasCmsBundleChanged(payload, lastPersistedCmsPayloadRef.current)) return;
     const controller = new AbortController();
     let active = true;
     setCmsSaveStatus('saving');
@@ -847,6 +966,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             throw new Error(result?.error || 'CMS save failed');
           }
           if (active && activeAdminUserIdRef.current === savingAdminId && version === cmsSaveVersion.current) {
+            lastPersistedCmsPayloadRef.current = payload;
             setCmsSaveStatus('saved');
           }
         })
@@ -865,44 +985,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [cmsLoaded, currentUser?.id, currentUser?.role, services, offers, siteContent, cmsSaveRetry]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(services));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.SERVICES, services);
   }, [services]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.OFFERS, JSON.stringify(offers));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.OFFERS, offers);
   }, [offers]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SITE_CONTENT, JSON.stringify(siteContent));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.SITE_CONTENT, siteContent);
   }, [siteContent]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.BOOKINGS, JSON.stringify(bookings));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.BOOKINGS, bookings);
   }, [bookings]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.QUOTATIONS, JSON.stringify(quotations));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.QUOTATIONS, quotations);
   }, [quotations]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.INVOICES, JSON.stringify(invoices));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.INVOICES, invoices);
   }, [invoices]);
 
   useEffect(() => {
     // Production workflow and lead data stays server-backed, never in browser storage.
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(sanitizeLocalPreviewLeads(leads)));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.LEADS, sanitizeLocalPreviewLeads(leads));
   }, [leads]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) localStorage.setItem(STORAGE_KEYS.AI_SESSIONS, JSON.stringify(aiSessions));
+    if (import.meta.env.DEV) persistJsonToBrowserStorage(() => window.localStorage, STORAGE_KEYS.AI_SESSIONS, aiSessions);
   }, [aiSessions]);
 
   useEffect(() => {
-    const safeSettings = {
-      ...settings,
-      telegram: { ...settings.telegram, botToken: '' },
-    };
-    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(safeSettings));
+    // Financial account details stay in memory in production, not browser storage.
+    // Storage can be disabled or full; a failed cache write must not crash the app.
+    persistSettingsToBrowserStorage(() => window.localStorage, STORAGE_KEYS.SETTINGS, settings, import.meta.env.DEV);
   }, [settings]);
 
   // Auth Operations: server-issued HttpOnly session cookie is the source of truth.
@@ -950,6 +1068,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const payload = await response.json().catch(() => ({}));
       throw new Error(payload?.error || 'Logout could not be completed. Your session is still active; please try again.');
     }
+    // Drop admin-only financial settings as part of the confirmed logout transition,
+    // rather than waiting for the role-change effect to run on the next render.
+    adminSettingsHydratedRef.current = false;
+    setAdminSettingsRevision(0);
+    setSettingsPersistenceStatus('idle');
+    setSettings((previous) => sanitizeSettingsForBrowserStorage(previous, import.meta.env.DEV));
     setCurrentUser(null);
     setRole('customer');
     setUsers([]);
@@ -958,7 +1082,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setQuotations(import.meta.env.DEV ? INITIAL_QUOTATIONS : []);
     setInvoices(import.meta.env.DEV ? INITIAL_INVOICES : []);
     setLeads(import.meta.env.DEV ? sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS) : []);
-    setPayments(import.meta.env.DEV ? INITIAL_PAYMENTS : []);
     setPayments(import.meta.env.DEV ? INITIAL_PAYMENTS : []);
     setAiSessions(import.meta.env.DEV ? INITIAL_AI_SESSIONS : []);
     setActiveNav('home');
@@ -1009,18 +1132,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const user: UserAccount = { ...payload.user, password: '' };
     setUsers((previous) => [user, ...previous.filter((item) => item.id !== user.id)]);
     if (user.role === 'provider') {
-      const snapshotResponse = await fetch('/api/workflows/snapshot', { credentials: 'same-origin', cache: 'no-store' });
-      const snapshot = await snapshotResponse.json().catch(() => null);
-      if (snapshotResponse.ok && Array.isArray(snapshot?.providers)) {
-        const dbProviders: ServiceProvider[] = snapshot.providers.map((row: any) => ({
-          id: String(row.id), name: String(row.display_name || ''),
-          phone: String(row.phone || ''), email: String(row.email || ''),
-          specialization: Array.isArray(row.specialties) ? row.specialties.map(String) : [],
-          rating: 0, completedJobs: 0, activeJobs: 0, experienceYears: 0,
-          status: row.status === 'active' ? 'Active' : 'Offline',
-          panNumber: String(row.profile?.panNumber || ''),
-        }));
-        if (dbProviders.length) setProviders(dbProviders);
+      // The account and provider profile have already committed on the server.
+      // Update the UI immediately so a snapshot refresh failure cannot make a
+      // successful account creation appear to have failed.
+      const createdProvider: ServiceProvider = {
+        id: user.id,
+        name: user.name,
+        phone: user.phone || '',
+        email: user.email,
+        specialization: [],
+        rating: 0,
+        completedJobs: 0,
+        activeJobs: 0,
+        experienceYears: 0,
+        status: 'Active',
+        panNumber: '',
+      };
+      setProviders((previous) => [createdProvider, ...previous.filter((item) => item.id !== createdProvider.id)]);
+
+      try {
+        const snapshotResponse = await fetch('/api/workflows/snapshot', { credentials: 'same-origin', cache: 'no-store' });
+        const snapshot = await snapshotResponse.json().catch(() => null);
+        if (snapshotResponse.ok && Array.isArray(snapshot?.providers)) {
+          const dbProviders: ServiceProvider[] = snapshot.providers.map((row: any) => ({
+            id: String(row.id), name: String(row.display_name || ''),
+            phone: String(row.phone || ''), email: String(row.email || ''),
+            specialization: Array.isArray(row.specialties) ? row.specialties.map(String) : [],
+            rating: 0, completedJobs: 0, activeJobs: 0, experienceYears: 0,
+            status: row.status === 'active' ? 'Active' : 'Offline',
+            panNumber: String(row.profile?.panNumber || ''),
+          }));
+          // The server snapshot is authoritative, including an empty result.
+          setProviders(dbProviders);
+        }
+      } catch {
+        // Keep the committed provider in local UI state; the next snapshot load can reconcile it.
       }
     }
     return user;
@@ -1068,59 +1214,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addService = (serviceData: Omit<ServiceItem, 'id'>) => {
     const newService: ServiceItem = {
       ...serviceData,
-      id: `srv-${Date.now()}`,
+      id: createUniqueServiceId(servicesRef.current),
     };
-    setServices((prev) => [newService, ...prev]);
+    servicesRef.current = addServiceWithinLimit(servicesRef.current, newService);
+    setServices(servicesRef.current);
     return newService;
   };
 
   const importServiceDrafts = (drafts: ServiceItem[]) => {
-    const existingIds = new Set(services.map((service) => service.id));
-    const additions = drafts.filter((service) => !existingIds.has(service.id)).map((service) => ({
-      ...service,
-      basePrice: 0,
-      priceOnRequest: true,
-      published: false,
-    }));
-    if (additions.length > 0) {
-      setServices((previous) => {
-        const currentIds = new Set(previous.map((service) => service.id));
-        return [...additions.filter((service) => !currentIds.has(service.id)), ...previous];
-      });
+    const result = importServiceDraftsWithinLimit(servicesRef.current, drafts);
+    if (result.addedCount > 0) {
+      servicesRef.current = result.services;
+      setServices(servicesRef.current);
     }
-    return additions.length;
+    return result.addedCount;
   };
 
   const updateService = (updated: ServiceItem) => {
-    setServices((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    servicesRef.current = servicesRef.current.map((service) => (service.id === updated.id ? updated : service));
+    setServices(servicesRef.current);
   };
 
   const deleteService = (id: string) => {
-    setServices((prev) => prev.filter((s) => s.id !== id));
+    servicesRef.current = servicesRef.current.filter((service) => service.id !== id);
+    setServices(servicesRef.current);
   };
 
   // Dynamic Offers CMS
   const addOffer = (offerData: Omit<OfferItem, 'id'>) => {
-    const newOffer: OfferItem = {
-      ...offerData,
-      id: `off-${Date.now()}`,
-    };
-    setOffers((prev) => [newOffer, ...prev]);
-    return newOffer;
+    const result = addOfferWithinLimit(offersRef.current, offerData);
+    offersRef.current = result.offers;
+    setOffers(offersRef.current);
+    return result.added;
   };
 
   const updateOffer = (updated: OfferItem) => {
-    setOffers((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+    offersRef.current = offersRef.current.map((offer) => (offer.id === updated.id ? updated : offer));
+    setOffers(offersRef.current);
   };
 
   const deleteOffer = (id: string) => {
-    setOffers((prev) => prev.filter((o) => o.id !== id));
+    offersRef.current = offersRef.current.filter((offer) => offer.id !== id);
+    setOffers(offersRef.current);
   };
 
   const toggleOffer = (id: string) => {
-    setOffers((prev) =>
-      prev.map((o) => (o.id === id ? { ...o, active: !o.active } : o))
-    );
+    offersRef.current = offersRef.current.map((offer) => (
+      offer.id === id ? { ...offer, active: !offer.active } : offer
+    ));
+    setOffers(offersRef.current);
   };
 
   // Dynamic Site Content CMS
@@ -2036,6 +2178,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // AI Chat Sessions
   const updateSettings = (newSettings: Partial<AppSettings>) => {
+    // Company and financial settings are editable only inside an authenticated admin session.
+    if (currentUser?.role !== 'admin') return;
+
     setSettings((prev) => ({
       ...prev,
       ...newSettings,
@@ -2057,6 +2202,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...(newSettings.aiChatbot || {}),
       },
     }));
+    if (currentUser?.role === 'admin') setAdminSettingsRevision((revision) => revision + 1);
   };
 
   const saveAiChatSession = (session: AIChatSession) => {
@@ -2149,8 +2295,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setUsers([]);
     setCurrentUser(null);
     setRole('customer');
-    setServices(import.meta.env.DEV ? INITIAL_SERVICES : []);
-    setOffers(import.meta.env.DEV ? INITIAL_OFFERS : []);
+    servicesRef.current = import.meta.env.DEV ? INITIAL_SERVICES : [];
+    setServices(servicesRef.current);
+    offersRef.current = import.meta.env.DEV ? INITIAL_OFFERS : [];
+    setOffers(offersRef.current);
     setSiteContent(INITIAL_SITE_CONTENT);
     setProviders(import.meta.env.DEV ? INITIAL_PROVIDERS : []);
     setBookings(import.meta.env.DEV ? INITIAL_BOOKINGS : []);
@@ -2159,7 +2307,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLeads(import.meta.env.DEV ? sanitizeLocalPreviewLeads(INITIAL_TELEGRAM_LEADS) : []);
     setAiSessions(import.meta.env.DEV ? INITIAL_AI_SESSIONS : []);
     setSettings(OFFICIAL_COMPANY_DETAILS);
-    Object.values(STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
+    removeBrowserStorageItems(() => window.localStorage, Object.values(STORAGE_KEYS));
   };
 
   return (
@@ -2209,6 +2357,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         leads,
         payments,
         settings,
+        settingsPersistenceStatus,
         selectedInvoice,
         setSelectedInvoice,
         selectedQuotation,

@@ -31,12 +31,14 @@ export const BookingModal: React.FC = () => {
   const [customerAddress, setCustomerAddress] = useState('');
   const [serviceArea, setServiceArea] = useState('Noida');
   const [preferredDate, setPreferredDate] = useState('');
-  const [preferredTimeSlot, setPreferredTimeSlot] = useState('10:00 AM - 01:00 PM');
+  const [preferredTimeSlot, setPreferredTimeSlot] = useState('09:00 AM - 12:00 PM');
   const [urgency, setUrgency] = useState<'Standard' | 'Urgent (Within 24 Hrs)' | 'Emergency'>('Standard');
   const [description, setDescription] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submittedRequestReference, setSubmittedRequestReference] = useState<string | null>(null);
+  const today = new Date();
+  const minPreferredDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
   useEffect(() => {
     if (preselectedServiceId && services.some((service) => service.id === preselectedServiceId)) {
@@ -114,6 +116,8 @@ export const BookingModal: React.FC = () => {
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Close quotation enquiry"
             onClick={handleClose}
             className="text-slate-400 hover:text-white p-1 rounded-lg transition-colors cursor-pointer"
           >
@@ -210,6 +214,8 @@ export const BookingModal: React.FC = () => {
                     type="text"
                     required
                     placeholder="e.g. Ramesh Kumar"
+                    maxLength={120}
+                    autoComplete="name"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     className="w-full text-sm border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 focus:outline-hidden focus:border-blue-600"
@@ -226,7 +232,7 @@ export const BookingModal: React.FC = () => {
                   <input
                     type="tel"
                     inputMode="tel"
-                    maxLength={16}
+                    maxLength={20}
                     required
                     placeholder="Enter 10-digit mobile number"
                     value={customerPhone}
@@ -248,6 +254,8 @@ export const BookingModal: React.FC = () => {
                   <input
                     type="email"
                     placeholder="name@company.com"
+                    maxLength={254}
+                    autoComplete="email"
                     value={customerEmail}
                     onChange={(e) => setCustomerEmail(e.target.value)}
                     className="w-full text-sm border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 focus:outline-hidden focus:border-blue-600"
@@ -284,6 +292,8 @@ export const BookingModal: React.FC = () => {
                   type="text"
                   required
                   placeholder="Plot/Flat No, Sector, Landmark, Pin code"
+                  maxLength={180}
+                  autoComplete="street-address"
                   value={customerAddress}
                   onChange={(e) => setCustomerAddress(e.target.value)}
                   className="w-full text-sm border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 focus:outline-hidden focus:border-blue-600"
@@ -299,6 +309,7 @@ export const BookingModal: React.FC = () => {
                 </label>
                 <input
                   type="date"
+                  min={minPreferredDate}
                   value={preferredDate}
                   onChange={(e) => setPreferredDate(e.target.value)}
                   className="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-hidden focus:border-blue-600"
@@ -328,6 +339,7 @@ export const BookingModal: React.FC = () => {
               </label>
               <textarea
                 rows={3}
+                maxLength={1200}
                 placeholder="e.g. Need 20x10 Porta Cabin with 2 windows and AC cut-out, or MS gate 16ft width with Italian automation motor..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}

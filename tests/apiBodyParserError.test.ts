@@ -42,12 +42,71 @@ test('oversized API JSON returns a generic JSON 413', () => {
   assert.equal(result.forwarded, undefined);
 });
 
+test('known API body parser failures return safe status-specific JSON responses', () => {
+  const cases = [
+    ['request.aborted', 400, 'Request body was interrupted.'],
+    ['request.size.invalid', 400, 'Request body size is invalid.'],
+    ['charset.unsupported', 415, 'Request body charset is not supported.'],
+    ['encoding.unsupported', 415, 'Request body encoding is not supported.'],
+    ['entity.verify.failed', 403, 'Request body could not be verified.'],
+  ] as const;
+
+  for (const [type, status, message] of cases) {
+    const result = invoke({ type, message: 'sensitive parser detail' }, '/api/auth/register');
+    assert.equal(result.statusCode, status, type);
+    assert.deepEqual(result.body, { error: message }, type);
+    assert.equal(result.forwarded, undefined, type);
+    assert.doesNotMatch(JSON.stringify(result.body), /sensitive parser detail/);
+  }
+});
+
 test('non-API parser errors are passed to the next error handler', () => {
   const error = { type: 'entity.parse.failed' };
   const result = invoke(error, '/contact');
   assert.equal(result.statusCode, 0);
   assert.equal(result.body, undefined);
   assert.equal(result.forwarded, error);
+});
+
+test('API path matching does not include similarly prefixed non-API routes', () => {
+  const error = { type: 'entity.parse.failed' };
+  const result = invoke(error, '/apiary/contact');
+  assert.equal(result.statusCode, 0);
+  assert.equal(result.body, undefined);
+  assert.equal(result.forwarded, error);
+});
+
+test('inherited object property names are not treated as parser error types', () => {
+  for (const type of ['__proto__', 'constructor', 'toString']) {
+    const error = { type };
+    const result = invoke(error, '/api/auth/login');
+    assert.equal(result.statusCode, 0, type);
+    assert.equal(result.body, undefined, type);
+    assert.equal(result.forwarded, error, type);
+  }
+});
+
+test('inherited parser error identifiers are not accepted', () => {
+  const error = Object.create({ type: 'entity.parse.failed' }) as object;
+  const result = invoke(error, '/api/auth/login');
+  assert.equal(result.statusCode, 0);
+  assert.equal(result.body, undefined);
+  assert.equal(result.forwarded, error);
+});
+
+test('non-string parser error identifiers are not coerced', () => {
+  const hostileType = {
+    toString() {
+      throw new Error('must not be called');
+    },
+  };
+  for (const type of [hostileType, Symbol('entity.parse.failed'), 400]) {
+    const error = { type };
+    const result = invoke(error, '/api/auth/login');
+    assert.equal(result.statusCode, 0);
+    assert.equal(result.body, undefined);
+    assert.equal(result.forwarded, error);
+  }
 });
 
 test('unknown API errors are passed to the next error handler', () => {

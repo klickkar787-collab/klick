@@ -98,3 +98,30 @@ test('readiness caches results for five seconds and refreshes at the TTL boundar
     Date.now = originalNow;
   }
 });
+
+test('readiness caches a failed database probe briefly, then retries after the TTL', async () => {
+  const originalNow = Date.now;
+  let now = 200_000;
+  let calls = 0;
+  Date.now = () => now;
+  try {
+    const handler = createReadinessHandler(async () => {
+      calls += 1;
+      return calls > 1;
+    });
+
+    const first = await invoke(handler);
+    now += 4_999;
+    const cachedFailure = await invoke(handler);
+    assert.equal(first.statusCode, 503);
+    assert.equal(cachedFailure.statusCode, 503);
+    assert.equal(calls, 1, 'a failed probe is cached to avoid repeatedly hitting an unavailable database');
+
+    now += 1;
+    const recovered = await invoke(handler);
+    assert.equal(recovered.statusCode, 200);
+    assert.equal(calls, 2, 'the database is checked again at the TTL boundary');
+  } finally {
+    Date.now = originalNow;
+  }
+});

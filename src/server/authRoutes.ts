@@ -3,6 +3,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { createSessionToken, hashPassword, hashSessionToken, verifyPassword } from './authCrypto.ts';
 import { clearSharedRateLimit, isSharedRateLimited } from './sharedRateLimit.ts';
+import { normalizeIndianMobile } from '../utils/indianMobile.ts';
 
 export const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production'
   ? '__Host-klickkar_session'
@@ -121,11 +122,6 @@ export function createAuthRouter(pool: Pool | null): Router {
     if (!isSameOrigin(req)) {
       return res.status(403).json({ error: 'Request origin could not be verified.' });
     }
-    if (await isSharedRateLimited(pool, req, 'auth:login', 15 * 60 * 1000, 10)) {
-      return res.status(429).json({ error: 'Too many login attempts. Please try again later.' });
-    }
-    if (!requireDatabase(res, pool)) return;
-
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return res.status(400).json({ error: 'A JSON object is required.' });
@@ -133,13 +129,23 @@ export function createAuthRouter(pool: Pool | null): Router {
 
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body.password === 'string' ? body.password : '';
-    const requiredRole = body.requiredRole === 'admin' || body.requiredRole === 'provider' || body.requiredRole === 'customer' ? body.requiredRole : null;
+    const validRoles = new Set(['admin', 'provider', 'customer']);
+    if (body.requiredRole !== undefined && body.requiredRole !== null
+      && (typeof body.requiredRole !== 'string' || !validRoles.has(body.requiredRole))) {
+      return res.status(400).json({ error: 'Invalid account type.' });
+    }
+    const requiredRole = typeof body.requiredRole === 'string' ? body.requiredRole as UserRow['role'] : null;
     if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'Enter a valid email address.' });
     }
     if (password.length < 12 || password.length > 256) {
       return res.status(400).json({ error: 'Password must be between 12 and 256 characters.' });
     }
+
+    if (await isSharedRateLimited(pool, req, 'auth:login', 15 * 60 * 1000, 10)) {
+      return res.status(429).json({ error: 'Too many login attempts. Please try again later.' });
+    }
+    if (!requireDatabase(res, pool)) return;
 
     try {
       const result = await pool.query<UserRow>(
@@ -220,11 +226,6 @@ export function createAuthRouter(pool: Pool | null): Router {
     if (!isSameOrigin(req)) {
       return res.status(403).json({ error: 'Request origin could not be verified.' });
     }
-    if (await isSharedRateLimited(pool, req, 'auth:registration', 60 * 60 * 1000, 5)) {
-      return res.status(429).json({ error: 'Too many registration attempts. Please try again in about an hour.' });
-    }
-    if (!requireDatabase(res, pool)) return;
-
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return res.status(400).json({ error: 'A JSON object is required.' });
@@ -232,16 +233,20 @@ export function createAuthRouter(pool: Pool | null): Router {
 
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-    const phone = typeof body.phone === 'string' ? body.phone.trim().slice(0, 40) : '';
-    const companyName = typeof body.companyName === 'string' ? body.companyName.trim().slice(0, 160) : null;
+    const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+    const companyName = typeof body.companyName === 'string' ? body.companyName.trim() : null;
     const password = typeof body.password === 'string' ? body.password : '';
 
-    if (!name || name.length > 160 || !phone || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!name || name.length > 160 || !phone || phone.length > 40 || !normalizeIndianMobile(phone) || (companyName !== null && companyName.length > 160) || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'Enter your name, a valid email, and phone number.' });
     }
     if (password.length < 12 || password.length > 256) {
       return res.status(400).json({ error: 'Password must be between 12 and 256 characters.' });
     }
+    if (await isSharedRateLimited(pool, req, 'auth:registration', 60 * 60 * 1000, 5)) {
+      return res.status(429).json({ error: 'Too many registration attempts. Please try again in about an hour.' });
+    }
+    if (!requireDatabase(res, pool)) return;
 
     let client: PoolClient | null = null;
     try {
@@ -265,6 +270,11 @@ export function createAuthRouter(pool: Pool | null): Router {
       await client.query(
         'INSERT INTO user_sessions (user_id, token_hash, expires_at, ip_address, user_agent) VALUES ($1, $2, $3, $4, $5)',
         [user.id, hashSessionToken(token), new Date(Date.now() + SESSION_TTL_MS), req.ip || req.socket.remoteAddress || null, (req.get('user-agent') || '').slice(0, 500) || null],
+      );
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES (NULL, 'customer.registered', 'user', $1, $2)`,
+        [user.id, JSON.stringify({ role: 'customer' })],
       );
       await client.query('COMMIT');
       setSessionCookie(res, token);

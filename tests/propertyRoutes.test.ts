@@ -22,7 +22,7 @@ const propertyInput = {
   isPublished: false,
 };
 
-function createAdminPool() {
+function createAdminPool(failExportAudit = false) {
   let connectCalls = 0;
   const propertyRow = {
     id: '123e4567-e89b-42d3-a456-426614174000',
@@ -50,7 +50,11 @@ function createAdminPool() {
     release: () => undefined,
   };
   const pool = {
-    query: async () => ({
+    query: async (sql: string) => {
+      if (failExportAudit && sql.includes("action, entity_type, metadata") && sql.includes("lead.exported")) {
+        throw new Error('Simulated export audit write failure');
+      }
+      return ({
       rows: [{
         id: '123e4567-e89b-42d3-a456-426614174001',
         email: 'admin@example.test',
@@ -63,7 +67,8 @@ function createAdminPool() {
         created_at: new Date('2026-12-18T00:00:00.000Z'),
         last_login_at: null,
       }],
-    }),
+    });
+    },
     connect: async () => {
       connectCalls += 1;
       return client;
@@ -72,8 +77,8 @@ function createAdminPool() {
   return { pool, getConnectCalls: () => connectCalls };
 }
 
-async function withPropertyServer(run: (baseUrl: string, poolState: ReturnType<typeof createAdminPool>) => Promise<void>) {
-  const poolState = createAdminPool();
+async function withPropertyServer(run: (baseUrl: string, poolState: ReturnType<typeof createAdminPool>) => Promise<void>, failExportAudit = false) {
+  const poolState = createAdminPool(failExportAudit);
   const app = express();
   app.use(express.json());
   app.use('/api/properties', createPropertyRouter(poolState.pool));
@@ -114,6 +119,7 @@ test('property create, update and delete reject unauthenticated requests before 
       body: JSON.stringify({ property: propertyInput }),
     });
     assert.equal(create.status, 401);
+    assert.match(create.headers.get('cache-control') || '', /no-store/);
 
     const update = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
       method: 'PUT',
@@ -121,12 +127,14 @@ test('property create, update and delete reject unauthenticated requests before 
       body: JSON.stringify({ property: propertyInput }),
     });
     assert.equal(update.status, 401);
+    assert.match(update.headers.get('cache-control') || '', /no-store/);
 
     const remove = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
       method: 'DELETE',
       headers: { Origin: baseUrl },
     });
     assert.equal(remove.status, 401);
+    assert.match(remove.headers.get('cache-control') || '', /no-store/);
     assert.equal(connectCalls, 0);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -140,6 +148,42 @@ test('admin property inventory response is not cacheable', async () => {
     });
     assert.equal(response.status, 200);
     assert.match(response.headers.get('cache-control') || '', /no-store/);
+  });
+});
+
+test('property create rejects non-boolean publication flags before database writes', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const headers = {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+    };
+    const invalidProperties = [
+      { ...propertyInput, isSample: 'true' },
+      { ...propertyInput, isSample: 1 },
+      { ...propertyInput, isSample: null },
+      { ...propertyInput, isPublished: 'true' },
+      { ...propertyInput, isPublished: 1 },
+      { ...propertyInput, isPublished: null },
+    ];
+
+    const propertyId = '123e4567-e89b-42d3-a456-426614174000';
+    for (const property of invalidProperties) {
+      const createResponse = await fetch(`${baseUrl}/api/properties`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ property }),
+      });
+      assert.equal(createResponse.status, 400);
+
+      const updateResponse = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ property }),
+      });
+      assert.equal(updateResponse.status, 400);
+    }
+    assert.equal(poolState.getConnectCalls(), 0, 'malformed publication flags must be rejected before database writes');
   });
 });
 
@@ -173,6 +217,22 @@ test('admin property update rejects an invalid UUID before database writes', asy
       body: JSON.stringify({ property: propertyInput }),
     });
     assert.equal(response.status, 400);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
+
+test('admin property delete rejects an invalid UUID before database writes', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const response = await fetch(`${baseUrl}/api/properties/not-a-uuid`, {
+      method: 'DELETE',
+      headers: {
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+    });
+    assert.equal(response.status, 400);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
     assert.equal(poolState.getConnectCalls(), 0);
   });
 });
@@ -193,6 +253,74 @@ test('admin property create rejects a mismatched Origin before database writes',
   });
 });
 
+
+test('property mutations reject missing or non-canonical Origin values before database writes', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const headers = {
+      'Content-Type': 'application/json',
+      Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+    };
+    const invalidOrigins = [
+      undefined,
+      `${baseUrl}/unexpected-path`,
+      `${baseUrl}?unexpected=query`,
+      `https://user:password@${new URL(baseUrl).host}`,
+    ];
+    const propertyId = '123e4567-e89b-42d3-a456-426614174000';
+    const mutations = [
+      { method: 'POST', path: '/api/properties', body: JSON.stringify({ property: propertyInput }) },
+      { method: 'PUT', path: `/api/properties/${propertyId}`, body: JSON.stringify({ property: propertyInput }) },
+      { method: 'DELETE', path: `/api/properties/${propertyId}` },
+    ];
+
+    for (const mutation of mutations) {
+      for (const origin of invalidOrigins) {
+        const requestHeaders = origin === undefined ? headers : { ...headers, Origin: origin };
+        const response = await fetch(`${baseUrl}${mutation.path}`, {
+          method: mutation.method,
+          headers: requestHeaders,
+          ...(mutation.body ? { body: mutation.body } : {}),
+        });
+        assert.equal(response.status, 403, `Expected ${mutation.method} to reject Origin ${origin ?? '(missing)'}`);
+        assert.match(response.headers.get('cache-control') || '', /no-store/);
+      }
+    }
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
+
+test('property create rejects non-object property payloads before opening a database transaction', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` };
+    for (const property of [[], null, 'not-an-object']) {
+      const response = await fetch(`${baseUrl}/api/properties`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ property }),
+      });
+      assert.equal(response.status, 400);
+      assert.match(response.headers.get('cache-control') || '', /no-store/);
+    }
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
+
+test('property update rejects non-object property payloads before opening a database transaction', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` };
+    const propertyId = '123e4567-e89b-42d3-a456-426614174000';
+    for (const property of [[], null, 'not-an-object']) {
+      const response = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ property }),
+      });
+      assert.equal(response.status, 400);
+      assert.match(response.headers.get('cache-control') || '', /no-store/);
+    }
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
 
 test('property create rejects oversized or malformed image and feature arrays', async () => {
   await withPropertyServer(async (baseUrl, poolState) => {
@@ -216,6 +344,10 @@ test('property create rejects malformed, blank and oversized image or feature en
       { ...propertyInput, additionalImages: ['https://example.com/' + 'x'.repeat(2050)] },
       { ...propertyInput, imageUrl: 42 },
       { ...propertyInput, imageUrl: 'https://example.com/' + 'x'.repeat(2050) },
+      { ...propertyInput, imageUrl: ' https://example.com/property.jpg' },
+      { ...propertyInput, imageUrl: 'https://example.com/property.jpg ' },
+      { ...propertyInput, additionalImages: [' https://example.com/gallery.jpg'] },
+      { ...propertyInput, additionalImages: ['https://example.com/gallery.jpg '] },
       { ...propertyInput, features: ['   '] },
       { ...propertyInput, features: ['x'.repeat(241)] },
     ];
@@ -225,6 +357,74 @@ test('property create rejects malformed, blank and oversized image or feature en
       });
       assert.equal(response.status, 400);
     }
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
+
+test('property create and update reject overlong text fields instead of silently truncating them', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` };
+    const propertyId = '123e4567-e89b-42d3-a456-426614174000';
+    const invalidProperties = [
+      { ...propertyInput, title: 'x'.repeat(181) },
+      { ...propertyInput, category: 'x'.repeat(61) },
+      { ...propertyInput, location: 'x'.repeat(241) },
+      { ...propertyInput, availability: 'x'.repeat(41) },
+      { ...propertyInput, plotArea: 'x'.repeat(121) },
+      { ...propertyInput, builtUpArea: 'x'.repeat(121) },
+      { ...propertyInput, description: 'x'.repeat(12001) },
+      { ...propertyInput, plotArea: 1200 },
+    ];
+
+    for (const property of invalidProperties) {
+      const createResponse = await fetch(`${baseUrl}/api/properties`, {
+        method: 'POST', headers, body: JSON.stringify({ property }),
+      });
+      assert.equal(createResponse.status, 400);
+
+      const updateResponse = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+        method: 'PUT', headers, body: JSON.stringify({ property }),
+      });
+      assert.equal(updateResponse.status, 400);
+    }
+    assert.equal(poolState.getConnectCalls(), 0, 'invalid text must be rejected before opening a database connection');
+  });
+});
+
+test('property create accepts decimal prices but rejects non-decimal numeric string formats', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const headers = { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` };
+    const decimalPrice = await fetch(`${baseUrl}/api/properties`, {
+      method: 'POST', headers, body: JSON.stringify({ property: { ...propertyInput, askingPrice: '125000.75' } }),
+    });
+    assert.equal(decimalPrice.status, 201);
+    const numericDecimalPrice = await fetch(`${baseUrl}/api/properties`, {
+      method: 'POST', headers, body: JSON.stringify({ property: { ...propertyInput, askingPrice: 125000.75 } }),
+    });
+    assert.equal(numericDecimalPrice.status, 201);
+    assert.equal(poolState.getConnectCalls(), 2);
+    for (const askingPrice of ['0x10', '1e6', '+100', '1,000', '-100', '125000.755', 125000.755]) {
+      const response = await fetch(`${baseUrl}/api/properties`, {
+        method: 'POST', headers, body: JSON.stringify({ property: { ...propertyInput, askingPrice } }),
+      });
+      assert.equal(response.status, 400, `Expected ${askingPrice} to be rejected`);
+    }
+    assert.equal(poolState.getConnectCalls(), 2, 'invalid price formats must be rejected before opening another database connection');
+  });
+});
+
+test('property update rejects prices with more than two decimal places before database writes', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const response = await fetch(`${baseUrl}/api/properties/123e4567-e89b-42d3-a456-426614174000`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ property: { ...propertyInput, askingPrice: 125000.755 } }),
+    });
+    assert.equal(response.status, 400);
     assert.equal(poolState.getConnectCalls(), 0);
   });
 });
@@ -445,6 +645,80 @@ test('admin property enquiry pagination rejects incomplete cursors before queryi
   }
 });
 
+
+test('admin enquiry status and note mutations reject cross-origin and invalid-ID requests before database writes', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const validId = '123e4567-e89b-42d3-a456-426614174000';
+    const crossOriginHeaders = {
+      'Content-Type': 'application/json',
+      Origin: 'https://attacker.example',
+      Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+    };
+    const sameOriginHeaders = {
+      ...crossOriginHeaders,
+      Origin: baseUrl,
+    };
+
+    const crossOriginStatus = await fetch(`${baseUrl}/api/properties/enquiries/admin/${validId}/status`, {
+      method: 'PATCH',
+      headers: crossOriginHeaders,
+      body: JSON.stringify({ status: 'Contacted' }),
+    });
+    assert.equal(crossOriginStatus.status, 403);
+    assert.match(crossOriginStatus.headers.get('cache-control') || '', /no-store/);
+
+    const crossOriginNote = await fetch(`${baseUrl}/api/properties/enquiries/admin/${validId}/notes`, {
+      method: 'POST',
+      headers: crossOriginHeaders,
+      body: JSON.stringify({ message: 'Internal follow-up' }),
+    });
+    assert.equal(crossOriginNote.status, 403);
+    assert.match(crossOriginNote.headers.get('cache-control') || '', /no-store/);
+
+    const invalidStatusId = await fetch(`${baseUrl}/api/properties/enquiries/admin/not-a-uuid/status`, {
+      method: 'PATCH',
+      headers: sameOriginHeaders,
+      body: JSON.stringify({ status: 'Contacted' }),
+    });
+    assert.equal(invalidStatusId.status, 400);
+    assert.match(invalidStatusId.headers.get('cache-control') || '', /no-store/);
+
+    const invalidNoteId = await fetch(`${baseUrl}/api/properties/enquiries/admin/not-a-uuid/notes`, {
+      method: 'POST',
+      headers: sameOriginHeaders,
+      body: JSON.stringify({ message: 'Internal follow-up' }),
+    });
+    assert.equal(invalidNoteId.status, 400);
+    assert.match(invalidNoteId.headers.get('cache-control') || '', /no-store/);
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
+
+test('admin enquiry mutations reject invalid status and blank notes before opening a transaction', async () => {
+  await withPropertyServer(async (baseUrl, poolState) => {
+    const validId = '123e4567-e89b-42d3-a456-426614174000';
+    const headers = {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+    };
+
+    const invalidStatus = await fetch(`${baseUrl}/api/properties/enquiries/admin/${validId}/status`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'Delete Everything' }),
+    });
+    assert.equal(invalidStatus.status, 400);
+
+    const blankNote = await fetch(`${baseUrl}/api/properties/enquiries/admin/${validId}/notes`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ message: '   ' }),
+    });
+    assert.equal(blankNote.status, 400);
+    assert.equal(poolState.getConnectCalls(), 0);
+  });
+});
 
 test('property create and update roll back when their audit records cannot be written', async () => {
   const adminUser = {
@@ -781,6 +1055,73 @@ test('admin enquiry CSV export validates filters and returns a no-store CSV for 
   });
 });
 
+test('admin enquiry CSV export fails closed when its audit record cannot be written', async () => {
+  await withPropertyServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/admin/export.csv`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 503);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+    assert.match(response.headers.get('content-type') || '', /application\/json/);
+    assert.equal((await response.text()).includes('"Name","Phone"'), false);
+  }, true);
+});
+
+test('admin enquiry CSV export neutralizes spreadsheet formula cells', async () => {
+  const adminUser = {
+    id: '123e4567-e89b-42d3-a456-426614174099',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [adminUser], rowCount: 1 };
+      if (sql.includes('SELECT l.name')) return {
+        rows: [{
+          name: '=HYPERLINK("https://example.test")',
+          phone: '  +cmd|/C calc',
+          source: 'contact_form',
+          service_required: '@SUM(1,1)',
+          location: 'Noida',
+          budget: '-1',
+          status: 'New',
+          created_at: new Date('2026-12-18T00:00:00.000Z'),
+        }],
+        rowCount: 1,
+      };
+      return { rows: [], rowCount: 1 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CSV export test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/admin/export.csv`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 200);
+    const csv = await response.text();
+    assert.ok(csv.includes(`"'=HYPERLINK(""https://example.test"")"`));
+    assert.ok(csv.includes("'  +cmd|/C calc"));
+    assert.ok(csv.includes('"\'@SUM(1,1)"'));
+    assert.ok(csv.includes('"\'-1"'));
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('public lead endpoints enforce independent five-attempt windows before payload validation', async () => {
   const pool = {
     connect: async () => {
@@ -899,6 +1240,371 @@ test('AI lead capture returns the existing recent lead without inserting duplica
     assert.equal(statements.some((sql) => sql.includes('INSERT INTO leads')), false);
     assert.equal(statements.some((sql) => sql.includes('INSERT INTO lead_messages')), false);
     assert.equal(released, true, 'the transaction connection must be released for duplicate submissions');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('non-admin accounts cannot read or mutate the admin property inventory', async () => {
+  let authenticationLookups = 0;
+  let transactionAttempts = 0;
+  const providerRow = {
+    id: '323e4567-e89b-42d3-a456-426614174002',
+    email: 'provider@example.test',
+    full_name: 'Test Provider',
+    phone: null,
+    company_name: null,
+    role: 'provider',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) {
+        authenticationLookups += 1;
+        return { rows: [providerRow] };
+      }
+      throw new Error('Non-admin request must not reach the property inventory query');
+    },
+    connect: async () => {
+      transactionAttempts += 1;
+      throw new Error('Non-admin request must not open a property mutation transaction');
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const inventory = await fetch(`${baseUrl}/api/properties/admin`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=provider-session` },
+    });
+    assert.equal(inventory.status, 403);
+    assert.match(inventory.headers.get('cache-control') || '', /no-store/);
+    assert.equal(authenticationLookups, 1);
+
+    const mutation = await fetch(`${baseUrl}/api/properties`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=provider-session`,
+      },
+      body: JSON.stringify({ property: propertyInput }),
+    });
+    assert.equal(mutation.status, 403);
+    assert.match(mutation.headers.get('cache-control') || '', /no-store/);
+    assert.equal(authenticationLookups, 2);
+    assert.equal(transactionAttempts, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('property create returns a non-cacheable service error when the database connection is unavailable', async () => {
+  const adminUser = {
+    id: '123e4567-e89b-42d3-a456-426614174099',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  let connectionAttempts = 0;
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions')
+      ? { rows: [adminUser], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('Database connection unavailable');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ property: propertyInput }),
+    });
+    assert.equal(response.status, 503);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+    assert.deepEqual(await response.json(), { error: 'Unable to create property.' });
+    assert.equal(connectionAttempts, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('property update and delete return non-cacheable service errors when database connections are unavailable', async () => {
+  const adminUser = {
+    id: '123e4567-e89b-42d3-a456-426614174099',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  let connectionAttempts = 0;
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions')
+      ? { rows: [adminUser], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('Database connection unavailable');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const propertyId = '123e4567-e89b-42d3-a456-426614174000';
+  const headers = {
+    'Content-Type': 'application/json',
+    Origin: baseUrl,
+    Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+  };
+  try {
+    const update = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ property: propertyInput }),
+    });
+    assert.equal(update.status, 503);
+    assert.match(update.headers.get('cache-control') || '', /no-store/);
+    assert.deepEqual(await update.json(), { error: 'Unable to update property.' });
+
+    const remove = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+      method: 'DELETE',
+      headers: { Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(remove.status, 503);
+    assert.match(remove.headers.get('cache-control') || '', /no-store/);
+    assert.deepEqual(await remove.json(), { error: 'Unable to delete property.' });
+    assert.equal(connectionAttempts, 2);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('property update and delete roll back and release connections when the listing does not exist', async () => {
+  const statements: string[] = [];
+  let releases = 0;
+  const adminUser = {
+    id: '123e4567-e89b-42d3-a456-426614174099',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql.replace(/\s+/g, ' ').trim());
+      if (sql.includes('UPDATE property_listings')) return { rows: [], rowCount: 0 };
+      if (sql.includes('DELETE FROM property_listings')) return { rows: [], rowCount: 0 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releases += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions')
+      ? { rows: [adminUser], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const propertyId = '123e4567-e89b-42d3-a456-426614174000';
+  const headers = {
+    'Content-Type': 'application/json',
+    Origin: baseUrl,
+    Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+  };
+
+  try {
+    const update = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ property: propertyInput }),
+    });
+    assert.equal(update.status, 404);
+    assert.match(update.headers.get('cache-control') || '', /no-store/);
+    assert.deepEqual(await update.json(), { error: 'Property not found.' });
+
+    const remove = await fetch(`${baseUrl}/api/properties/${propertyId}`, {
+      method: 'DELETE',
+      headers: { Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(remove.status, 404);
+    assert.match(remove.headers.get('cache-control') || '', /no-store/);
+    assert.deepEqual(await remove.json(), { error: 'Property not found.' });
+
+    assert.equal(statements.filter((sql) => sql === 'BEGIN').length, 2);
+    assert.equal(statements.filter((sql) => sql === 'ROLLBACK').length, 2);
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(statements.some((sql) => sql.includes('INSERT INTO audit_log')), false);
+    assert.equal(releases, 2);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('admin enquiry status and note changes roll back when audit logging fails', async () => {
+  const statements: string[] = [];
+  let releaseCount = 0;
+  const adminRow = {
+    id: '223e4567-e89b-42d3-a456-426614174001',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [adminRow], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    },
+    connect: async () => ({
+      query: async (sql: string) => {
+        statements.push(sql);
+        if (sql.includes('UPDATE leads')) {
+          return { rows: [{ id: '123e4567-e89b-42d3-a456-426614174000', status: 'Contacted' }], rowCount: 1 };
+        }
+        if (sql.includes('INSERT INTO lead_messages')) {
+          return { rows: [{ created_at: new Date('2026-12-23T00:00:00.000Z') }], rowCount: 1 };
+        }
+        if (sql.includes('INSERT INTO audit_log')) throw new Error('Simulated audit write failure');
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => { releaseCount += 1; },
+    }),
+  } as unknown as Pool;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const leadId = '123e4567-e89b-42d3-a456-426614174000';
+  const headers = {
+    'Content-Type': 'application/json',
+    Origin: baseUrl,
+    Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+  };
+
+  try {
+    const statusResponse = await fetch(`${baseUrl}/api/properties/enquiries/admin/${leadId}/status`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'Qualified' }),
+    });
+    assert.equal(statusResponse.status, 503);
+    assert.equal(statusResponse.headers.get('cache-control'), 'no-store');
+
+    const noteResponse = await fetch(`${baseUrl}/api/properties/enquiries/admin/${leadId}/notes`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ message: 'Follow up with the customer.' }),
+    });
+    assert.equal(noteResponse.status, 503);
+    assert.equal(noteResponse.headers.get('cache-control'), 'no-store');
+
+    assert.equal(statements.filter((sql) => sql === 'BEGIN').length, 2);
+    assert.equal(statements.filter((sql) => sql === 'ROLLBACK').length, 2);
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(statements.filter((sql) => sql.includes('INSERT INTO audit_log')).length, 2);
+    assert.equal(statements.filter((sql) => sql.includes('INSERT INTO lead_messages')).length, 1);
+    assert.equal(releaseCount, 2);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('public enquiry and lead endpoints reject oversized fields and chat history instead of truncating', async () => {
+  let connectCalls = 0;
+  const pool = {
+    query: async () => ({ rows: [{ hit_count: 1 }], rowCount: 1 }),
+    connect: async () => { connectCalls += 1; throw new Error('Invalid lead input must not reach database writes'); },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const validLead = { name: 'Test Buyer', phone: '9876543210', serviceRequired: 'Industrial property', location: 'Noida', message: 'Interested' };
+  const cases = [
+    { path: '/api/properties/enquiries', body: { enquiry: { ...validLead, message: 'x'.repeat(2001) } } },
+    { path: '/api/properties/contact-leads', body: { lead: { ...validLead, location: 'x'.repeat(241) } } },
+    { path: '/api/properties/ai-leads', body: { lead: { ...validLead, chatHistory: Array(21).fill({ sender: 'user', message: 'hello' }) } } },
+    { path: '/api/properties/ai-leads', body: { lead: { ...validLead, chatHistory: [{ sender: 'user', message: 'x'.repeat(2001) }] } } },
+  ];
+  try {
+    for (const item of cases) {
+      const response = await fetch(`${baseUrl}${item.path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+        body: JSON.stringify(item.body),
+      });
+      assert.equal(response.status, 400, `Expected oversized input to be rejected for ${item.path}`);
+    }
+    assert.equal(connectCalls, 0, 'invalid lead fields must be rejected before opening a write connection');
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

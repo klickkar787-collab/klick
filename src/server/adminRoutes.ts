@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { hashPassword } from './authCrypto.ts';
 import { requireAuthenticated } from './authRoutes.ts';
 import { getRuntimeDatabaseTargetStatus } from './runtimeDatabaseTarget.ts';
+import { validatePersistedAppSettings } from './settingsValidation.ts';
 
 type DbUser = {
   id: string;
@@ -83,6 +84,67 @@ export function createAdminRouter(pool: Pool | null): Router {
     }
   });
 
+  const companySettingsKey = 'admin.company_settings';
+
+  // Company and banking settings are visible only to authenticated administrators.
+  router.get('/settings', async (_req: Request, res: Response) => {
+    if (!pool) return res.status(503).json({ error: 'Settings storage is temporarily unavailable.' });
+    try {
+      const result = await pool.query<{ setting_value: unknown }>(
+        `SELECT setting_value FROM app_settings
+         WHERE setting_key = $1 AND visibility = 'admin'
+         LIMIT 1`,
+        [companySettingsKey],
+      );
+      if (!result.rows[0]) return res.json({ settings: null });
+      const settings = validatePersistedAppSettings(result.rows[0].setting_value);
+      if (!settings) return res.status(503).json({ error: 'Stored company settings are invalid and require administrator review.' });
+      return res.json({ settings });
+    } catch (error) {
+      console.error('Admin settings load failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to load company settings.' });
+    }
+  });
+
+  router.put('/settings', async (req: Request, res: Response) => {
+    if (!pool) return res.status(503).json({ error: 'Settings storage is temporarily unavailable.' });
+    if (!isSameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const settings = validatePersistedAppSettings(req.body?.settings);
+    if (!settings) return res.status(400).json({ error: 'Company settings contain invalid or oversized fields.' });
+
+    try {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO app_settings (setting_key, setting_value, visibility, updated_by)
+           VALUES ($1, $2::jsonb, 'admin', $3)
+           ON CONFLICT (setting_key) DO UPDATE
+           SET setting_value = EXCLUDED.setting_value,
+               visibility = 'admin',
+               updated_by = EXCLUDED.updated_by,
+               updated_at = now()`,
+          [companySettingsKey, JSON.stringify(settings), res.locals.authUser.id],
+        );
+        await client.query(
+          `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+           VALUES ($1, 'company_settings.updated', 'app_settings', $2, $3)`,
+          [res.locals.authUser.id, companySettingsKey, JSON.stringify({ integration_secrets_excluded: true })],
+        );
+        await client.query('COMMIT');
+        return res.json({ settings });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    } catch (error) {
+      console.error('Admin settings save failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to save company settings.' });
+    }
+  });
+
   router.get('/users', async (_req: Request, res: Response) => {
     if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
     try {
@@ -105,11 +167,11 @@ export function createAdminRouter(pool: Pool | null): Router {
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body?.password === 'string' ? body.password : '';
-    const phone = typeof body?.phone === 'string' ? body.phone.trim().slice(0, 40) : '';
-    const companyName = typeof body?.companyName === 'string' ? body.companyName.trim().slice(0, 160) : null;
+    const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+    const companyName = typeof body?.companyName === 'string' ? body.companyName.trim() : null;
     const role = body?.role === 'provider' || body?.role === 'customer' ? body.role : null;
 
-    if (!name || name.length > 160 || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !role) {
+    if (!name || name.length > 160 || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length > 40 || (companyName !== null && companyName.length > 160) || !role) {
       return res.status(400).json({ error: 'Enter a valid name, email, and account role.' });
     }
     if (password.length < 12 || password.length > 256) {

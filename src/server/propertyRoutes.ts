@@ -54,6 +54,25 @@ function safeText(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
+function isOptionalBoundedText(value: unknown, max: number): boolean {
+  return value === undefined || value === null || (typeof value === 'string' && value.length <= max);
+}
+
+function hasValidLeadLengths(body: Record<string, unknown>): boolean {
+  const boundedFields: Array<[string, number]> = [
+    ['name', 120], ['phone', 20], ['serviceRequired', 220],
+    ['location', 240], ['budget', 80], ['message', 2000],
+  ];
+  if (!boundedFields.every(([key, max]) => isOptionalBoundedText(body[key], max))) return false;
+  if (body.chatHistory === undefined) return true;
+  if (!Array.isArray(body.chatHistory) || body.chatHistory.length > 20) return false;
+  return body.chatHistory.every((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return true;
+    const message = (entry as Record<string, unknown>).message;
+    return isOptionalBoundedText(message, 2000);
+  });
+}
+
 function validUuid(value: unknown): value is string {
   return typeof value === 'string'
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -66,10 +85,9 @@ function validCursorTimestamp(value: unknown): value is string {
 }
 
 function safeImageUrl(value: unknown): string {
-  const raw = safeText(value, 2048);
-  if (!raw) return '';
+  if (typeof value !== 'string' || !value || value.length > 2048 || value.trim() !== value) return '';
   try {
-    const url = new URL(raw);
+    const url = new URL(value);
     return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : '';
   } catch { return ''; }
 }
@@ -77,20 +95,32 @@ function safeImageUrl(value: unknown): string {
 function parseProperty(value: unknown): PropertyInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
+  // Reject overlong values rather than silently saving a truncated version of an admin submission.
+  if (typeof raw.title !== 'string' || raw.title.length > 180
+    || typeof raw.category !== 'string' || raw.category.length > 60
+    || typeof raw.location !== 'string' || raw.location.length > 240
+    || !isOptionalBoundedText(raw.availability, 40)
+    || !isOptionalBoundedText(raw.plotArea, 120)
+    || !isOptionalBoundedText(raw.builtUpArea, 120)
+    || !isOptionalBoundedText(raw.description, MAX_TEXT)
+    || (raw.isSample !== undefined && typeof raw.isSample !== 'boolean')
+    || (raw.isPublished !== undefined && typeof raw.isPublished !== 'boolean')) return null;
   const title = safeText(raw.title, 180);
   const category = safeText(raw.category, 60);
   const location = safeText(raw.location, 240);
   const availability = safeText(raw.availability, 40) || AVAILABILITY;
   const priceValue = raw.askingPrice;
-  const askingPrice = priceValue === null || priceValue === undefined
-    || (typeof priceValue === 'string' && priceValue.trim() === '')
+  const normalizedPrice = typeof priceValue === 'string' ? priceValue.trim() : priceValue;
+  const askingPrice = normalizedPrice === null || normalizedPrice === undefined || normalizedPrice === ''
     ? null
-    : typeof priceValue === 'number' || typeof priceValue === 'string'
-      ? Number(priceValue)
-      : Number.NaN;
+    : typeof normalizedPrice === 'number'
+      ? normalizedPrice
+      : typeof normalizedPrice === 'string' && /^\d+(?:\.\d{1,2})?$/.test(normalizedPrice)
+        ? Number(normalizedPrice)
+        : Number.NaN;
   if (raw.imageUrl !== undefined && raw.imageUrl !== null
     && (typeof raw.imageUrl !== 'string' || raw.imageUrl.length > 2048)) return null;
-  const rawImageUrl = typeof raw.imageUrl === 'string' ? raw.imageUrl.trim() : '';
+  const rawImageUrl = typeof raw.imageUrl === 'string' ? raw.imageUrl : '';
   const imageUrl = safeImageUrl(rawImageUrl);
   if (raw.additionalImages !== undefined && (!Array.isArray(raw.additionalImages) || raw.additionalImages.length > MAX_IMAGES)) return null;
   const rawAdditionalImages = Array.isArray(raw.additionalImages) ? raw.additionalImages : [];
@@ -102,7 +132,8 @@ function parseProperty(value: unknown): PropertyInput | null {
   const features = rawFeatures.map((item) => safeText(item, 240));
   if (!title || !category || !CATEGORIES.has(category) || !location) return null;
   if (availability !== AVAILABILITY) return null;
-  if (askingPrice !== null && (!Number.isFinite(askingPrice) || askingPrice < 0 || askingPrice > 999999999999)) return null;
+  if (askingPrice !== null && (!Number.isFinite(askingPrice) || askingPrice < 0 || askingPrice > 999999999999
+    || Math.abs(askingPrice * 100 - Math.round(askingPrice * 100)) > 1e-7)) return null;
   if ((rawImageUrl && !imageUrl) || rawAdditionalImages.some((value, index) => safeText(value, 2048) && !additionalImages[index])) return null;
   const description = safeText(raw.description, MAX_TEXT);
   return {
@@ -166,6 +197,7 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
     }
     const body = req.body?.enquiry;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Enquiry details are required.' });
+    if (!hasValidLeadLengths(body as Record<string, unknown>)) return res.status(400).json({ error: 'Enquiry details contain invalid or oversized fields.' });
     const name = safeText(body.name, 120);
     const phone = safeText(body.phone, 20).replace(/[\s()-]/g, '').replace(/^\+91/, '');
     const serviceRequired = safeText(body.serviceRequired, 220);
@@ -214,6 +246,7 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
 
     const body = req.body?.lead;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Contact details are required.' });
+    if (!hasValidLeadLengths(body as Record<string, unknown>)) return res.status(400).json({ error: 'Contact details contain invalid or oversized fields.' });
     const name = safeText(body.name, 120);
     const phone = safeText(body.phone, 20).replace(/[\s()-]/g, '').replace(/^\+91/, '');
     const serviceRequired = safeText(body.serviceRequired, 220);
@@ -258,6 +291,7 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
 
     const body = req.body?.lead;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Lead details are required.' });
+    if (!hasValidLeadLengths(body as Record<string, unknown>)) return res.status(400).json({ error: 'Lead details contain invalid or oversized fields.' });
     const name = safeText(body.name, 120);
     const phone = safeText(body.phone, 20).replace(/[\s()-]/g, '').replace(/^\+91/, '');
     const serviceRequired = safeText(body.serviceRequired, 220);
@@ -427,10 +461,8 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
         lead.source === 'property_marketplace' ? 'Property For Sale' : lead.source === 'contact_form' ? 'Website Contact Form' : lead.source === 'ai_chat' ? 'AI Chat' : lead.source || 'Other',
         lead.service_required, lead.location, lead.budget, lead.status, lead.created_at]);
       const csv = [columns, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
-      try {
-        await pool.query(`INSERT INTO audit_log (actor_user_id, action, entity_type, metadata) VALUES ($1, 'lead.exported', 'lead', $2::jsonb)`,
-          [res.locals.authUser.id, JSON.stringify({ source, status, searchApplied: Boolean(search), rowCount: rows.length })]);
-      } catch (auditError) { console.error('Lead export audit write failed:', auditError instanceof Error ? auditError.name : 'UnknownError'); }
+      await pool.query(`INSERT INTO audit_log (actor_user_id, action, entity_type, metadata) VALUES ($1, 'lead.exported', 'lead', $2::jsonb)`,
+        [res.locals.authUser.id, JSON.stringify({ source, status, searchApplied: Boolean(search), rowCount: rows.length })]);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="klickkar-enquiries-${new Date().toISOString().slice(0, 10)}.csv"`);
       return res.send('\uFEFF' + csv);

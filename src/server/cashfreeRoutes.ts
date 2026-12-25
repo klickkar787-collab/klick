@@ -23,11 +23,15 @@ function sameOrigin(req: Request): boolean {
 export function validateCashfreePublicUrl(value: string, environment: string): string | null {
   if (environment !== 'sandbox' && environment !== 'production') return null;
   try {
-    const parsed = new URL(value.trim());
+    if (value.trim() !== value) return null;
+    const parsed = new URL(value);
     if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password
       || parsed.pathname !== '/' || parsed.search || parsed.hash) return null;
     const origin = parsed.origin;
-    if (environment === 'production' && origin !== 'https://www.klickkar.com') return null;
+    const allowedOrigin = environment === 'production'
+      ? 'https://www.klickkar.com'
+      : 'https://klickkar-security-staging.onrender.com';
+    if (origin !== allowedOrigin) return null;
     return origin;
   } catch { return null; }
 }
@@ -75,17 +79,20 @@ export function verifyCashfreeWebhookSignature(signature: string, timestamp: str
   } catch { return false; }
 }
 
-async function cashfreeFetch(config: NonNullable<ReturnType<typeof cashfreeConfig>>, path: string, init?: RequestInit) {
+export async function cashfreeFetch(config: { appId: string; secretKey: string; environment: string; publicUrl: string; baseUrl: string }, path: string, init?: RequestInit) {
+  const headers = new Headers(init?.headers);
+  // Caller-supplied headers may add metadata, but cannot replace gateway credentials or API defaults.
+  headers.set('x-client-id', config.appId);
+  headers.set('x-client-secret', config.secretKey);
+  headers.set('x-api-version', API_VERSION);
+  headers.set('Accept', 'application/json');
+  headers.set('Content-Type', 'application/json');
+
   const response = await fetch(`${config.baseUrl}${path}`, {
     ...init,
-    headers: {
-      'x-client-id': config.appId,
-      'x-client-secret': config.secretKey,
-      'x-api-version': API_VERSION,
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-      ...(init?.headers || {}),
-    },
+    headers,
+    // Never forward gateway credentials through an HTTP redirect to another origin.
+    redirect: 'error',
     signal: AbortSignal.timeout(15000),
   });
   const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
@@ -225,13 +232,13 @@ export function createCashfreeRouter(pool: Pool | null): Router {
 
   router.post('/orders', requireAuthenticated(pool), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
-    if (await isSharedRateLimited(pool, req, 'cashfree:orders', 15 * 60 * 1000, 10)) {
-      return res.status(429).json({ error: 'Too many checkout attempts. Please try again later.' });
-    }
     const user = res.locals.authUser;
     if (user.role !== 'customer') return res.status(403).json({ error: 'Customer sign-in is required to pay an invoice.' });
     const invoiceId = typeof req.body?.invoiceId === 'string' ? req.body.invoiceId.trim() : '';
     if (!UUID.test(invoiceId)) return res.status(400).json({ error: 'A valid invoice is required.' });
+    if (await isSharedRateLimited(pool, req, 'cashfree:orders', 15 * 60 * 1000, 10)) {
+      return res.status(429).json({ error: 'Too many checkout attempts. Please try again later.' });
+    }
     const config = cashfreeConfig();
     if (!config) return res.status(503).json({ error: 'Online checkout is not enabled for this environment yet.' });
 
@@ -352,13 +359,11 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     next();
   }, requireAuthenticated(pool), async (req: Request, res: Response) => {
+    const orderId = typeof req.params.orderId === 'string' ? req.params.orderId : '';
+    if (!/^kk_\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).json({ error: 'Invalid payment order reference.' });
     if (await isSharedRateLimited(pool, req, 'cashfree:verify', 10 * 60 * 1000, 30)) {
       return res.status(429).json({ error: 'Too many payment verification requests. Please try again later.' });
     }
-    const orderId = typeof req.params.orderId === 'string' ? req.params.orderId : '';
-    if (!/^kk_\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).json({ error: 'Invalid payment order reference.' });
-    const config = cashfreeConfig();
-    if (!config) return res.status(503).json({ error: 'Online checkout is not enabled for this environment.' });
     try {
       const ownership = await pool.query(
         `SELECT p.id FROM payment_records p JOIN invoices i ON i.id=p.invoice_id
@@ -367,6 +372,8 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       if (!ownership.rows[0] && res.locals.authUser.role !== 'admin') {
         return res.status(404).json({ error: 'Payment order not found for this account.' });
       }
+      const config = cashfreeConfig();
+      if (!config) return res.status(503).json({ error: 'Online checkout is not enabled for this environment.' });
       const order = await cashfreeFetch(config, `/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
       const payment = await settleVerifiedCashfreePayment(pool, orderId, order);
       const isVerifiedPaid = payment.kind === 'paid' || payment.kind === 'already_paid';
