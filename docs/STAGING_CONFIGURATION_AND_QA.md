@@ -64,7 +64,7 @@ The application also exposes `GET /readyz` for database readiness. It performs a
 The server currently sends a `Content-Security-Policy-Report-Only` header. It does not block resources; it lets browser DevTools surface compatibility reports while the site uses Google Fonts, Cashfree's hosted SDK, and approved remote CMS images. Review browser console reports on staging, identify any additional required origins, and only then propose an enforcing CSP. Do not copy broad `https:` allowances into an enforcing production policy.
 
 ## Manual browser QA still required
-- [ ] While signed in as an admin on staging, call `/api/admin/system/database-target`; require `verified` before any staging migration or deployment work. Confirm the response contains no branch IDs or connection details.
+- [ ] After the approved staging deployment, sign in with an authorized staging admin account and call `/api/admin/system/database-target`; require `verified` before database-backed QA or any migration. Confirm the response contains no branch IDs or connection details. No migration is included in this staging handoff.
 
 - [ ] In admin Company Settings, verify the database-target check reports the expected status; confirm bank account number is masked by default, reveals only on explicit action, and masks again when leaving the tab or switching admin accounts.
 - [ ] Edit a non-sensitive Company Settings field, wait for the `Saved` status, reload the admin page, and confirm the value persisted; verify a failed save is visibly reported and does not display a false `Saved` state.
