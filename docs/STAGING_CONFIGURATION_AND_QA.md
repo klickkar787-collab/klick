@@ -3,6 +3,21 @@
 Last reviewed: 2026-12-25  
 Scope: development branch and Render staging only. Production is intentionally out of scope.
 
+## Approved staging deployment handoff
+
+The owner approved deploying `work/phase2-admin-hardening` to the existing Render staging service only. This approval does not authorize production changes, PR merge, database migrations, or secret-value edits.
+
+The existing Render service was last verified with its linked branch set to `security-hardening-dev`, while the approved PR branch is `work/phase2-admin-hardening`. Do not use **Manual Deploy** while the service still tracks `security-hardening-dev`; that would deploy the wrong source.
+
+Before deployment:
+1. In the existing `klickkar-security-staging` Render web service, open **Settings** and change the linked Git branch to `work/phase2-admin-hardening`. The service has automatic deploys enabled, so saving the branch change may start a deployment automatically.
+2. Confirm the resulting deployment commit is the current PR head from `klickkar787-collab/klick`, not the old staging-branch commit.
+3. Wait for the deployment to finish successfully, then verify `/healthz` and `/readyz`. A live Render service or successful liveness check alone does not prove database readiness or the intended Neon branch.
+4. Sign in with an authorized staging admin account and verify `/api/admin/system/database-target` reports the expected branch match before any database-backed QA that depends on the target. Do not run migrations as part of this handoff.
+5. Continue with the manual browser/mobile and Cashfree sandbox checklist below. Keep production untouched and leave PR #1 Draft/Open/Unmerged.
+
+If the branch setting cannot be changed or the deployed commit does not match the PR head, stop; do not trigger a deployment of the old branch.
+
 ## Runtime configuration
 
 | Variable | Purpose | Required |
