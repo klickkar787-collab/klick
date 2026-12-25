@@ -65,15 +65,14 @@ The server currently sends a `Content-Security-Policy-Report-Only` header. It do
 
 ## Dependency reproducibility gate
 
-The current CI workflow runs `bun install --no-save`; it does not enforce a frozen lockfile. The 2026-12-25 dependency audit found that the root `bun.lock` workspace does not list the `pg` and `@types/pg` dependencies declared by `package.json`, and the locked root `esbuild` range differs from the declared range (`^0.25.0` vs `^0.28.2`).
+The dependency-lockfile drift identified on 2026-12-25 has been addressed by CI-generated lockfile regeneration; the canonical `bun.lock` is now committed on the feature branch.
 
-Before treating CI as reproducible or preparing a deployment:
-1. Use the Bun version selected by the repository's CI setup to regenerate `bun.lock` from `package.json`; do not hand-edit lockfile package graph entries.
-2. Run `bun install --frozen-lockfile` from a clean checkout and confirm it succeeds without modifying the lockfile.
-3. Only after that verification, change CI to `bun install --frozen-lockfile` and confirm both push and pull-request workflows pass.
-4. Keep this as a release gate until all three checks are complete.
+- Latest lockfile commit: `d22164f29004febb59981dc9b60794e0608ce510` (`chore: refresh Bun lockfile`).
+- Push workflow run [51813210508](https://github.com/klickkar787-collab/klick/actions/runs/51813210508) successfully ran `bun install --lockfile-only`, `bun install --frozen-lockfile`, lint, full tests, and production build. Its narrowly scoped `commit-lockfile` job committed the generated artifact.
+- The workflow grants `contents: write` only to the lockfile commit job, only for push events on `work/phase2-admin-hardening`; the verification job remains read-only.
+- A PR-event run for the resulting lockfile commit is [51813300607](https://github.com/klickkar787-collab/klick/actions/runs/51813300607), currently reported by GitHub as `action_required`. Therefore, do not mark PR-event checks on the exact latest head as passed until the required GitHub action is approved and the run completes successfully.
 
-A successful workflow using `bun install --no-save` is not evidence that the committed lockfile is consistent. Do not bypass this gate by switching to npm or by manually patching the lockfile.
+The older lockfile-drift notes and instructions to regenerate/commit the lockfile are superseded by this update. Keep the reproducibility gate closed only after the latest-head PR workflow is approved and passes; do not hand-edit `bun.lock` or bypass frozen installation.
 
 ## Manual browser QA still required
 - [ ] After the approved staging deployment, sign in with an authorized staging admin account and call `/api/admin/system/database-target`; require `verified` before database-backed QA or any migration. Confirm the response contains no branch IDs or connection details. No migration is included in this staging handoff.
