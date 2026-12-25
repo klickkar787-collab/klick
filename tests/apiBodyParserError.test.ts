@@ -86,6 +86,21 @@ test('inherited object property names are not treated as parser error types', ()
   }
 });
 
+test('non-string parser error identifiers are not coerced', () => {
+  const hostileType = {
+    toString() {
+      throw new Error('must not be called');
+    },
+  };
+  for (const type of [hostileType, Symbol('entity.parse.failed'), 400]) {
+    const error = { type };
+    const result = invoke(error, '/api/auth/login');
+    assert.equal(result.statusCode, 0);
+    assert.equal(result.body, undefined);
+    assert.equal(result.forwarded, error);
+  }
+});
+
 test('unknown API errors are passed to the next error handler', () => {
   const error = new Error('unexpected failure');
   const result = invoke(error, '/api/auth/login');
