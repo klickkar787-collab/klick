@@ -86,6 +86,14 @@ test('inherited object property names are not treated as parser error types', ()
   }
 });
 
+test('inherited parser error identifiers are not accepted', () => {
+  const error = Object.create({ type: 'entity.parse.failed' }) as object;
+  const result = invoke(error, '/api/auth/login');
+  assert.equal(result.statusCode, 0);
+  assert.equal(result.body, undefined);
+  assert.equal(result.forwarded, error);
+});
+
 test('non-string parser error identifiers are not coerced', () => {
   const hostileType = {
     toString() {
