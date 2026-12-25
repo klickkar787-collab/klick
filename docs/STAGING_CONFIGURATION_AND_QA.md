@@ -98,3 +98,12 @@ The older lockfile-drift notes and instructions to regenerate/commit the lockfil
 - A visible Telegram/enquiry-assistant UI is not proof of server-side Telegram message delivery. The current enquiry assistant explicitly saves website leads and does not send a Telegram message.
 - Gmail/Google Sheets delivery is not considered active unless a server-side integration, credentials, and an end-to-end test are verified.
 - Do not claim a booking is confirmed merely because a public enquiry was submitted.
+
+
+## Latest-head CI verification (2026-12-25)
+- Feature-branch documentation head before this refresh: `2946c784435341c5e4ed154af89c9c08e86dde00`.
+- Push workflow run [51816263157](https://github.com/klickkar787-collab/klick/actions/runs/51816263157) completed **successfully**. Frozen Bun installation, lint, full tests, production build, and the scoped lockfile artifact/commit job all completed successfully.
+- Pull-request workflow run [51816268029](https://github.com/klickkar787-collab/klick/actions/runs/51816268029) completed **successfully**. Frozen Bun installation, lint, full tests, and production build all passed; the lockfile commit job was correctly skipped for the PR event.
+- These latest-head results supersede the earlier note that PR-event verification was still pending or action-required on the prior lockfile commit.
+- Current Render staging configuration was rechecked: service `klickkar-security-staging` still tracks `security-hardening-dev`, not `work/phase2-admin-hardening`. No deploy was triggered. The owner must switch the linked branch in the Render Dashboard before the approved staging deployment can proceed.
+- PR #1 remains Draft / Open / Unmerged. No production deployment, merge, migration, or secret/environment-variable change was performed.
