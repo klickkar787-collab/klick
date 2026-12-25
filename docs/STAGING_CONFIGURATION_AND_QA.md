@@ -59,6 +59,9 @@ The server currently sends a `Content-Security-Policy-Report-Only` header. It do
 - [ ] Gallery CMS: add/edit/remove an approved image URL and verify public visibility only after approval.
 - [ ] Property CMS: create/edit/publish/unpublish and verify public property filters/details.
 - [ ] Public service details, hash navigation, browser back, and mobile layout.
+- [ ] Repeat key public and admin flows at narrow mobile widths (320px, 375px, and 390px); verify no horizontal page overflow, clipped dialogs, or inaccessible primary actions.
+- [ ] Open and close the property editor using keyboard only; verify initial focus, Tab/Shift+Tab containment, Escape behavior while not saving, and focus restoration to the invoking control.
+- [ ] Verify admin/customer/provider permissions with separate test accounts: customers cannot access admin APIs or mutate another customer's records; providers can update only assigned bookings; logout and account suspension revoke existing sessions.
 - [ ] General enquiry flow when no service is selected; verify Price on Request remains protected.
 - [ ] Contact, property enquiry, and AI lead capture; verify records appear in admin.
 - [ ] Cashfree sandbox checkout, success, failure, webhook signature, duplicate webhook, and amount mismatch.
