@@ -20,8 +20,8 @@ export const apiBodyParserError: ErrorRequestHandler = (error, req, res, next) =
   const errorType = error && typeof error === 'object' && 'type' in error
     ? String((error as { type?: unknown }).type || '')
     : '';
+  if (!Object.hasOwn(PARSER_ERRORS, errorType)) return next(error);
   const parserError = PARSER_ERRORS[errorType];
-  if (!parserError) return next(error);
 
   return res.status(parserError.status).json({ error: parserError.message });
 };
