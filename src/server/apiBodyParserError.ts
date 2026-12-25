@@ -17,8 +17,10 @@ export const apiBodyParserError: ErrorRequestHandler = (error, req, res, next) =
     return next(error);
   }
 
+  // Parser error identifiers are strings; never coerce attacker-controlled values.
   const errorType = error && typeof error === 'object' && 'type' in error
-    ? String((error as { type?: unknown }).type || '')
+    && typeof (error as { type?: unknown }).type === 'string'
+    ? (error as { type: string }).type
     : '';
   if (!Object.hasOwn(PARSER_ERRORS, errorType)) return next(error);
   const parserError = PARSER_ERRORS[errorType];
