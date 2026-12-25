@@ -31,6 +31,17 @@ jobs:
           node-version: 24
       - uses: oven-sh/setup-bun@v2
       - run: bun install --no-save
+      # Temporary bootstrap: generate the canonical lockfile with this CI Bun version.
+      - name: Regenerate Bun lockfile
+        run: bun install --lockfile-only
       - run: bun run lint
       - run: bun run test
       - run: bun run build
+      - name: Upload generated Bun lockfile for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bun-lockfile-${{ github.run_id }}
+          path: bun.lock
+          if-no-files-found: error
+          retention-days: 1
