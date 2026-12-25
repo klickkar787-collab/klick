@@ -25,12 +25,13 @@ test('runtime database target reports a match without exposing branch identifier
 });
 
 test('runtime database target fails closed when the expected branch is missing or malformed', async () => {
-  for (const expected of [undefined, '', 'production']) {
-    const { pool } = fakePool('br-falling-thunder-a14kjtu7');
+  for (const expected of [undefined, '', 'production', ' br-falling-thunder-a14kjtu7', 'br-falling-thunder-a14kjtu7 ']) {
+    const { pool, queries } = fakePool('br-falling-thunder-a14kjtu7');
     assert.deepEqual(await getRuntimeDatabaseTargetStatus(pool, expected), {
       expectedBranchConfigured: false,
       connectedToExpectedBranch: false,
     });
+    assert.equal(queries.length, 0, 'invalid expected branch must not query the runtime database');
   }
 });
 
