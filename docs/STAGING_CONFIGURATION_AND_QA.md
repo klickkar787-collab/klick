@@ -1,6 +1,6 @@
 # KlickKar staging configuration and QA handoff
 
-Last reviewed: 2026-12-20  
+Last reviewed: 2026-12-25  
 Scope: development branch and Render staging only. Production is intentionally out of scope.
 
 ## Runtime configuration
@@ -23,9 +23,9 @@ Scope: development branch and Render staging only. Production is intentionally o
 
 Do not store secrets in Git, issue comments, screenshots, or chat messages. Configure them in the Render service Environment page. Never copy production credentials into staging.
 
-### Current staging configuration audit
+### Previously recorded staging configuration audit (2026-12-20)
 
-The Render environment-variable listing exposes key names only and omits variables inherited from linked environment groups. On 2026-12-20, the direct service keys returned were `CASHFREE_APP_ID`, `CASHFREE_ENABLED`, `CASHFREE_ENV`, `CASHFREE_SECRET_KEY`, `DATABASE_URL`, `NODE_ENV`, `NPM_CONFIG_PRODUCTION`, `PUBLIC_APP_URL`, and `RATE_LIMIT_HASH_SECRET`. This confirms only that service-level keys exist; it does not verify their values, whether linked groups add other keys, or whether Cashfree sandbox checkout works. Secret values were not read or exposed.
+The Render environment-variable listing exposes key names only and omits variables inherited from linked environment groups. The last recorded audit on 2026-12-20 found these direct service keys: `CASHFREE_APP_ID`, `CASHFREE_ENABLED`, `CASHFREE_ENV`, `CASHFREE_SECRET_KEY`, `DATABASE_URL`, `NODE_ENV`, `NPM_CONFIG_PRODUCTION`, `PUBLIC_APP_URL`, and `RATE_LIMIT_HASH_SECRET`. This is a historical snapshot, not a current verification of the staging service. It confirms only that those service-level key names existed at that time; it does not verify their values, whether linked groups add other keys, or whether Cashfree sandbox checkout works. Recheck the current Render configuration during staging QA. Secret values were not read or exposed.
 
 Cashfree remains unverified end-to-end until the staging values are checked in Render and sandbox checkout/webhook flows pass. The server intentionally leaves Cashfree unavailable if any required setting is missing or invalid. Gemini is optional; without `GEMINI_API_KEY`, the assistant uses its rule-based fallback.
 
@@ -35,7 +35,7 @@ Cashfree remains unverified end-to-end until the staging values are checked in R
 - Application runtime uses `DATABASE_URL`; schema migrations should prefer `DATABASE_URL_DIRECT`.
 - Before running a migration, verify the selected Neon project, branch and database. Never run staging migration commands against production.
 - Do not seed invented service, testimonial, client, property, or gallery content. Admin-approved business data must come from the owner.
-- The Neon development branch `br-falling-thunder-a14kjtu7` is READY and its application tables are present. A read-only SQL query to that branch succeeded. The inspected services, site content, property listings, leads, user accounts, bookings, invoices, quotations, and payment records tables currently contain zero rows. This is development-branch data only and does not establish production state.
+- The last recorded Neon development-branch inspection (2026-12-20) found branch `br-falling-thunder-a14kjtu7` READY and its application tables present. A read-only SQL query to that branch succeeded. At that inspection, the services, site content, property listings, leads, user accounts, bookings, invoices, quotations, and payment records tables contained zero rows. This is a historical development-branch snapshot only; recheck before relying on it and do not infer production state.
 - The actual target branch of Render's secret `DATABASE_URL` is not independently verified until the authenticated admin diagnostic `GET /api/admin/system/database-target` returns `status: verified`. The diagnostic compares `current_setting('neon.branch_id', true)` from the application pool against `KLICKKAR_EXPECTED_NEON_BRANCH_ID`; it returns only configured/match booleans and never returns either branch ID or a connection string. Configure the expected branch ID in the Render web service environment. A missing/malformed expected ID, mismatch, or database error fails closed. Do not infer the runtime target from the variable name or expose the `DATABASE_URL` value. A successful direct query to Neon proves the Neon branch is reachable through its connector, not that Render is connected to it.
 
 ## Render health check
