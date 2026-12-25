@@ -76,6 +76,16 @@ test('API path matching does not include similarly prefixed non-API routes', () 
   assert.equal(result.forwarded, error);
 });
 
+test('inherited object property names are not treated as parser error types', () => {
+  for (const type of ['__proto__', 'constructor', 'toString']) {
+    const error = { type };
+    const result = invoke(error, '/api/auth/login');
+    assert.equal(result.statusCode, 0, type);
+    assert.equal(result.body, undefined, type);
+    assert.equal(result.forwarded, error, type);
+  }
+});
+
 test('unknown API errors are passed to the next error handler', () => {
   const error = new Error('unexpected failure');
   const result = invoke(error, '/api/auth/login');
