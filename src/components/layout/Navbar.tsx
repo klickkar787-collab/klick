@@ -245,6 +245,7 @@ export const Navbar: React.FC = () => {
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
+                aria-current={activeNav === item.id ? 'page' : undefined}
                 className={`w-full text-left text-xs xl:text-sm font-semibold transition-all px-3 py-2.5 rounded-lg whitespace-nowrap cursor-pointer ${
                   activeNav === item.id
                     ? 'text-blue-700 bg-blue-50 font-bold border-l-4 border-blue-600'
@@ -343,6 +344,7 @@ export const Navbar: React.FC = () => {
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
+                aria-current={activeNav === item.id ? 'page' : undefined}
                 className={`w-full text-left px-3 py-2.5 text-xs font-semibold rounded-lg cursor-pointer flex items-center justify-between ${
                   activeNav === item.id
                     ? 'bg-blue-600 text-white font-bold'
