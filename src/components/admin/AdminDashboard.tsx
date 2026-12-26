@@ -226,6 +226,7 @@ export const AdminDashboard: React.FC = () => {
   const [testimonialsDraft, setTestimonialsDraft] = useState<SiteTestimonial[]>(siteContent.testimonials ?? []);
   const [clientsDraft, setClientsDraft] = useState<SiteClient[]>(siteContent.clients ?? []);
   const [galleryDraft, setGalleryDraft] = useState<SiteGalleryItem[]>(siteContent.galleryItems ?? []);
+  const [galleryPreviewErrors, setGalleryPreviewErrors] = useState<Record<string, string>>({});
   const [galleryValidationError, setGalleryValidationError] = useState('');
   const [contentValidationError, setContentValidationError] = useState('');
   const [contentSavedMsg, setContentSavedMsg] = useState(false);
@@ -594,6 +595,14 @@ export const AdminDashboard: React.FC = () => {
   };
 
   const updateGalleryDraft = (index: number, patch: Partial<SiteGalleryItem>) => {
+    const currentItem = galleryDraft[index];
+    if (currentItem && patch.imageUrl !== undefined && patch.imageUrl !== currentItem.imageUrl) {
+      setGalleryPreviewErrors((errors) => {
+        const next = { ...errors };
+        delete next[currentItem.id];
+        return next;
+      });
+    }
     setGalleryDraft((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
   };
 
@@ -619,6 +628,10 @@ export const AdminDashboard: React.FC = () => {
     }
     if (invalidImage) {
       setGalleryValidationError('Use a valid public HTTPS image URL for every gallery item.');
+      return;
+    }
+    if (galleryItems.some((item) => item.active !== false && galleryPreviewErrors[item.id])) {
+      setGalleryValidationError('At least one published image could not be loaded. Use a public direct HTTPS image URL; Google Drive sharing links may not work as image sources.');
       return;
     }
     if (galleryItems.length > 100) {
@@ -1265,7 +1278,29 @@ export const AdminDashboard: React.FC = () => {
                   <input aria-label="Public HTTPS image URL" type="url" maxLength={2048} value={item.imageUrl} onChange={(e) => updateGalleryDraft(index, { imageUrl: e.target.value })} placeholder="https://… public image URL" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                   <textarea aria-label="Project description" rows={2} value={item.description ?? ''} onChange={(e) => updateGalleryDraft(index, { description: e.target.value })} placeholder="Short project description (optional)" maxLength={2000} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                   <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={item.active !== false} onChange={(e) => updateGalleryDraft(index, { active: e.target.checked })} /> Published on website</label>
-                  {item.imageUrl.startsWith('https://') && <img src={item.imageUrl} alt={item.title || 'Gallery preview'} loading="lazy" className="max-h-40 w-full rounded-lg bg-slate-100 object-cover" />}
+                  {item.imageUrl.startsWith('https://') && (
+                    <div className="space-y-1">
+                      <img
+                        src={item.imageUrl}
+                        alt={item.title || 'Gallery preview'}
+                        loading="lazy"
+                        onLoad={() => setGalleryPreviewErrors((errors) => {
+                          if (!errors[item.id]) return errors;
+                          const next = { ...errors };
+                          delete next[item.id];
+                          return next;
+                        })}
+                        onError={() => setGalleryPreviewErrors((errors) => ({
+                          ...errors,
+                          [item.id]: 'Image preview failed to load. Check public access and use a direct HTTPS image URL.',
+                        }))}
+                        className="max-h-40 w-full rounded-lg bg-slate-100 object-cover"
+                      />
+                      {galleryPreviewErrors[item.id] && (
+                        <p role="alert" className="text-[11px] font-medium text-rose-700">{galleryPreviewErrors[item.id]}</p>
+                      )}
+                    </div>
+                  )}
                 </section>
               ))}
             </div>
