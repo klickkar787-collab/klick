@@ -291,8 +291,11 @@ export const Navbar: React.FC = () => {
       </div>
 
       {/* Mobile Drawer Menu */}
-      {mobileMenuOpen && (
-        <div id="klickkar-mobile-navigation" className="lg:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-6 shadow-xl space-y-2 max-h-[80vh] overflow-y-auto">
+      <div
+        id="klickkar-mobile-navigation"
+        hidden={!mobileMenuOpen}
+        className="lg:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-6 shadow-xl space-y-2 max-h-[80vh] overflow-y-auto"
+      >
           {/* User Status in Mobile */}
           {currentUser ? (
             <div className="bg-slate-100 p-3 rounded-xl flex items-center justify-between mb-2">
@@ -385,7 +388,6 @@ export const Navbar: React.FC = () => {
             Helpline: <a href={`tel:${settings.phone.replace(/\s+/g, '')}`} className="font-bold text-blue-600">{settings.phone}</a>
           </div>
         </div>
-      )}
     </header>
   );
 };
