@@ -237,6 +237,10 @@ export const AdminDashboard: React.FC = () => {
     setTestimonialsDraft(siteContent.testimonials ?? []);
     setClientsDraft(siteContent.clients ?? []);
     setGalleryDraft(siteContent.galleryItems ?? []);
+    // A refreshed CMS payload may reuse gallery IDs with changed image URLs.
+    // Clear prior preview results so Save cannot trust a stale successful load.
+    setGalleryPreviewErrors({});
+    setGalleryPreviewStatuses({});
   }, [siteContent]);
 
   // User RBAC Management States
