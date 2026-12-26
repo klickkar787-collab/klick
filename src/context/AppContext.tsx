@@ -123,6 +123,7 @@ interface AppContextType {
   deleteProperty: (id: string) => Promise<void>;
 
   // Data & Dynamic CMS
+  cmsLoaded: boolean;
   cmsSaveStatus: 'idle' | 'saving' | 'saved' | 'error';
   cmsSaveError: string;
   retryCmsSave: () => void;
@@ -2339,6 +2340,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setIsAuthModalOpen,
         authModalTargetRole,
         openAuthModal,
+        cmsLoaded,
         cmsSaveStatus,
         cmsSaveError,
         retryCmsSave,
