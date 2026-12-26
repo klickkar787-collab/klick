@@ -293,7 +293,7 @@ export const Navbar: React.FC = () => {
             <button
               ref={mobileMenuToggleRef}
               type="button"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-2 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
