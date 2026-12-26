@@ -1642,11 +1642,15 @@ export const AdminDashboard: React.FC = () => {
                       </label>
                       <select
                         value={b.assignedProviderId || ''}
+                        disabled={['Completed', 'Cancelled', 'Rejected'].includes(b.status)}
+                        title={['Completed', 'Cancelled', 'Rejected'].includes(b.status)
+                          ? 'Provider assignment is locked for closed bookings.'
+                          : 'Assign or clear the provider for this booking.'}
                         onChange={async (e) => {
                           try { await assignProviderToBooking(b.id, e.target.value); }
                           catch (error) { window.alert(error instanceof Error ? error.message : 'Unable to assign provider.'); }
                         }}
-                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <option value="">Unassigned</option>
                         {providers.map((p) => (
