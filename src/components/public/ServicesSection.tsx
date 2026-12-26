@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 
 export const ServicesSection: React.FC = () => {
-  const { services, openBookingForService, setIsBookingModalOpen, setActiveNav } = useApp();
+  const { services, cmsLoaded, cmsSaveStatus, cmsSaveError, retryCmsSave, openBookingForService, setIsBookingModalOpen, setActiveNav } = useApp();
   const publishedServices = services.filter((service) => service.published !== false);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
@@ -88,14 +88,25 @@ export const ServicesSection: React.FC = () => {
 
         {/* Services Grid */}
         {filteredServices.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-            <h3 className="text-lg font-bold text-slate-900">{publishedServices.length === 0 ? 'Services are being updated' : 'No services in this category'}</h3>
+          <div role={!cmsLoaded && cmsSaveStatus === 'error' ? 'alert' : 'status'} className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+            <h3 className="text-lg font-bold text-slate-900">
+              {!cmsLoaded
+                ? cmsSaveStatus === 'error' ? 'Services could not be loaded' : 'Loading services...'
+                : publishedServices.length === 0 ? 'No services published yet' : 'No services in this category'}
+            </h3>
             <p className="mx-auto mt-2 max-w-xl text-sm text-slate-600">
-              {publishedServices.length === 0
-                ? 'The service catalogue will appear here when approved entries are published. You can still share a general project enquiry.'
-                : 'Try another category or view all currently published services.'}
+              {!cmsLoaded
+                ? cmsSaveStatus === 'error'
+                  ? cmsSaveError || 'Please retry loading the approved service catalogue.'
+                  : 'Loading the latest approved service catalogue.'
+                : publishedServices.length === 0
+                  ? 'The service catalogue will appear here once approved entries are published. You can still share a general project enquiry.'
+                  : 'Try another category or view all currently published services.'}
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
+              {!cmsLoaded && cmsSaveStatus === 'error' && (
+                <button type="button" onClick={retryCmsSave} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">Retry loading services</button>
+              )}
               {publishedServices.length > 0 && (
                 <button type="button" onClick={() => setSelectedCategory('All')} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">View all services</button>
               )}
