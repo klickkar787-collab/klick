@@ -78,9 +78,9 @@ export const Navbar: React.FC = () => {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs lg:fixed lg:left-0 lg:top-0 lg:bottom-0 lg:w-64 lg:overflow-y-auto lg:overflow-x-hidden lg:flex lg:flex-col lg:border-r lg:border-b-0">
       {/* Top corporate & auth banner */}
-      <div className="bg-slate-900 text-slate-300 text-xs py-1.5 px-4 hidden md:block lg:hidden">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-4">
+      <div className="bg-slate-900 text-slate-300 text-xs py-1.5 px-4 hidden md:block">
+        <div className="max-w-7xl mx-auto flex items-center justify-between lg:flex-col lg:items-stretch lg:gap-3">
+          <div className="flex items-center gap-4 lg:flex-col lg:items-start lg:gap-1">
             <span className="flex items-center gap-1.5 text-slate-200">
               <ShieldCheck className="w-3.5 h-3.5 text-blue-400" />
               <span>Mitaksh Infra (OPC) Pvt Ltd</span>
@@ -92,7 +92,7 @@ export const Navbar: React.FC = () => {
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 lg:flex-col lg:items-stretch lg:gap-2">
             {/* Customer Tracking Shortcut */}
             <button
               onClick={handleTrackOrCustomerPortal}
