@@ -74,8 +74,8 @@ export const Navbar: React.FC = () => {
     }
     setActiveNav(id);
     setMobileMenuOpen(false);
-    // Return keyboard focus to the menu toggle before the drawer becomes hidden.
-    mobileMenuToggleRef.current?.focus();
+    // Restore focus only when closing the mobile drawer; the toggle is hidden on desktop.
+    if (mobileMenuOpen) mobileMenuToggleRef.current?.focus();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
