@@ -92,7 +92,9 @@ const AppContent: React.FC = () => {
       </main>
 
       {/* Corporate Statutory Footer */}
-      <div className="lg:ml-64">\n        <Footer />\n      </div>
+      <div className="lg:ml-64">
+        <Footer />
+      </div>
 
       {/* Modals & Floating Widgets */}
       <WhatsAppWidget />
