@@ -1287,6 +1287,7 @@ export const AdminDashboard: React.FC = () => {
                   {item.imageUrl.startsWith('https://') && (
                     <div className="space-y-1">
                       <img
+                        key={`${item.id}:${item.imageUrl}`}
                         src={item.imageUrl}
                         alt={item.title || 'Gallery preview'}
                         loading="eager"
