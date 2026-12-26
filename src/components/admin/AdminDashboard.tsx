@@ -1568,9 +1568,14 @@ export const AdminDashboard: React.FC = () => {
                 <option value="All">All Statuses</option>
                 <option value="Requested">Requested</option>
                 <option value="Under Review">Under Review</option>
+                <option value="Quote Sent">Quote Sent</option>
+                <option value="Accepted">Accepted</option>
                 <option value="Scheduled">Scheduled</option>
                 <option value="In Progress">In Progress</option>
+                <option value="Awaiting Information">Awaiting Information</option>
                 <option value="Completed">Completed</option>
+                <option value="Cancelled">Cancelled</option>
+                <option value="Rejected">Rejected</option>
               </select>
             </div>
           </div>
@@ -1670,8 +1675,10 @@ export const AdminDashboard: React.FC = () => {
                         <option value="Quote Sent">Quote Sent</option>
                         <option value="Accepted">Accepted</option>
                         <option value="In Progress">In Progress</option>
+                        <option value="Awaiting Information">Awaiting Information</option>
                         <option value="Completed">Completed</option>
                         <option value="Cancelled">Cancelled</option>
+                        <option value="Rejected">Rejected</option>
                       </select>
                     </div>
 
