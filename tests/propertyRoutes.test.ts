@@ -1546,6 +1546,14 @@ test('admin enquiry status and note changes roll back when audit logging fails',
   };
 
   try {
+    const convertStatusResponse = await fetch(`${baseUrl}/api/properties/enquiries/admin/${leadId}/status`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'Converted' }),
+    });
+    assert.equal(convertStatusResponse.status, 400);
+    assert.deepEqual(await convertStatusResponse.json(), { error: 'Invalid lead status.' });
+
     const statusResponse = await fetch(`${baseUrl}/api/properties/enquiries/admin/${leadId}/status`, {
       method: 'PATCH',
       headers,
