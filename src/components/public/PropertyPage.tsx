@@ -37,6 +37,7 @@ export const PropertyPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const detailsDialogRef = useRef<HTMLDivElement>(null);
   const enquiryDialogRef = useRef<HTMLDivElement>(null);
+  const dialogOpenerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!selected && !enquiry) return undefined;
@@ -52,9 +53,15 @@ export const PropertyPage: React.FC = () => {
   // Keep keyboard focus inside the active public dialog and return it to the opener.
   useEffect(() => {
     const dialog = enquiry ? enquiryDialogRef.current : selected ? detailsDialogRef.current : null;
-    if (!dialog) return undefined;
+    if (!dialog) {
+      if (dialogOpenerRef.current?.isConnected) dialogOpenerRef.current.focus();
+      dialogOpenerRef.current = null;
+      return undefined;
+    }
 
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!dialogOpenerRef.current) {
+      dialogOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
     const focusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
     const getFocusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector))
       .filter((element) => !element.hidden && element.getAttribute('aria-hidden') !== 'true');
@@ -81,10 +88,7 @@ export const PropertyPage: React.FC = () => {
     };
 
     window.addEventListener('keydown', handleDialogTab);
-    return () => {
-      window.removeEventListener('keydown', handleDialogTab);
-      if (!enquiry && !selected && previousFocus?.isConnected) previousFocus.focus();
-    };
+    return () => window.removeEventListener('keydown', handleDialogTab);
   }, [selected, enquiry, success]);
 
   const visible = useMemo(() => properties.filter((property) => {
