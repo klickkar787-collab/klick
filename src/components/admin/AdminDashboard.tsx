@@ -227,6 +227,7 @@ export const AdminDashboard: React.FC = () => {
   const [clientsDraft, setClientsDraft] = useState<SiteClient[]>(siteContent.clients ?? []);
   const [galleryDraft, setGalleryDraft] = useState<SiteGalleryItem[]>(siteContent.galleryItems ?? []);
   const [galleryPreviewErrors, setGalleryPreviewErrors] = useState<Record<string, string>>({});
+  const [galleryPreviewStatuses, setGalleryPreviewStatuses] = useState<Record<string, 'loaded' | 'error'>>({});
   const [galleryValidationError, setGalleryValidationError] = useState('');
   const [contentValidationError, setContentValidationError] = useState('');
   const [contentSavedMsg, setContentSavedMsg] = useState(false);
@@ -602,6 +603,11 @@ export const AdminDashboard: React.FC = () => {
         delete next[currentItem.id];
         return next;
       });
+      setGalleryPreviewStatuses((statuses) => {
+        const next = { ...statuses };
+        delete next[currentItem.id];
+        return next;
+      });
     }
     setGalleryDraft((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
   };
@@ -630,8 +636,8 @@ export const AdminDashboard: React.FC = () => {
       setGalleryValidationError('Use a valid public HTTPS image URL for every gallery item.');
       return;
     }
-    if (galleryItems.some((item) => item.active !== false && galleryPreviewErrors[item.id])) {
-      setGalleryValidationError('At least one published image could not be loaded. Use a public direct HTTPS image URL; Google Drive sharing links may not work as image sources.');
+    if (galleryItems.some((item) => item.active !== false && galleryPreviewStatuses[item.id] !== 'loaded')) {
+      setGalleryValidationError('Wait until every published image preview has loaded successfully. If a preview fails, use a public direct HTTPS image URL; Google Drive sharing links may not work as image sources.');
       return;
     }
     if (galleryItems.length > 100) {
@@ -1283,17 +1289,23 @@ export const AdminDashboard: React.FC = () => {
                       <img
                         src={item.imageUrl}
                         alt={item.title || 'Gallery preview'}
-                        loading="lazy"
-                        onLoad={() => setGalleryPreviewErrors((errors) => {
+                        loading="eager"
+                        onLoad={() => {
+                          setGalleryPreviewStatuses((statuses) => ({ ...statuses, [item.id]: 'loaded' }));
+                          setGalleryPreviewErrors((errors) => {
                           if (!errors[item.id]) return errors;
                           const next = { ...errors };
                           delete next[item.id];
                           return next;
-                        })}
-                        onError={() => setGalleryPreviewErrors((errors) => ({
-                          ...errors,
-                          [item.id]: 'Image preview failed to load. Check public access and use a direct HTTPS image URL.',
-                        }))}
+                          });
+                        }}
+                        onError={() => {
+                          setGalleryPreviewStatuses((statuses) => ({ ...statuses, [item.id]: 'error' }));
+                          setGalleryPreviewErrors((errors) => ({
+                            ...errors,
+                            [item.id]: 'Image preview failed to load. Check public access and use a direct HTTPS image URL.',
+                          }));
+                        }}
                         className="max-h-40 w-full rounded-lg bg-slate-100 object-cover"
                       />
                       {galleryPreviewErrors[item.id] && (
