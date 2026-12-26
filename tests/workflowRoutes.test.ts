@@ -1545,7 +1545,7 @@ test('admin provider assignment moves a pending booking to Under Review and audi
     const update = calls.find((call) => call.sql.includes('UPDATE bookings SET assigned_provider_id'));
     assert.deepEqual(update?.values, [
       bookingId, providerId, 'Under Review',
-      { source: 'website', statusNotes: 'Provider Provider One assigned to this booking.' },
+      JSON.stringify({ source: 'website', statusNotes: 'Provider Provider One assigned to this booking.' }),
     ]);
     assert.ok(calls.some((call) => call.sql.includes("'booking.provider_assigned'")));
     assert.ok(calls.some((call) => call.sql === 'COMMIT'));
