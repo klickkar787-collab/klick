@@ -33,7 +33,7 @@ const AppContent: React.FC = () => {
       <Navbar />
 
       {/* Main Content routing based on activeNav */}
-      <main className="flex-1 lg:ml-64">
+      <main className="flex-1">
         {activeNav === 'customer-portal' ? (
           <Suspense fallback={null}><CustomerPortal /></Suspense>
         ) : activeNav === 'portal' ? (
@@ -92,9 +92,7 @@ const AppContent: React.FC = () => {
       </main>
 
       {/* Corporate Statutory Footer */}
-      <div className="lg:ml-64">
-        <Footer />
-      </div>
+      <Footer />
 
       {/* Modals & Floating Widgets */}
       <WhatsAppWidget />
