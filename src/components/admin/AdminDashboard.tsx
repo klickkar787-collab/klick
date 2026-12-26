@@ -344,7 +344,7 @@ export const AdminDashboard: React.FC = () => {
     .reduce((acc, inv) => acc + inv.grandTotal, 0);
 
   const activeBookingsCount = bookings.filter(
-    (b) => b.status !== 'Completed' && b.status !== 'Cancelled'
+    (b) => !['Completed', 'Cancelled', 'Rejected'].includes(b.status)
   ).length;
 
   const knownLeadPhones = new Set(
