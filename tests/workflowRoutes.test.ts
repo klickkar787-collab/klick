@@ -1423,3 +1423,61 @@ test('customers cannot reject another customer quotation', async () => {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('provider assignment rejects completed bookings before looking up a provider', async () => {
+  const adminId = '923e4567-e89b-42d3-a456-426614174008';
+  const adminRow = {
+    id: adminId, email: 'admin@example.test', full_name: 'Test Admin',
+    phone: '+919876543215', company_name: null, role: 'admin', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const bookingId = '123e4567-e89b-42d3-a456-426614174000';
+  const calls: string[] = [];
+  const client = {
+    query: async (sql: string) => {
+      calls.push(sql);
+      if (sql.includes('SELECT id,status,metadata FROM bookings')) {
+        return { rows: [{ id: bookingId, status: 'Completed', metadata: {} }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 } : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/workflows/bookings/${bookingId}/assign-provider`, {
+      method: 'PATCH',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: baseUrl,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ providerId: '823e4567-e89b-42d3-a456-426614174007' }),
+    });
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), {
+      error: 'Providers cannot be assigned to completed, cancelled or rejected bookings.',
+    });
+    assert.ok(calls.includes('BEGIN'));
+    assert.ok(calls.includes('ROLLBACK'));
+    assert.equal(calls.some((sql) => sql.includes('SELECT user_id FROM service_providers')), false);
+    assert.equal(calls.some((sql) => sql.includes('UPDATE bookings SET assigned_provider_id')), false);
+    assert.equal(calls.includes('COMMIT'), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
