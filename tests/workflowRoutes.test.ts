@@ -311,7 +311,7 @@ test('providers cannot infer another provider booking state through status trans
       if (sql.includes('SELECT user_id FROM service_providers')) return { rows: [{ user_id: otherProviderUserId }], rowCount: 1 };
       if (sql.includes('FROM user_accounts')) return { rows: [{ id: otherProviderUserId }], rowCount: 1 };
       if (sql.includes('SELECT id,display_name,user_id FROM service_providers')) {
-        return { rows: [{ id: '823e4567-e89b-42d3-a456-426614174007', user_id: providerUserId }], rowCount: 1 };
+        return { rows: [{ id: '823e4567-e89b-42d3-a456-426614174007', user_id: otherProviderUserId }], rowCount: 1 };
       }
       return { rows: [], rowCount: 0 };
     },
