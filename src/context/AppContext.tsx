@@ -124,6 +124,7 @@ interface AppContextType {
 
   // Data & Dynamic CMS
   cmsSaveStatus: 'idle' | 'saving' | 'saved' | 'error';
+  cmsSaveError: string;
   retryCmsSave: () => void;
   services: ServiceItem[];
   addService: (service: Omit<ServiceItem, 'id'>) => ServiceItem;
@@ -305,6 +306,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [activeNav]);
   const [cmsLoaded, setCmsLoaded] = useState(false);
   const [cmsSaveStatus, setCmsSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [cmsSaveError, setCmsSaveError] = useState('');
   const [cmsSaveRetry, setCmsSaveRetry] = useState(0);
   const [cmsLoadAttempt, setCmsLoadAttempt] = useState(0);
   const retryCmsSave = () => {
@@ -924,10 +926,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
         // Clear a prior load error after a successful retry; only a successful CMS response unlocks admin persistence.
         setCmsSaveStatus('idle');
+        setCmsSaveError('');
         setCmsLoaded(true);
       })
-      .catch(() => {
-        if (active) setCmsSaveStatus('error');
+      .catch((error) => {
+        if (active) {
+          setCmsSaveStatus('error');
+          setCmsSaveError(error instanceof Error ? error.message : 'CMS content could not be loaded.');
+        }
       });
     return () => { active = false; };
   }, [cmsLoadAttempt]);
@@ -946,6 +952,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const controller = new AbortController();
     let active = true;
     setCmsSaveStatus('saving');
+    setCmsSaveError('');
 
     const debounce = window.setTimeout(() => {
       cmsSaveQueue.current = cmsSaveQueue.current
@@ -968,11 +975,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (active && activeAdminUserIdRef.current === savingAdminId && version === cmsSaveVersion.current) {
             lastPersistedCmsPayloadRef.current = payload;
             setCmsSaveStatus('saved');
+            setCmsSaveError('');
           }
         })
-        .catch(() => {
+        .catch((error) => {
           if (active && activeAdminUserIdRef.current === savingAdminId && version === cmsSaveVersion.current && !controller.signal.aborted) {
             setCmsSaveStatus('error');
+            setCmsSaveError(error instanceof Error ? error.message : 'CMS save failed. Please retry.');
           }
         });
     }, 500);
@@ -2331,6 +2340,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         authModalTargetRole,
         openAuthModal,
         cmsSaveStatus,
+        cmsSaveError,
         retryCmsSave,
         properties,
         propertyLoadStatus,
