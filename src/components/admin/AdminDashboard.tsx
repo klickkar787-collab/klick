@@ -78,6 +78,7 @@ export const AdminDashboard: React.FC = () => {
   const {
     currentUser,
     cmsSaveStatus,
+    cmsSaveError,
     retryCmsSave,
     openAuthModal,
     bookings,
@@ -1236,6 +1237,11 @@ export const AdminDashboard: React.FC = () => {
             }`}>{cmsSaveStatus === 'saved' ? 'Synced' : cmsSaveStatus === 'error' ? 'Save failed' : cmsSaveStatus === 'saving' ? 'Saving…' : 'Ready'}</span>
             {cmsSaveStatus === 'error' && <button type="button" onClick={retryCmsSave} className="text-xs font-semibold text-rose-700 underline">Retry save</button>}
           </div>
+          {cmsSaveStatus === 'error' && cmsSaveError && (
+            <p role="alert" aria-live="polite" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+              <span className="font-bold">CMS sync detail:</span> {cmsSaveError}
+            </p>
+          )}
           <form onSubmit={handleSaveGallery} className="space-y-4">
             <div className="flex items-center justify-between gap-3">
               <p className="text-xs text-slate-600">Five portfolio categories: Prefabrication, Fabrication, Automation, Security and Services.</p>
