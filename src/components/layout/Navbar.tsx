@@ -221,8 +221,8 @@ export const Navbar: React.FC = () => {
       </div>
 
       {/* Main Bar with Logo & Customer Navigation */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20">
+      <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 lg:px-4 lg:flex-1">
+        <div className="flex items-center justify-between h-20 lg:h-auto lg:flex-col lg:items-stretch lg:gap-4 lg:py-5">
           {/* Official Logo */}
           <div
             onClick={() => handleNavClick('home')}
@@ -244,7 +244,7 @@ export const Navbar: React.FC = () => {
                 onClick={() => handleNavClick(item.id)}
                 className={`w-full text-left text-xs xl:text-sm font-semibold transition-all px-3 py-2.5 rounded-lg whitespace-nowrap cursor-pointer ${
                   activeNav === item.id
-                    ? 'text-blue-700 bg-blue-50 font-bold border-b-2 border-blue-600'
+                    ? 'text-blue-700 bg-blue-50 font-bold border-l-4 border-blue-600'
                     : 'text-slate-700 hover:text-blue-600 hover:bg-slate-50'
                 }`}
               >
