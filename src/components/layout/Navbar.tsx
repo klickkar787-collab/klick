@@ -76,9 +76,9 @@ export const Navbar: React.FC = () => {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs lg:fixed lg:left-0 lg:top-0 lg:bottom-0 lg:w-64 lg:overflow-y-auto lg:overflow-x-hidden lg:flex lg:flex-col lg:border-r lg:border-b-0">
       {/* Top corporate & auth banner */}
-      <div className="bg-slate-900 text-slate-300 text-xs py-1.5 px-4 hidden md:block">
+      <div className="bg-slate-900 text-slate-300 text-xs py-1.5 px-4 hidden md:block lg:hidden">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-1.5 text-slate-200">
@@ -237,12 +237,12 @@ export const Navbar: React.FC = () => {
 
           {/* Customer Interface Navigation:
               Home | About Us | Prefabrication | Fabrication | Automation | Security | Renovation | Construction | Maintenance | KlickKar Property | Contact us */}
-          <nav className="hidden lg:flex items-center gap-1 xl:gap-2 overflow-x-auto no-scrollbar py-2">
+          <nav aria-label="Main navigation" className="hidden lg:flex lg:flex-col lg:items-stretch gap-1 overflow-visible py-2">
             {navItems.map((item) => (
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
-                className={`text-xs xl:text-sm font-semibold transition-all px-2 xl:px-2.5 py-1.5 rounded-lg whitespace-nowrap cursor-pointer ${
+                className={`w-full text-left text-xs xl:text-sm font-semibold transition-all px-3 py-2.5 rounded-lg whitespace-nowrap cursor-pointer ${
                   activeNav === item.id
                     ? 'text-blue-700 bg-blue-50 font-bold border-b-2 border-blue-600'
                     : 'text-slate-700 hover:text-blue-600 hover:bg-slate-50'
@@ -254,10 +254,10 @@ export const Navbar: React.FC = () => {
           </nav>
 
           {/* Right Action: Instant Booking Button */}
-          <div className="hidden md:flex items-center shrink-0 gap-2">
+          <div className="hidden md:flex items-center shrink-0 gap-2 lg:flex-col lg:items-stretch">
             <button
               onClick={() => setIsBookingModalOpen(true)}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-xs hover:shadow transition-all flex items-center gap-1.5 cursor-pointer"
+              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-xs hover:shadow transition-all flex items-center justify-center gap-1.5 cursor-pointer lg:w-full"
             >
               <Calendar className="w-4 h-4" />
               <span>Book / Get Quote</span>
