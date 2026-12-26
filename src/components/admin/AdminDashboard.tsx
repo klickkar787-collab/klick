@@ -1949,7 +1949,7 @@ export const AdminDashboard: React.FC = () => {
                         }}
                         className="text-[10px] bg-white border border-slate-300 rounded-full px-2 py-1"
                       >
-                        {(['New', 'Contacted', 'Qualified', 'Converted', 'Closed'] as const).map((status) => (
+                        {(['New', 'Contacted', 'Qualified', 'Closed'] as const).map((status) => (
                           <option key={status} value={status}>{status}</option>
                         ))}
                       </select>
