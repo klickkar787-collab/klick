@@ -474,7 +474,8 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
   router.patch('/enquiries/admin/:id/status', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     if (!validUuid(req.params.id)) return res.status(400).json({ error: 'Invalid lead ID.' });
-    const allowedStatuses = new Set(['New', 'Contacted', 'Qualified', 'Converted', 'Closed']);
+    // Conversion must create and link a booking through the transactional workflow endpoint.
+    const allowedStatuses = new Set(['New', 'Contacted', 'Qualified', 'Closed']);
     const status = safeText(req.body?.status, 20);
     if (!allowedStatuses.has(status)) return res.status(400).json({ error: 'Invalid lead status.' });
 
