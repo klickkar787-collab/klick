@@ -1481,3 +1481,76 @@ test('provider assignment rejects completed bookings before looking up a provide
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('admin provider assignment moves a pending booking to Under Review and audits the assignment', async () => {
+  const adminId = '923e4567-e89b-42d3-a456-426614174008';
+  const providerId = '823e4567-e89b-42d3-a456-426614174007';
+  const providerUserId = '723e4567-e89b-42d3-a456-426614174006';
+  const bookingId = '123e4567-e89b-42d3-a456-426614174000';
+  const adminRow = {
+    id: adminId, email: 'admin@example.test', full_name: 'Test Admin',
+    phone: '+919876543215', company_name: null, role: 'admin', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const calls: Array<{ sql: string; values?: unknown[] }> = [];
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      calls.push({ sql, values });
+      if (sql.includes('SELECT id,status,metadata FROM bookings')) {
+        return { rows: [{ id: bookingId, status: 'Pending', metadata: { source: 'website' } }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT user_id FROM service_providers')) {
+        return { rows: [{ user_id: providerUserId }], rowCount: 1 };
+      }
+      if (sql.includes('FROM user_accounts')) {
+        return { rows: [{ id: providerUserId }], rowCount: 1 };
+      }
+      if (sql.includes('FROM service_providers') && sql.includes('FOR UPDATE')) {
+        return { rows: [{ id: providerId, display_name: 'Provider One', user_id: providerUserId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 } : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/workflows/bookings/${bookingId}/assign-provider`, {
+      method: 'PATCH',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: baseUrl,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ providerId }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      success: true, bookingId, providerId, providerName: 'Provider One',
+      status: 'Under Review', statusNotes: 'Provider Provider One assigned to this booking.',
+    });
+    const update = calls.find((call) => call.sql.includes('UPDATE bookings SET assigned_provider_id'));
+    assert.deepEqual(update?.values, [
+      bookingId, providerId, 'Under Review',
+      { source: 'website', statusNotes: 'Provider Provider One assigned to this booking.' },
+    ]);
+    assert.ok(calls.some((call) => call.sql.includes("'booking.provider_assigned'")));
+    assert.ok(calls.some((call) => call.sql === 'COMMIT'));
+    assert.equal(calls.some((call) => call.sql === 'ROLLBACK'), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
