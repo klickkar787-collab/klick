@@ -224,16 +224,19 @@ export const Navbar: React.FC = () => {
       <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 lg:px-4 lg:flex-1">
         <div className="flex items-center justify-between h-20 lg:h-auto lg:flex-col lg:items-stretch lg:gap-4 lg:py-5">
           {/* Official Logo */}
-          <div
+          <button
+            type="button"
             onClick={() => handleNavClick('home')}
-            className="flex items-center shrink-0 cursor-pointer select-none"
+            className="flex items-center shrink-0 cursor-pointer select-none text-left"
+            aria-label="KlickKar home"
           >
             <img
               src={ASSETS.logo}
-              alt="KlickKar.com - No Fikar Just Click Kar"
+              alt=""
+              aria-hidden="true"
               className="h-12 sm:h-14 w-auto object-contain"
             />
-          </div>
+          </button>
 
           {/* Customer Interface Navigation:
               Home | About Us | Prefabrication | Fabrication | Automation | Security | Renovation | Construction | Maintenance | KlickKar Property | Contact us */}
@@ -273,9 +276,12 @@ export const Navbar: React.FC = () => {
               Book
             </button>
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-2 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
-              aria-label="Toggle menu"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="klickkar-mobile-navigation"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -285,7 +291,7 @@ export const Navbar: React.FC = () => {
 
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-6 shadow-xl space-y-2 max-h-[80vh] overflow-y-auto">
+        <div id="klickkar-mobile-navigation" className="lg:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-6 shadow-xl space-y-2 max-h-[80vh] overflow-y-auto">
           {/* User Status in Mobile */}
           {currentUser ? (
             <div className="bg-slate-100 p-3 rounded-xl flex items-center justify-between mb-2">
