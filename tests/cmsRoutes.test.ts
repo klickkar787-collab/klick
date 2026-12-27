@@ -229,6 +229,23 @@ test('CMS bundle accepts valid existing service, offer and site content shapes',
   assert.equal(isBundle(validCmsBundle), true);
 });
 
+test('CMS bundle permits image-less inactive gallery drafts but requires images for active items', () => {
+  const inactiveDraft = structuredClone(validCmsBundle);
+  inactiveDraft.siteContent.galleryItems![0].active = false;
+  inactiveDraft.siteContent.galleryItems![0].imageUrl = '';
+  assert.equal(isBundle(inactiveDraft), true);
+
+  const activeWithoutImage = structuredClone(validCmsBundle);
+  activeWithoutImage.siteContent.galleryItems![0].active = true;
+  activeWithoutImage.siteContent.galleryItems![0].imageUrl = '';
+  assert.equal(isBundle(activeWithoutImage), false);
+
+  const inactiveWithUnsafeImage = structuredClone(validCmsBundle);
+  inactiveWithUnsafeImage.siteContent.galleryItems![0].active = false;
+  inactiveWithUnsafeImage.siteContent.galleryItems![0].imageUrl = 'javascript:alert(1)';
+  assert.equal(isBundle(inactiveWithUnsafeImage), false);
+});
+
 test('CMS bundle accepts explicit draft publication state and rejects invalid values', () => {
   const unpublishedDraft = structuredClone(validCmsBundle);
   Object.assign(unpublishedDraft.services[0], { published: false });
