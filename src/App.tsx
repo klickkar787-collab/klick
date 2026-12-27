@@ -97,14 +97,16 @@ const AppContent: React.FC = () => {
           <button
             type="button"
             onClick={() => currentUser ? setActiveNav(currentUser.role === 'customer' ? 'customer-portal' : 'portal') : openAuthModal('customer')}
-            className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800"
+            aria-label={currentUser ? 'Open your account portal' : 'Log in to your customer account'}
+            className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
           >
             {currentUser ? 'My Account' : 'Login'}
           </button>
           <button
             type="button"
             onClick={() => setIsBookingModalOpen(true)}
-            className="min-h-11 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white"
+            aria-label="Book a service or request a quotation"
+            className="min-h-11 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
           >
             Book Now
           </button>
