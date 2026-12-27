@@ -277,6 +277,23 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
     try {
       client = await pool.connect();
       await client.query('BEGIN');
+      // Serialize rapid repeat submissions for the same contact, service and location.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+        `contact_form:${phone}:${serviceRequired.toLowerCase()}:${location.toLowerCase()}`,
+      ]);
+      const existing = await client.query(
+        `SELECT id, created_at FROM leads
+         WHERE source = 'contact_form' AND phone = $1
+           AND lower(service_required) = lower($2)
+           AND lower(location) = lower($3)
+           AND created_at > now() - interval '10 minutes'
+         ORDER BY created_at DESC LIMIT 1`,
+        [phone, serviceRequired, location],
+      );
+      if (existing.rows[0]) {
+        await client.query('COMMIT');
+        return res.status(200).json({ success: true, leadId: existing.rows[0].id, createdAt: existing.rows[0].created_at, duplicate: true });
+      }
       const lead = await client.query(
         `INSERT INTO leads (name, phone, service_required, location, budget, status, source)
          VALUES ($1, $2, $3, $4, $5, 'New', 'contact_form')
@@ -289,7 +306,7 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
         [lead.rows[0].id, message || 'Contact form enquiry submitted from the public website.'],
       );
       await client.query('COMMIT');
-      return res.status(201).json({ success: true, leadId: lead.rows[0].id, createdAt: lead.rows[0].created_at });
+      return res.status(201).json({ success: true, leadId: lead.rows[0].id, createdAt: lead.rows[0].created_at, duplicate: false });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
       console.error('Contact form lead capture failed:', error instanceof Error ? error.name : 'UnknownError');
