@@ -256,11 +256,13 @@ export const ProviderPortal: React.FC = () => {
     setStatusSaving(true);
     setStatusSaveError('');
     try {
+      // A completed job must always report full progress to customers.
+      const finalProgress = newStatus === 'Completed' ? 100 : progressVal;
       await updateBookingStatus(
         editingBooking.id,
         newStatus,
         statusNotes || editingBooking.statusNotes,
-        progressVal
+        finalProgress
       );
       setEditingBooking(null);
     } catch (error) {
