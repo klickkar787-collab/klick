@@ -83,8 +83,9 @@ export const Navbar: React.FC = () => {
   };
 
   const handleNavClick = (id: string) => {
-    if (window.location.hash.startsWith('#service/')) {
+    if (window.location.hash) {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      window.dispatchEvent(new Event('hashchange'));
     }
     setActiveNav(id);
     setMobileMenuOpen(false);
