@@ -126,6 +126,8 @@ export const Navbar: React.FC = () => {
       handleNavClick(parentId);
     }
 
+    // pushState does not emit hashchange; notify already-mounted category views.
+    window.dispatchEvent(new Event('hashchange'));
     setOpenCategoryDropdown(null);
     setMobileMenuOpen(false);
     if (mobileMenuOpen) mobileMenuToggleRef.current?.focus();
@@ -312,8 +314,7 @@ export const Navbar: React.FC = () => {
             />
           </button>
 
-          {/* Customer Interface Navigation:
-              Home | About Us | Prefabrication | Fabrication | Automation | Security | Renovation | Construction | Maintenance | KlickKar Property | Contact us */}
+          {/* Customer Interface Navigation follows the approved KlickKar information architecture. */}
           <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-1 xl:gap-2 overflow-x-auto no-scrollbar py-2">
             {navItems.map((item) => {
               const categories = categoryGroups[item.id];
