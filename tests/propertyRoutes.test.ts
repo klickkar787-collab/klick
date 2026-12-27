@@ -1675,3 +1675,66 @@ test('property enquiry capture reuses a recent lead for the same phone and prope
   assert.equal(statements.filter((sql) => sql.includes('INSERT INTO lead_messages')).length, 1);
   assert.equal(statements.filter((sql) => sql.includes('pg_advisory_xact_lock')).length, 2);
 });
+
+
+test('admin can update a property lead status with an audit record', async () => {
+  const statements: string[] = [];
+  let releases = 0;
+  const adminRow = {
+    id: '223e4567-e89b-42d3-a456-426614174001',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const leadId = '123e4567-e89b-42d3-a456-426614174000';
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql.replace(/\\s+/g, ' ').trim());
+      if (sql.includes('UPDATE leads')) return { rows: [{ id: leadId, status: 'Qualified' }], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releases += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/admin/${leadId}/status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ status: 'Qualified' }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { success: true, status: 'Qualified' });
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+  assert.equal(statements.filter((sql) => sql === 'BEGIN').length, 1);
+  assert.equal(statements.filter((sql) => sql.includes('UPDATE leads')).length, 1);
+  assert.equal(statements.filter((sql) => sql.includes('INSERT INTO audit_log')).length, 1);
+  assert.equal(statements.filter((sql) => sql === 'COMMIT').length, 1);
+  assert.equal(statements.filter((sql) => sql === 'ROLLBACK').length, 0);
+  assert.equal(releases, 1);
+});
