@@ -495,9 +495,10 @@ export const Navbar: React.FC = () => {
             {navItems.map((item) => (
               <div key={item.id} className="space-y-1">
                 <div className="flex items-center gap-1">
-                  <button type="button" onClick={() => handleNavClick(item.id)} aria-current={activeNav === item.id ? 'page' : undefined}
+                  <button type="button" onClick={() => handleNavClick(item.id)}
+                    aria-current={activeNav === item.id || (item.id === 'services' && activeNav.startsWith('service:')) ? 'page' : undefined}
                     className={`min-h-10 flex-1 rounded-lg px-3 py-2.5 text-left text-xs font-semibold ${
-                      activeNav === item.id ? 'bg-blue-600 text-white font-bold' : 'text-slate-800 hover:bg-slate-50'
+                      activeNav === item.id || (item.id === 'services' && activeNav.startsWith('service:')) ? 'bg-blue-600 text-white font-bold' : 'text-slate-800 hover:bg-slate-50'
                     }`}>{item.label}</button>
                   {categoryGroups[item.id] && (
                     <details className="group min-w-10">
