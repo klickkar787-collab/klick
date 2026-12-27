@@ -1272,14 +1272,14 @@ export const AdminDashboard: React.FC = () => {
                 <section key={item.id} className="space-y-2 rounded-xl border border-slate-200 p-3">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-slate-500">PROJECT PHOTO {index + 1}</span>
-                    <button type="button" onClick={() => setGalleryDraft((items) => items.filter((_, itemIndex) => itemIndex !== index))} className="text-[11px] font-semibold text-rose-600">Remove</button>
+                    <button type="button" onClick={() => setGalleryDraft((items) => items.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove project photo ${index + 1}: ${item.title.trim() || "untitled"}`} className="text-[11px] font-semibold text-rose-600">Remove</button>
                   </div>
                   <input aria-label={`Project photo ${index + 1} title`} value={item.title} onChange={(e) => updateGalleryDraft(index, { title: e.target.value })} placeholder="Project title" maxLength={200} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
-                  <select aria-label="Gallery category" value={item.category} onChange={(e) => updateGalleryDraft(index, { category: e.target.value as SiteGalleryCategory })} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900">
+                  <select aria-label={`Gallery category for project photo ${index + 1}`} value={item.category} onChange={(e) => updateGalleryDraft(index, { category: e.target.value as SiteGalleryCategory })} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900">
                     {(['Prefabrication', 'Fabrication', 'Automation', 'Security', 'Services'] as SiteGalleryCategory[]).map((category) => <option key={category} value={category}>{category}</option>)}
                   </select>
-                  <input aria-label="Public HTTPS image URL" type="url" maxLength={2048} value={item.imageUrl} onChange={(e) => updateGalleryDraft(index, { imageUrl: e.target.value })} placeholder="https://… public image URL" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
-                  <textarea aria-label="Project description" rows={2} value={item.description ?? ''} onChange={(e) => updateGalleryDraft(index, { description: e.target.value })} placeholder="Short project description (optional)" maxLength={2000} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                  <input aria-label={`Public HTTPS image URL for project photo ${index + 1}`} type="url" maxLength={2048} value={item.imageUrl} onChange={(e) => updateGalleryDraft(index, { imageUrl: e.target.value })} placeholder="https://… public image URL" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                  <textarea aria-label={`Description for project photo ${index + 1}`} rows={2} value={item.description ?? ''} onChange={(e) => updateGalleryDraft(index, { description: e.target.value })} placeholder="Short project description (optional)" maxLength={2000} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                   <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={item.active !== false} onChange={(e) => updateGalleryDraft(index, { active: e.target.checked })} /> Published on website</label>
                   {item.imageUrl.startsWith('https://') && (
                     <div className="space-y-1">
