@@ -1672,11 +1672,16 @@ export const AdminDashboard: React.FC = () => {
                         className="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <option value="">Unassigned</option>
-                        {providers.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} ({p.specialization[0]})
-                          </option>
-                        ))}
+                        {!providers.some((provider) => provider.status !== 'Offline') && !providers.some((provider) => provider.id === b.assignedProviderId) && (
+                          <option value="__no_active_providers" disabled>No available providers</option>
+                        )}
+                        {providers
+                          .filter((provider) => provider.status !== 'Offline' || provider.id === b.assignedProviderId)
+                          .map((p) => (
+                            <option key={p.id} value={p.id} disabled={p.status === 'Offline'}>
+                              {p.name} ({p.status === 'Offline' ? 'offline · existing assignment' : p.specialization[0] || 'Service provider'})
+                            </option>
+                          ))}
                       </select>
                     </div>
 
