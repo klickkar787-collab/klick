@@ -119,6 +119,7 @@ export const ProviderPortal: React.FC = () => {
   const [quoteSaving, setQuoteSaving] = useState(false);
   const [quoteSaveError, setQuoteSaveError] = useState('');
   const [placeOfSupply, setPlaceOfSupply] = useState('');
+  const [gstRateInput, setGstRateInput] = useState('');
 
   if (!currentUser || (currentUser.role !== 'provider' && currentUser.role !== 'admin')) return unauthorizedPortal;
 
@@ -152,6 +153,7 @@ export const ProviderPortal: React.FC = () => {
     }]);
     setDiscountVal(0);
     setPlaceOfSupply('');
+    setGstRateInput('');
     setQuoteSaveError('');
     setSelectedBookingForQuote(booking);
   };
@@ -200,6 +202,11 @@ export const ProviderPortal: React.FC = () => {
       setQuoteSaveError('Select the actual GST place of supply before sending this quotation.');
       return;
     }
+    const confirmedGstRate = gstRateInput.trim() === '' ? Number.NaN : Number(gstRateInput);
+    if (!Number.isFinite(confirmedGstRate) || confirmedGstRate < 0 || confirmedGstRate > 28) {
+      setQuoteSaveError('Enter the GST rate confirmed for the applicable HSN/SAC (0% to 28%). Do not assume a rate.');
+      return;
+    }
     const hasInvalidLineItem = quoteItems.length === 0 || quoteItems.some((item) =>
       !item.description.trim() ||
       !Number.isFinite(Number(item.quantity)) ||
@@ -224,7 +231,7 @@ export const ProviderPortal: React.FC = () => {
         return;
       }
       const taxableAfterDiscount = Math.max(0, subtotal - discount);
-      const gstBreak = calculateGSTBreakdown(taxableAfterDiscount, placeOfSupply.slice(0, 2), 18);
+      const gstBreak = calculateGSTBreakdown(taxableAfterDiscount, placeOfSupply.slice(0, 2), confirmedGstRate);
       const newQuote = await addQuotation({
         bookingId: selectedBookingForQuote.id,
         validUntil: new Date(Date.now() + 86400000 * 15).toISOString().split('T')[0],
@@ -237,7 +244,7 @@ export const ProviderPortal: React.FC = () => {
         items: quoteItems,
         subtotal,
         discount,
-        gstRate: 18,
+        gstRate: confirmedGstRate,
         gstType: gstBreak.type,
         cgstAmount: gstBreak.cgstAmount,
         sgstAmount: gstBreak.sgstAmount,
@@ -568,6 +575,22 @@ export const ProviderPortal: React.FC = () => {
                     ))}
                   </select>
                   <p className="mt-1 text-[11px] text-slate-500">GST type is calculated by comparing this state with KlickKar’s Uttar Pradesh registration.</p>
+                </div>
+                <div>
+                  <label htmlFor="quotation-gst-rate" className="block text-xs font-bold text-slate-700 uppercase mb-1">Confirmed GST Rate (%)</label>
+                  <input
+                    id="quotation-gst-rate"
+                    type="number"
+                    min="0"
+                    max="28"
+                    step="0.01"
+                    value={gstRateInput}
+                    onChange={(e) => setGstRateInput(e.target.value)}
+                    required
+                    className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs"
+                    aria-describedby="quotation-gst-rate-help"
+                  />
+                  <p id="quotation-gst-rate-help" className="mt-1 text-[11px] text-slate-500">Enter only the rate confirmed for the applicable HSN/SAC. The system will not assume a default rate.</p>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700 uppercase">Quotation Line Items</span>
