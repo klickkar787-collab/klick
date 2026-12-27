@@ -942,11 +942,13 @@ test('admin property delete rolls back when the audit record cannot be written',
 
 test('public contact form saves a contact_form lead and message transactionally', async () => {
   const statements: string[] = [];
+  const lockValues: unknown[][] = [];
   let released = false;
   const createdAt = new Date('2026-12-19T12:00:00.000Z');
   const client = {
     query: async (sql: string, values?: unknown[]) => {
       statements.push(sql.trim());
+      if (sql.includes('pg_advisory_xact_lock')) lockValues.push(values ?? []);
       if (sql.includes('SELECT id, created_at FROM leads')) return { rows: [], rowCount: 0 };
       if (sql.includes('INSERT INTO leads')) {
         assert.deepEqual(values, ['Test Contact', '9876543210', 'Prefabrication', 'Sector 62, Noida', 'Not specified']);
@@ -997,6 +999,7 @@ test('public contact form saves a contact_form lead and message transactionally'
     const lockIndex = statements.findIndex((sql) => sql.includes('pg_advisory_xact_lock'));
     const duplicateCheckIndex = statements.findIndex((sql) => sql.includes('SELECT id, created_at FROM leads'));
     assert.ok(lockIndex > beginIndex && duplicateCheckIndex > lockIndex && leadIndex > duplicateCheckIndex);
+    assert.deepEqual(lockValues, [['contact_form:9876543210:prefabrication:sector 62, noida']]);
     assert.equal(released, true);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
