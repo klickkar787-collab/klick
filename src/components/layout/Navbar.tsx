@@ -110,8 +110,9 @@ export const Navbar: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleCategoryClick = (parentId: string, categoryLabel: string) => {
-    const normalized = categoryLabel.trim().toLowerCase();
+  const handleCategoryClick = (parentId: string, categoryLabel: string, subcategoryLabel?: string) => {
+    const targetLabel = subcategoryLabel || categoryLabel;
+    const normalized = targetLabel.trim().toLowerCase();
     const publishedService = services.find((service) =>
       service.published !== false && service.name.trim().toLowerCase() === normalized
     );
@@ -120,7 +121,9 @@ export const Navbar: React.FC = () => {
       window.history.pushState(null, '', `#service/${encodeURIComponent(publishedService.id)}`);
       setActiveNav(`service:${publishedService.id}`);
     } else if (parentId === 'services') {
-      window.history.pushState(null, '', `#services-category/${encodeURIComponent(categoryLabel.trim())}`);
+      // Open an exact published service when available; otherwise show its parent service family.
+      const fallbackCategory = subcategoryLabel ? categoryLabel : targetLabel;
+      window.history.pushState(null, '', `#services-category/${encodeURIComponent(fallbackCategory.trim())}`);
       setActiveNav('services');
     } else if (parentId === 'klickkar-property') {
       const propertyCategories: Record<string, string> = {
@@ -488,7 +491,7 @@ export const Navbar: React.FC = () => {
                                 </summary>
                                 <div className="ml-2 border-l border-slate-200 pl-2">
                                   {serviceSubcategories[category].map((child) => (
-                                    <button key={child} type="button" onClick={() => handleCategoryClick(item.id, category)}
+                                    <button key={child} type="button" onClick={() => handleCategoryClick(item.id, category, child)}
                                       className="block w-full rounded-md px-3 py-1.5 text-left text-[11px] text-slate-600 hover:bg-blue-50 hover:text-blue-700">{child}</button>
                                   ))}
                                 </div>
@@ -606,7 +609,7 @@ export const Navbar: React.FC = () => {
                               </summary>
                               <div className="ml-2 border-l border-slate-200 pl-2">
                                 {serviceSubcategories[category].map((child) => (
-                                  <button key={child} type="button" onClick={() => handleCategoryClick(item.id, category)}
+                                  <button key={child} type="button" onClick={() => handleCategoryClick(item.id, category, child)}
                                     className="block w-full rounded-md px-3 py-2 text-left text-[11px] text-slate-600 hover:bg-blue-50 hover:text-blue-700">{child}</button>
                                 ))}
                               </div>
