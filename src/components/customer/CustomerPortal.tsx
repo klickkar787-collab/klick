@@ -398,13 +398,14 @@ export const CustomerPortal: React.FC = () => {
                         })}
                       </ol>
                       {b.statusNotes && <p className="mt-3 text-xs text-slate-600">{b.statusNotes}</p>}
-                      {typeof b.progressPercentage === 'number' && (
+                      {(b.status === 'Completed' || typeof b.progressPercentage === 'number') && (
                         <div className="mt-3">
                           <div className="flex justify-between text-[10px] text-slate-500 mb-1">
-                            <span>Work progress update</span><span>{b.progressPercentage}%</span>
+                            <span>Work progress update</span>
+                            <span>{b.status === 'Completed' ? 100 : Math.min(100, Math.max(0, b.progressPercentage ?? 0))}%</span>
                           </div>
                           <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                            <div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${Math.min(100, Math.max(0, b.progressPercentage))}%` }} />
+                            <div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${b.status === "Completed" ? 100 : Math.min(100, Math.max(0, b.progressPercentage ?? 0))}%` }} />
                           </div>
                         </div>
                       )}
