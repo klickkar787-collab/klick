@@ -91,6 +91,13 @@ export const Navbar: React.FC = () => {
     'klickkar-property': ['Residential', 'Commercial', 'Industrial', 'Farm House', 'Agricultural'],
   };
 
+  const serviceSubcategories: Record<string, string[]> = {
+    'AC Services': ['AC Cleaning', 'AC Repair', 'AC Gas Filling', 'AC Installation & Uninstallation'],
+    Maintenance: ['Sofa Cleaning', 'Bathroom Cleaning', 'Home Deep Cleaning', 'Kitchen Cleaning', 'Tank Cleaning', 'Pest Control', 'Sanitization', 'Plumber', 'Carpenter', 'Electrician', 'Masonry', 'Welding'],
+    Renovation: ['Full Home & Office Remodeling', 'Kitchen & Bathroom Renovation', 'Waterproofing & Seepage Solutions', 'Painting', 'POP & False Ceiling'],
+    Construction: ['Turnkey Home & Commercial Construction', 'Civil & RCC Structural Work', 'Brickwork, Plastering & Foundation', 'Boundary Wall & Flooring'],
+  };
+
   const handleNavClick = (id: string) => {
     if (window.location.hash) {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -474,8 +481,22 @@ export const Navbar: React.FC = () => {
                         </summary>
                         <div className="ml-3 border-l-2 border-blue-100 py-1 pl-2">
                           {categories.map((category) => (
-                            <button key={category} type="button" onClick={() => handleCategoryClick(item.id, category)}
-                              className="block w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700">{category}</button>
+                            serviceSubcategories[category] ? (
+                              <details key={category} className="group/subcategory">
+                                <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700">
+                                  {category}<ChevronDown className="h-3 w-3 transition-transform group-open/subcategory:rotate-180" />
+                                </summary>
+                                <div className="ml-2 border-l border-slate-200 pl-2">
+                                  {serviceSubcategories[category].map((child) => (
+                                    <button key={child} type="button" onClick={() => handleCategoryClick(item.id, category)}
+                                      className="block w-full rounded-md px-3 py-1.5 text-left text-[11px] text-slate-600 hover:bg-blue-50 hover:text-blue-700">{child}</button>
+                                  ))}
+                                </div>
+                              </details>
+                            ) : (
+                              <button key={category} type="button" onClick={() => handleCategoryClick(item.id, category)}
+                                className="block w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700">{category}</button>
+                            )
                           ))}
                         </div>
                       </details>
@@ -578,8 +599,22 @@ export const Navbar: React.FC = () => {
                       </summary>
                       <div className="ml-3 border-l-2 border-blue-100 py-1 pl-2">
                         {categoryGroups[item.id].map((category) => (
-                          <button key={category} type="button" onClick={() => handleCategoryClick(item.id, category)}
-                            className="block w-full rounded-md px-3 py-2 text-left text-xs text-slate-600 hover:bg-blue-50 hover:text-blue-700">{category}</button>
+                          serviceSubcategories[category] ? (
+                            <details key={category} className="group/mobile-subcategory">
+                              <summary className="flex cursor-pointer list-none items-center justify-between rounded-md px-3 py-2 text-xs font-semibold text-slate-700">
+                                {category}<ChevronDown className="h-3 w-3 transition-transform group-open/mobile-subcategory:rotate-180" />
+                              </summary>
+                              <div className="ml-2 border-l border-slate-200 pl-2">
+                                {serviceSubcategories[category].map((child) => (
+                                  <button key={child} type="button" onClick={() => handleCategoryClick(item.id, category)}
+                                    className="block w-full rounded-md px-3 py-2 text-left text-[11px] text-slate-600 hover:bg-blue-50 hover:text-blue-700">{child}</button>
+                                ))}
+                              </div>
+                            </details>
+                          ) : (
+                            <button key={category} type="button" onClick={() => handleCategoryClick(item.id, category)}
+                              className="block w-full rounded-md px-3 py-2 text-left text-xs text-slate-600 hover:bg-blue-50 hover:text-blue-700">{category}</button>
+                          )
                         ))}
                       </div>
                     </details>
