@@ -102,25 +102,16 @@ export const ProviderPortal: React.FC = () => {
   const [statusSaving, setStatusSaving] = useState(false);
 
   // Quote builder form
+  // Start every quotation with an empty line item; never prefill unapproved sample prices.
   const [quoteItems, setQuoteItems] = useState<QuotationItem[]>([
     {
       id: '1',
-      description: 'Raw Materials & Hardware (Structural MS Pipe & PUF panels)',
-      hsnSac: '7308',
-      quantity: 1,
-      unit: 'Lot',
-      unitPrice: 45000,
-      amount: 45000,
-      type: 'material',
-    },
-    {
-      id: '2',
-      description: 'Certified Welding, Precision Fabrication & Assembly Labour',
-      hsnSac: '9954',
+      description: '',
+      hsnSac: '',
       quantity: 1,
       unit: 'Job',
-      unitPrice: 12000,
-      amount: 12000,
+      unitPrice: 0,
+      amount: 0,
       type: 'labour',
     },
   ]);
@@ -187,6 +178,19 @@ export const ProviderPortal: React.FC = () => {
     setQuoteSaveError('');
     if (!placeOfSupply) {
       setQuoteSaveError('Select the actual GST place of supply before sending this quotation.');
+      return;
+    }
+    const hasInvalidLineItem = quoteItems.length === 0 || quoteItems.some((item) =>
+      !item.description.trim() ||
+      !Number.isFinite(Number(item.quantity)) ||
+      Number(item.quantity) <= 0 ||
+      !Number.isFinite(Number(item.unitPrice)) ||
+      Number(item.unitPrice) <= 0 ||
+      !Number.isFinite(Number(item.amount)) ||
+      Number(item.amount) <= 0
+    );
+    if (hasInvalidLineItem) {
+      setQuoteSaveError('Complete every line item with a description, positive quantity, and positive rate before sending.');
       return;
     }
     setQuoteSaving(true);
