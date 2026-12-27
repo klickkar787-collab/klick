@@ -1961,6 +1961,8 @@ export const AdminDashboard: React.FC = () => {
                     <span>{l.name}</span>
                     {l.telegramChatId ? (
                       <span className="text-[10px] bg-slate-200 px-2 py-0.5 rounded-full">{l.status}</span>
+                    ) : l.status === 'Converted' ? (
+                      <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">Converted</span>
                     ) : (
                       <select
                         aria-label={`Status for ${l.name}`}
