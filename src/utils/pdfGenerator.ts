@@ -266,7 +266,7 @@ export function exportQuotationPDF(quote: Quotation) {
   if (quote.discount > 0) {
     doc.text(`Discount: -${formatINR(quote.discount)}`, 140, y + 12);
   }
-  doc.text(`GST (18%): ${formatINR(quote.cgstAmount + quote.sgstAmount + quote.igstAmount)}`, 140, y + 18);
+  doc.text(`GST (${Number.isFinite(quote.gstRate) ? quote.gstRate : 0}%): ${formatINR(quote.cgstAmount + quote.sgstAmount + quote.igstAmount)}`, 140, y + 18);
   doc.setFontSize(11);
   doc.setTextColor(30, 86, 160);
   doc.text(`Grand Total: ${formatINR(quote.grandTotal)}`, 140, y + 26);
