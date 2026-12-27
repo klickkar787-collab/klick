@@ -19,6 +19,14 @@ import {
   KeyRound,
   Sparkles,
   Search,
+  Home,
+  Info,
+  Factory,
+  Hammer,
+  Cog,
+  BriefcaseBusiness,
+  Building,
+  PhoneCall,
 } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
@@ -315,7 +323,7 @@ export const Navbar: React.FC = () => {
           </button>
 
           {/* Customer Interface Navigation follows the approved KlickKar information architecture. */}
-          <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-1 xl:gap-2 overflow-x-auto no-scrollbar py-2">
+          <nav aria-label="Main navigation" className="hidden">
             {navItems.map((item) => {
               const categories = categoryGroups[item.id];
               const active = activeNav === item.id || (item.id === 'services' && activeNav.startsWith('service:'));
@@ -442,6 +450,51 @@ export const Navbar: React.FC = () => {
           })()}
         </div>
       </div>
+
+      {/* Desktop left navigation: preserves the existing header and visual system. */}
+      {activeNav !== 'portal' && activeNav !== 'customer-portal' && (
+        <aside aria-label="Primary sidebar navigation" className="fixed left-0 top-[12.5rem] bottom-0 z-30 hidden w-64 overflow-y-auto border-r border-slate-200 bg-white/95 px-3 py-4 shadow-sm backdrop-blur lg:block">
+          <div className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Explore KlickKar</div>
+          <nav aria-label="Sidebar navigation" className="space-y-1">
+            {navItems.map((item) => {
+              const categories = categoryGroups[item.id];
+              const active = activeNav === item.id || (item.id === 'services' && activeNav.startsWith('service:'));
+              const Icon = item.id === 'home' ? Home : item.id === 'about' ? Info : item.id === 'prefabrication' ? Factory : item.id === 'fabrication' ? Hammer : item.id === 'automation' ? Cog : item.id === 'security' ? ShieldCheck : item.id === 'services' ? BriefcaseBusiness : item.id === 'klickkar-property' ? Building : PhoneCall;
+              return (
+                <div key={item.id} className="space-y-1">
+                  <div className="flex items-center gap-1">
+                    <button type="button" onClick={() => handleNavClick(item.id)} aria-current={active ? 'page' : undefined}
+                      className={'flex min-h-11 flex-1 items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition-colors ' + (active ? 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-100' : 'text-slate-700 hover:bg-slate-50 hover:text-blue-700')}>
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" /><span>{item.label}</span>
+                    </button>
+                    {categories && (
+                      <details className="group">
+                        <summary aria-label={'Expand ' + item.label + ' categories'} className="flex h-10 w-9 cursor-pointer list-none items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100">
+                          <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+                        </summary>
+                        <div className="ml-3 border-l-2 border-blue-100 py-1 pl-2">
+                          {categories.map((category) => (
+                            <button key={category} type="button" onClick={() => handleCategoryClick(item.id, category)}
+                              className="block w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700">{category}</button>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </nav>
+          <div className="mt-5 border-t border-slate-100 pt-4">
+            <button type="button" onClick={handleTrackOrCustomerPortal} className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              <User className="h-4 w-4 text-blue-600" />{currentUser ? 'My Account' : 'Login / Register'}
+            </button>
+            <button type="button" onClick={() => setIsBookingModalOpen(true)} className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-blue-800">
+              <Calendar className="h-4 w-4" />Book Now
+            </button>
+          </div>
+        </aside>
+      )}
 
       {/* Mobile Drawer Menu */}
       <div
