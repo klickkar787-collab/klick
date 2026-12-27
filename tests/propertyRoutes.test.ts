@@ -1668,19 +1668,26 @@ test('public enquiry and lead endpoints reject oversized fields and chat history
 });
 
 
-test('property enquiry capture reuses a recent lead for the same phone and property', async () => {
+test('property enquiry deduplication is scoped to the same phone, property and location', async () => {
   const statements: string[] = [];
-  let inserted = false;
-  const leadId = '323e4567-e89b-42d3-a456-426614174003';
+  const insertedLocations: string[] = [];
+  const leadIds: Record<string, string> = {
+    Noida: '323e4567-e89b-42d3-a456-426614174003',
+    Delhi: '423e4567-e89b-42d3-a456-426614174004',
+  };
   const client = {
-    query: async (sql: string) => {
+    query: async (sql: string, values?: unknown[]) => {
       statements.push(sql);
       if (sql.includes('SELECT id FROM leads')) {
-        return { rows: inserted ? [{ id: leadId }] : [], rowCount: inserted ? 1 : 0 };
+        const location = String(values?.[2] ?? '');
+        return insertedLocations.includes(location)
+          ? { rows: [{ id: leadIds[location] }], rowCount: 1 }
+          : { rows: [], rowCount: 0 };
       }
       if (sql.includes('INSERT INTO leads')) {
-        inserted = true;
-        return { rows: [{ id: leadId }], rowCount: 1 };
+        const location = String(values?.[3] ?? '');
+        insertedLocations.push(location);
+        return { rows: [{ id: leadIds[location] }], rowCount: 1 };
       }
       return { rows: [], rowCount: 1 };
     },
@@ -1699,30 +1706,38 @@ test('property enquiry capture reuses a recent lead for the same phone and prope
   if (!address || typeof address === 'string') throw new Error('Could not start property test server');
   const baseUrl = `http://127.0.0.1:${address.port}`;
   try {
-    const submit = () => fetch(`${baseUrl}/api/properties/enquiries`, {
+    const submit = (location: string) => fetch(`${baseUrl}/api/properties/enquiries`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: baseUrl },
       body: JSON.stringify({ enquiry: {
         name: 'Test Buyer',
         phone: '9876543210',
         serviceRequired: 'Property: Test Industrial Plot (Industrial Property)',
-        location: 'Noida',
+        location,
         budget: 'Price on Request',
         message: 'Interested in a site visit.',
       } }),
     });
-    const first = await submit();
+    const first = await submit('Noida');
     assert.equal(first.status, 201);
-    assert.deepEqual(await first.json(), { success: true, leadId });
-    const second = await submit();
+    assert.deepEqual(await first.json(), { success: true, leadId: leadIds.Noida });
+    const second = await submit('Noida');
     assert.equal(second.status, 200);
-    assert.deepEqual(await second.json(), { success: true, leadId, duplicate: true });
+    assert.deepEqual(await second.json(), { success: true, leadId: leadIds.Noida, duplicate: true });
+    const third = await submit('Delhi');
+    assert.equal(third.status, 201, 'a distinct location must create a separate property enquiry');
+    assert.deepEqual(await third.json(), { success: true, leadId: leadIds.Delhi });
+    const fourth = await submit('Delhi');
+    assert.equal(fourth.status, 200);
+    assert.deepEqual(await fourth.json(), { success: true, leadId: leadIds.Delhi, duplicate: true });
+    const lockStatements = statements.filter((sql) => sql.includes('pg_advisory_xact_lock'));
+    assert.equal(lockStatements.length, 4);
+    assert.ok(statements.some((sql) => sql.includes('lower(location) = lower($3)')));
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
-  assert.equal(statements.filter((sql) => sql.includes('INSERT INTO leads')).length, 1);
-  assert.equal(statements.filter((sql) => sql.includes('INSERT INTO lead_messages')).length, 1);
-  assert.equal(statements.filter((sql) => sql.includes('pg_advisory_xact_lock')).length, 2);
+  assert.equal(statements.filter((sql) => sql.includes('INSERT INTO leads')).length, 2);
+  assert.equal(statements.filter((sql) => sql.includes('INSERT INTO lead_messages')).length, 2);
 });
 
 
