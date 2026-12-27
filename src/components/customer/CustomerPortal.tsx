@@ -188,12 +188,14 @@ export const CustomerPortal: React.FC = () => {
         return 'bg-teal-100 text-teal-800 border-teal-300';
       case 'Under Review':
         return 'bg-purple-100 text-purple-800 border-purple-300';
+      case 'Awaiting Information':
+        return 'bg-orange-100 text-orange-800 border-orange-300';
       default:
         return 'bg-slate-100 text-slate-800 border-slate-300';
     }
   };
 
-  const trackingStages = ['Requested', 'Under Review', 'Quote Sent', 'Accepted', 'Scheduled', 'In Progress', 'Completed'] as const;
+  const trackingStages = ['Requested', 'Awaiting Information', 'Under Review', 'Quote Sent', 'Accepted', 'Scheduled', 'In Progress', 'Completed'] as const;
   const getTrackingStageIndex = (status: string) => trackingStages.indexOf(status as (typeof trackingStages)[number]);
 
   return (
