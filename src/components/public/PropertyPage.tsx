@@ -53,7 +53,11 @@ export const PropertyPage: React.FC = () => {
     };
     syncCategoryFromHash();
     window.addEventListener('hashchange', syncCategoryFromHash);
-    return () => window.removeEventListener('hashchange', syncCategoryFromHash);
+    window.addEventListener('popstate', syncCategoryFromHash);
+    return () => {
+      window.removeEventListener('hashchange', syncCategoryFromHash);
+      window.removeEventListener('popstate', syncCategoryFromHash);
+    };
   }, []);
 
   const selectPropertyCategory = (nextCategory: 'all' | PropertyCategory) => {
