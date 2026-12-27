@@ -144,13 +144,13 @@ export const ProviderPortal: React.FC = () => {
       ...prev,
       {
         id: Date.now().toString(),
-        description: 'New Scope Line Item',
-        hsnSac: '9954',
+        description: '',
+        hsnSac: '',
         quantity: 1,
-        unit: 'Unit',
-        unitPrice: 5000,
-        amount: 5000,
-        type: 'material',
+        unit: 'Job',
+        unitPrice: 0,
+        amount: 0,
+        type: 'labour',
       },
     ]);
   };
