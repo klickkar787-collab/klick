@@ -139,6 +139,23 @@ export const ProviderPortal: React.FC = () => {
     .filter((b) => b.status === 'Completed')
     .reduce((acc, curr) => acc + (curr.budgetEstimate || 0), 0);
 
+  const startQuotationForBooking = (booking: Booking) => {
+    setQuoteItems([{
+      id: '1',
+      description: '',
+      hsnSac: '',
+      quantity: 1,
+      unit: 'Job',
+      unitPrice: 0,
+      amount: 0,
+      type: 'labour',
+    }]);
+    setDiscountVal(0);
+    setPlaceOfSupply('');
+    setQuoteSaveError('');
+    setSelectedBookingForQuote(booking);
+  };
+
   const handleAddItem = () => {
     setQuoteItems((prev) => [
       ...prev,
@@ -385,7 +402,7 @@ export const ProviderPortal: React.FC = () => {
 
                   {!['Completed', 'Cancelled', 'Rejected'].includes(b.status) && (
                     <button
-                      onClick={() => { setPlaceOfSupply(''); setSelectedBookingForQuote(b); }}
+                      onClick={() => startQuotationForBooking(b)}
                       className="bg-amber-600 hover:bg-amber-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition-all flex items-center gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
