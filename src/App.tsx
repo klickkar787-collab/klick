@@ -33,7 +33,7 @@ const AppContent: React.FC = () => {
       <Navbar />
 
       {/* Main Content routing based on activeNav */}
-      <main className="flex-1">
+      <main className={`flex-1 ${activeNav !== 'portal' && activeNav !== 'customer-portal' ? 'lg:ml-64' : ''}`}>
         {activeNav === 'customer-portal' ? (
           <Suspense fallback={null}><CustomerPortal /></Suspense>
         ) : activeNav === 'portal' ? (
