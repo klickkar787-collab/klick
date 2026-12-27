@@ -1617,3 +1617,51 @@ test('public enquiry and lead endpoints reject oversized fields and chat history
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('property enquiry capture reuses a recent lead for the same phone and property', async () => {
+  const statements: string[] = [];
+  let inserted = false;
+  const leadId = '323e4567-e89b-42d3-a456-426614174003';
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes('SELECT id FROM leads')) {
+        return { rows: inserted ? [{ id: leadId }] : [], rowCount: inserted ? 1 : 0 };
+      }
+      if (sql.includes('INSERT INTO leads')) {
+        inserted = true;
+        return { rows: [{ id: leadId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async () => ({ rows: [{ hit_count: 1 }], rowCount: 1 }),
+    connect: async () => client,
+  } as unknown as Pool;
+  await withPropertyServer(async (baseUrl) => {
+    const submit = () => fetch(`${baseUrl}/api/properties/enquiries`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ enquiry: {
+        name: 'Test Buyer',
+        phone: '9876543210',
+        serviceRequired: 'Property: Test Industrial Plot (Industrial Property)',
+        location: 'Noida',
+        budget: 'Price on Request',
+        message: 'Interested in a site visit.',
+      } }),
+    });
+    const first = await submit();
+    assert.equal(first.status, 201);
+    assert.deepEqual(await first.json(), { success: true, leadId });
+    const second = await submit();
+    assert.equal(second.status, 200);
+    assert.deepEqual(await second.json(), { success: true, leadId, duplicate: true });
+  });
+  assert.equal(statements.filter((sql) => sql.includes('INSERT INTO leads')).length, 1);
+  assert.equal(statements.filter((sql) => sql.includes('INSERT INTO lead_messages')).length, 1);
+  assert.equal(statements.filter((sql) => sql.includes('pg_advisory_xact_lock')).length, 2);
+});
