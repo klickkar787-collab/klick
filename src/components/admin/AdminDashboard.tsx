@@ -119,6 +119,7 @@ export const AdminDashboard: React.FC = () => {
     replyToTelegramLead,
     addPropertyLeadNote,
     updateLeadStatus,
+    assignLeadToProvider,
     convertLeadToBooking,
     updateSettings,
     resetAllData,
@@ -2014,6 +2015,36 @@ export const AdminDashboard: React.FC = () => {
                     <span className="mt-1 block text-slate-600 text-[11px] font-semibold">{l.serviceRequired}</span>
                     <span className="mt-0.5 block text-slate-500 text-[10px]">{l.location} • Budget: {l.budget}</span>
                   </button>
+                  {!l.telegramChatId && (
+                    <div className="mt-2">
+                      <label htmlFor={`lead-assignee-${l.id}`} className="mb-1 block text-[10px] font-semibold text-slate-500">Assigned provider</label>
+                      <select
+                        id={`lead-assignee-${l.id}`}
+                        aria-label={`Assign lead for ${l.name}`}
+                        value={l.assignedTo || ''}
+                        onChange={async (event) => {
+                          const providerId = event.target.value || null;
+                          try {
+                            await assignLeadToProvider(l.id, providerId);
+                            setActiveLeadForReply((current) => current?.id === l.id
+                              ? { ...current, assignedTo: providerId || undefined, assignedToName: users.find((user) => user.id === providerId)?.name }
+                              : current);
+                          } catch (error) {
+                            window.alert(error instanceof Error ? error.message : 'Lead assignment failed.');
+                          }
+                        }}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-[11px] font-medium text-slate-700"
+                      >
+                        <option value="">Unassigned</option>
+                        {l.assignedTo && !users.some((user) => user.id === l.assignedTo && user.role === 'provider' && user.status === 'Active') && (
+                          <option value={l.assignedTo}>{l.assignedToName || 'Previously assigned provider'} (inactive)</option>
+                        )}
+                        {users.filter((user) => user.role === 'provider' && user.status === 'Active').map((user) => (
+                          <option key={user.id} value={user.id}>{user.name}{user.companyName ? ` · ${user.companyName}` : ''}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
               ))}
               {propertyLeadsHasMore && (
