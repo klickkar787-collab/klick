@@ -1146,7 +1146,7 @@ export const AdminDashboard: React.FC = () => {
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={handleImportServiceDrafts} disabled={services.length >= 200} title={services.length >= 200 ? 'Maximum 200 services reached' : undefined} className="border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 font-bold text-xs px-4 py-2 rounded-xl cursor-pointer">
-                Import 41 Draft Services
+                {`Import ${HOME_SERVICE_DRAFTS.length} Draft Services`}
               </button>
               <button
                 onClick={openNewServiceModal}
