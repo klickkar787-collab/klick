@@ -38,12 +38,18 @@ export const ServicesSection: React.FC = () => {
     return () => window.removeEventListener('hashchange', syncCategoryFromHash);
   }, []);
 
+  const selectCategory = (category: string) => {
+    setSelectedCategory(category);
+    const nextHash = category === 'All' ? '' : `#services-category/${encodeURIComponent(category)}`;
+    window.history.pushState(null, '', window.location.pathname + window.location.search + nextHash);
+  };
+
   const categories = ['All', ...Array.from(new Set(publishedServices.map((s) => s.category)))];
 
   const filteredServices =
     selectedCategory === 'All'
       ? publishedServices
-      : publishedServices.filter((s) => s.category === selectedCategory);
+      : publishedServices.filter((s) => s.category.trim().toLowerCase() === selectedCategory.trim().toLowerCase());
 
   const openServiceDetails = (serviceId: string) => {
     window.history.pushState(null, '', `#service/${encodeURIComponent(serviceId)}`);
@@ -92,7 +98,7 @@ export const ServicesSection: React.FC = () => {
           {categories.map((cat) => (
             <button
               key={cat}
-              onClick={() => setSelectedCategory(cat)}
+              onClick={() => selectCategory(cat)}
               className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                 selectedCategory === cat
                   ? 'bg-blue-600 text-white shadow-md'
