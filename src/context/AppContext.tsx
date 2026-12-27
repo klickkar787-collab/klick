@@ -250,6 +250,19 @@ const STORAGE_KEYS = {
   SITE_CONTENT: 'klickkar_site_content_v2',
 };
 
+  const resolveNavFromHash = (hash: string): string | null => {
+    if (hash.startsWith('#service/')) {
+      try {
+        return `service:${decodeURIComponent(hash.slice('#service/'.length))}`;
+      } catch {
+        return 'services';
+      }
+    }
+    if (hash.startsWith('#services-category/')) return 'services';
+    if (hash.startsWith('#property-category/')) return 'klickkar-property';
+    return null;
+  };
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Authentication & Users
   // Authentication state is hydrated only from the server session; never trust localStorage for identity.
@@ -272,19 +285,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const openAuthModal = (targetRole?: UserRole) => {
     setAuthModalTargetRole(targetRole || null);
     setIsAuthModalOpen(true);
-  };
-
-  const resolveNavFromHash = (hash: string): string | null => {
-    if (hash.startsWith('#service/')) {
-      try {
-        return `service:${decodeURIComponent(hash.slice('#service/'.length))}`;
-      } catch {
-        return 'services';
-      }
-    }
-    if (hash.startsWith('#services-category/')) return 'services';
-    if (hash.startsWith('#property-category/')) return 'klickkar-property';
-    return null;
   };
 
   const [activeNav, setActiveNav] = useState<string>(() => {
