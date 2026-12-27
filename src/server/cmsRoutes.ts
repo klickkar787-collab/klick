@@ -150,7 +150,9 @@ function isGalleryItem(value: unknown): boolean {
   return isText(value.id, 120)
     && isText(value.title, 200)
     && ['Prefabrication', 'Fabrication', 'Automation', 'Security', 'Services'].includes(String(value.category))
-    && isText(value.imageUrl, 2048)
+    // Inactive gallery drafts may be saved before their image is ready.
+    // Published (or unspecified-active) items must still have a valid image URL.
+    && (value.active === false ? isText(value.imageUrl, 2048, true) : isText(value.imageUrl, 2048))
     && isOptionalHttpsUrl(value.imageUrl)
     && isOptionalText(value.description, 2000)
     && isOptionalBoolean(value.active);
