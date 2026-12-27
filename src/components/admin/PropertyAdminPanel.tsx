@@ -293,7 +293,8 @@ export const PropertyAdminPanel: React.FC = () => {
                 <input maxLength={120} value={form.builtUpArea} onChange={(e) => setField('builtUpArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 2,000 sq ft" />
               </label>
               <label className="text-xs font-bold text-slate-700">Asking price (₹)
-                <input type="number" inputMode="decimal" min="0" max="999999999999" step="0.01" value={form.askingPrice ?? ''} onChange={(e) => setField('askingPrice', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Blank / 0 = Price on Request" />
+                <input type="number" inputMode="decimal" min="0" max="999999999999" step="0.01" value={form.askingPrice ?? ''} onChange={(e) => setField('askingPrice', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Blank / 0 = Price on Request" aria-describedby="property-price-help" />
+                <span id="property-price-help" className="mt-1 block text-[11px] font-normal text-slate-500">Leave blank or enter 0 to display “Price on Request” on the public listing.</span>
               </label>
               <label className="text-xs font-bold text-slate-700">Availability
                 <input readOnly value="Available for Sale" className="mt-1 w-full border rounded-lg p-2.5 bg-slate-50 font-normal" />
