@@ -1738,3 +1738,76 @@ test('admin can update a property lead status with an audit record', async () =>
   assert.equal(statements.filter((sql) => sql === 'ROLLBACK').length, 0);
   assert.equal(releases, 1);
 });
+
+
+test('admin can assign a property lead only to an active provider and audit the change', async () => {
+  const statements: string[] = [];
+  let releases = 0;
+  const adminRow = {
+    id: '223e4567-e89b-42d3-a456-426614174001',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const leadId = '123e4567-e89b-42d3-a456-426614174000';
+  const providerId = '323e4567-e89b-42d3-a456-426614174002';
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push(sql.replace(/\\s+/g, ' ').trim());
+      if (sql.includes('SELECT id FROM user_accounts')) {
+        return values?.[0] === providerId
+          ? { rows: [{ id: providerId }], rowCount: 1 }
+          : { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('UPDATE leads')) return { rows: [{ id: leadId, assigned_to: providerId }], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releases += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const assign = (assignedTo: string) => fetch(`${baseUrl}/api/properties/enquiries/admin/${leadId}/assignee`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+    },
+    body: JSON.stringify({ assignedTo }),
+  });
+  try {
+    const response = await assign(providerId);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { success: true, assignedTo: providerId });
+
+    const rejected = await assign('423e4567-e89b-42d3-a456-426614174003');
+    assert.equal(rejected.status, 400);
+    assert.deepEqual(await rejected.json(), { error: 'Only active provider accounts can be assigned to leads.' });
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+  assert.equal(statements.filter((sql) => sql === 'BEGIN').length, 2);
+  assert.equal(statements.filter((sql) => sql.includes('UPDATE leads')).length, 1);
+  assert.equal(statements.filter((sql) => sql.includes('INSERT INTO audit_log')).length, 1);
+  assert.equal(statements.filter((sql) => sql === 'COMMIT').length, 1);
+  assert.equal(statements.filter((sql) => sql === 'ROLLBACK').length, 1);
+  assert.equal(releases, 2);
+});
