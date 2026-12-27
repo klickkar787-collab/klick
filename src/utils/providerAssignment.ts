@@ -1,4 +1,4 @@
-export type ProviderCandidate = { id: string; name: string; status?: string };
+export type ProviderCandidate = { id: string; userId?: string; name: string; status?: string };
 export type ProviderAccountCandidate = ProviderCandidate & { role: string; status?: string };
 
 /**
@@ -13,11 +13,18 @@ export function resolveAssignableProvider(
 ): ProviderCandidate | undefined {
   if (!providerId) return undefined;
 
-  const account = users.find((user) => user.id === providerId);
-  if (account) {
-    return account.role === 'provider' && account.status === 'Active' ? account : undefined;
+  const provider = providers.find((candidate) => candidate.id === providerId);
+  if (!provider || provider.status === 'Offline') return undefined;
+
+  // Provider profile IDs and login-account IDs are distinct database identifiers.
+  // If a profile is linked, its account must still be an active provider account.
+  if (provider.userId) {
+    const account = users.find((user) => user.id === provider.userId);
+    return account?.role === 'provider' && account.status === 'Active' ? provider : undefined;
   }
 
-  const provider = providers.find((candidate) => candidate.id === providerId);
-  return provider && provider.status !== 'Offline' ? provider : undefined;
+  // Backward compatibility for local preview fixtures whose IDs are shared.
+  const account = users.find((user) => user.id === providerId);
+  if (account) return account.role === 'provider' && account.status === 'Active' ? account : undefined;
+  return provider;
 }
