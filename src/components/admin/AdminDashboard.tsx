@@ -407,7 +407,7 @@ export const AdminDashboard: React.FC = () => {
       setServiceImportMessage('Service catalogue limit reached (200 entries). Delete an entry before importing more.');
       return;
     }
-    if (!window.confirm('Import the 41 home, handyman and cleaning service entries as unpublished drafts with Price on Request?')) return;
+    if (!window.confirm(`Import ${HOME_SERVICE_DRAFTS.length} service entries across AC Services, Maintenance, Security, Renovation and Construction as unpublished drafts with Price on Request?`)) return;
     const count = importServiceDrafts(HOME_SERVICE_DRAFTS);
     setServiceImportMessage(count > 0
       ? `${count} draft services added. Review each entry before publishing.`
