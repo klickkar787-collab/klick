@@ -20,6 +20,24 @@ export const ServicesSection: React.FC = () => {
   const publishedServices = services.filter((service) => service.published !== false);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
+  React.useEffect(() => {
+    const syncCategoryFromHash = () => {
+      const match = window.location.hash.match(/^#services-category\/(.+)$/);
+      if (!match) {
+        setSelectedCategory('All');
+        return;
+      }
+      try {
+        setSelectedCategory(decodeURIComponent(match[1]));
+      } catch {
+        setSelectedCategory('All');
+      }
+    };
+    syncCategoryFromHash();
+    window.addEventListener('hashchange', syncCategoryFromHash);
+    return () => window.removeEventListener('hashchange', syncCategoryFromHash);
+  }, []);
+
   const categories = ['All', ...Array.from(new Set(publishedServices.map((s) => s.category)))];
 
   const filteredServices =
