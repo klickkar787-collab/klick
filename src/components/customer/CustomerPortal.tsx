@@ -374,7 +374,9 @@ export const CustomerPortal: React.FC = () => {
                   <div className="space-y-1">
                     <div className="text-[11px] font-bold text-slate-400 uppercase">Estimated Budget</div>
                     <div className="text-base font-extrabold text-blue-700">
-                      {formatINR(b.budgetEstimate || 0)}
+                      {typeof b.budgetEstimate === 'number' && Number.isFinite(b.budgetEstimate) && b.budgetEstimate > 0
+                        ? formatINR(b.budgetEstimate)
+                        : 'Price on Request'}
                     </div>
                     <div className="text-[10px] text-slate-500">Final taxes, if applicable, are shown in your quotation or invoice.</div>
                   </div>
