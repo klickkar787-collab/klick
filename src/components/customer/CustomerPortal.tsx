@@ -74,20 +74,6 @@ export const CustomerPortal: React.FC = () => {
             </button>
           </div>
 
-          <div className="mt-8 pt-6 border-t border-slate-100 max-w-md mx-auto">
-            <p className="text-xs text-slate-500 mb-2 font-medium">Demo Customer Access:</p>
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 flex items-center justify-between">
-              <div>
-                <span className="font-bold text-slate-900">Anil Gupta</span> (Sharma Enterprises)
-                <div className="text-[11px] text-slate-500 font-mono">anil.gupta@sharmaenterprises.in</div>
-              </div>
-              <button
-                onClick={() => openAuthModal('customer')}
-                className="bg-blue-600 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg hover:bg-blue-700 cursor-pointer"
-              >
-                Sign In
-              </button>
-            </div>
           </div>
         </div>
       </div>
