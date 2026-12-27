@@ -70,6 +70,28 @@ test('quotation parser recalculates totals and GST from bounded item inputs', ()
   assert.equal(quote?.status, 'Sent');
 });
 
+test('quotation parser uses the explicitly confirmed GST rate, including zero-rated supplies', () => {
+  const base = {
+    bookingId: '123e4567-e89b-42d3-a456-426614174000',
+    validUntil: '2099-01-01',
+    serviceCategory: 'Fabrication',
+    placeOfSupply: '07-Delhi',
+    items: [{ description: 'Confirmed service', hsnSac: '0000', quantity: 1, unit: 'job', unitPrice: 100, type: 'labour' }],
+    discount: 0,
+    terms: [],
+  };
+
+  const zeroRated = parseQuoteInput({ ...base, gstRate: 0 });
+  assert.equal(zeroRated?.gstRate, 0);
+  assert.equal(zeroRated?.igstAmount, 0);
+  assert.equal(zeroRated?.grandTotal, 100);
+
+  const reducedRate = parseQuoteInput({ ...base, gstRate: 5 });
+  assert.equal(reducedRate?.gstRate, 5);
+  assert.equal(reducedRate?.igstAmount, 5);
+  assert.equal(reducedRate?.grandTotal, 105);
+});
+
 test('quotation GST totals use the same per-line rounding as invoice generation', () => {
   const quote = parseQuoteInput({
     bookingId: '123e4567-e89b-42d3-a456-426614174000',
