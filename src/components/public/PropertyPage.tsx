@@ -184,7 +184,7 @@ export const PropertyPage: React.FC = () => {
   const minVisitDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
   return (
-    <main className="bg-slate-50 min-h-[70vh]">
+    <div className="bg-slate-50 min-h-[70vh]">
       <section className="bg-slate-950 text-white px-4 py-14 sm:py-20">
         <div className="max-w-7xl mx-auto">
           <p className="text-amber-400 text-xs font-bold uppercase tracking-[0.2em]">KlickKar Real Estate</p>
@@ -310,6 +310,6 @@ export const PropertyPage: React.FC = () => {
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 };
