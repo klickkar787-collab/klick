@@ -2612,7 +2612,7 @@ export const AdminDashboard: React.FC = () => {
                     maxLength={40}
                     value={serviceHsn}
                     onChange={(e) => setServiceHsn(e.target.value)}
-                    placeholder="7308 / 9954"
+                    placeholder="Enter confirmed code if applicable"
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
                   />
                 </div>
