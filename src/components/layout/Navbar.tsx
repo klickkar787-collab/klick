@@ -557,33 +557,6 @@ export const Navbar: React.FC = () => {
           </div>
         </div>
 
-      {/* Persistent mobile actions requested for the mobile-first experience. */}
-      <div className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md md:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              if (currentUser) {
-                setActiveNav(currentUser.role === 'customer' ? 'customer-portal' : 'portal');
-              } else {
-                openAuthModal('customer');
-              }
-            }}
-            className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-3 py-2.5 text-sm font-bold text-blue-700 transition-colors hover:bg-blue-50"
-          >
-            {currentUser ? <User className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
-            <span>{currentUser ? 'My Account' : 'Login'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsBookingModalOpen(true)}
-            className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-blue-700"
-          >
-            <Calendar className="h-4 w-4" />
-            <span>Book Now</span>
-          </button>
-        </div>
-      </div>
     </header>
   );
 };
