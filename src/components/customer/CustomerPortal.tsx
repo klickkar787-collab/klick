@@ -350,7 +350,7 @@ export const CustomerPortal: React.FC = () => {
                   <div className="space-y-1">
                     <div className="text-[11px] font-bold text-slate-400 uppercase">Engineering Desk</div>
                     <div className="text-slate-800 font-semibold">
-                      'KlickKar Service Coordination'
+                      KlickKar Service Coordination
                     </div>
                     <div className={`text-[11px] font-medium ${b.assignedProviderId ? 'text-emerald-700' : 'text-amber-700'}`}>
                       {b.assignedProviderId ? '✓ Assigned service professional' : 'Professional assignment pending'}
