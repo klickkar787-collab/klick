@@ -56,8 +56,8 @@ export const Navbar: React.FC = () => {
     return () => document.removeEventListener('keydown', handleEscape);
   }, [mobileMenuOpen]);
 
-  // Exact Customer Interface Navigation specified by user:
-  // Home | About Us | Prefabrication | Fabrication | Automation | Security | Renovation | Construction | Maintenance | KlickKar Property | Contact us
+  // Main navigation follows the approved KlickKar information architecture.
+  // Service families live under Our Services to avoid duplicate top-level destinations.
   const navItems = [
     { id: 'home', label: 'Home' },
     { id: 'about', label: 'About Us' },
@@ -65,12 +65,9 @@ export const Navbar: React.FC = () => {
     { id: 'fabrication', label: 'Fabrication' },
     { id: 'automation', label: 'Automation' },
     { id: 'security', label: 'Security' },
-    { id: 'services', label: 'Services' },
-    { id: 'renovation', label: 'Renovation' },
-    { id: 'construction', label: 'Construction' },
-    { id: 'maintenance', label: 'Maintenance' },
+    { id: 'services', label: 'Our Services' },
     { id: 'klickkar-property', label: 'KlickKar Property' },
-    { id: 'contact', label: 'Contact us' },
+    { id: 'contact', label: 'Contact Us' },
   ];
 
   const categoryGroups: Record<string, string[]> = {
