@@ -1670,6 +1670,7 @@ test('public enquiry and lead endpoints reject oversized fields and chat history
 
 test('property enquiry deduplication is scoped to the same phone, property and location', async () => {
   const statements: string[] = [];
+  const lockKeys: string[] = [];
   const insertedLocations: string[] = [];
   const leadIds: Record<string, string> = {
     Noida: '323e4567-e89b-42d3-a456-426614174003',
@@ -1678,6 +1679,7 @@ test('property enquiry deduplication is scoped to the same phone, property and l
   const client = {
     query: async (sql: string, values?: unknown[]) => {
       statements.push(sql);
+      if (sql.includes('pg_advisory_xact_lock')) lockKeys.push(String(values?.[0] ?? ''));
       if (sql.includes('SELECT id FROM leads')) {
         const location = String(values?.[2] ?? '');
         return insertedLocations.includes(location)
@@ -1732,6 +1734,13 @@ test('property enquiry deduplication is scoped to the same phone, property and l
     assert.deepEqual(await fourth.json(), { success: true, leadId: leadIds.Delhi, duplicate: true });
     const lockStatements = statements.filter((sql) => sql.includes('pg_advisory_xact_lock'));
     assert.equal(lockStatements.length, 4);
+    assert.deepEqual(lockKeys, [
+      '9876543210:property: test industrial plot (industrial property):noida',
+      '9876543210:property: test industrial plot (industrial property):noida',
+      '9876543210:property: test industrial plot (industrial property):delhi',
+      '9876543210:property: test industrial plot (industrial property):delhi',
+    ]);
+    assert.equal(new Set(lockKeys).size, 2, 'different locations must use distinct concurrency locks');
     assert.ok(statements.some((sql) => sql.includes('lower(location) = lower($3)')));
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
