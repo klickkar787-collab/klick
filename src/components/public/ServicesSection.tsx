@@ -102,6 +102,8 @@ export const ServicesSection: React.FC = () => {
           {categories.map((cat) => (
             <button
               key={cat}
+              type="button"
+              aria-pressed={selectedCategory === cat}
               onClick={() => selectCategory(cat)}
               className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                 selectedCategory === cat
@@ -187,8 +189,8 @@ export const ServicesSection: React.FC = () => {
                       {service.priceOnRequest ? 'Pricing' : 'Starting At'}
                     </span>
                     <div className="font-extrabold text-base text-slate-900 font-mono">
-                      {service.priceOnRequest || service.basePrice <= 0 ? 'Price on Request' : <>{formatINR(service.basePrice)}{' '}
-                      <span className="text-[11px] font-normal text-slate-500">{service.unit}</span></>}
+                      {service.priceOnRequest || !Number.isFinite(service.basePrice) || service.basePrice <= 0 ? 'Price on Request' : <>{formatINR(service.basePrice)}{' '}
+                      {service.unit && <span className="text-[11px] font-normal text-slate-500">{service.unit}</span>}</>}
                     </div>
                   </div>
 
