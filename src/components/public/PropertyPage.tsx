@@ -56,6 +56,12 @@ export const PropertyPage: React.FC = () => {
     return () => window.removeEventListener('hashchange', syncCategoryFromHash);
   }, []);
 
+  const selectPropertyCategory = (nextCategory: 'all' | PropertyCategory) => {
+    setCategory(nextCategory);
+    const nextHash = nextCategory === 'all' ? '' : `#property-category/${encodeURIComponent(nextCategory)}`;
+    window.history.pushState(null, '', window.location.pathname + window.location.search + nextHash);
+  };
+
   const detailsDialogRef = useRef<HTMLDivElement>(null);
   const enquiryDialogRef = useRef<HTMLDivElement>(null);
   const dialogOpenerRef = useRef<HTMLElement | null>(null);
@@ -187,7 +193,7 @@ export const PropertyPage: React.FC = () => {
         <div className="flex flex-col lg:flex-row gap-4 lg:items-center lg:justify-between">
           <div className="flex gap-2 overflow-x-auto pb-1">
             {CATEGORIES.map((item) => (
-              <button key={item.value} type="button" onClick={() => setCategory(item.value)} className={`shrink-0 px-3 py-2 rounded-full text-xs font-bold border ${category === item.value ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{item.label}</button>
+              <button key={item.value} type="button" onClick={() => selectPropertyCategory(item.value)} className={`shrink-0 px-3 py-2 rounded-full text-xs font-bold border ${category === item.value ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{item.label}</button>
             ))}
           </div>
           <input aria-label="Search properties by title, category or location" maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by property or location..." className="w-full lg:max-w-xs bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm" />
@@ -215,7 +221,7 @@ export const PropertyPage: React.FC = () => {
             <p className="text-sm text-slate-500 mt-2">Abhi is filter ke liye koi published listing available nahi hai.</p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               {(category !== 'all' || search.trim() || area) && (
-                <button type="button" onClick={() => { setCategory('all'); setSearch(''); setArea(''); }} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">Clear filters</button>
+                <button type="button" onClick={() => { selectPropertyCategory('all'); setSearch(''); setArea(''); }} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">Clear filters</button>
               )}
               <button type="button" onClick={() => setActiveNav('contact')} className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-700">Send a property enquiry</button>
             </div>
