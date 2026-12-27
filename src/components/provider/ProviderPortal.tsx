@@ -476,6 +476,7 @@ export const ProviderPortal: React.FC = () => {
                 <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Status</label>
                 <select
                   value={newStatus}
+                  disabled={statusSaving}
                   onChange={(e) => setNewStatus(e.target.value as BookingStatus)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
                 >
@@ -493,6 +494,7 @@ export const ProviderPortal: React.FC = () => {
                 </label>
                 <input
                   type="range"
+                  disabled={statusSaving}
                   min="0"
                   max="100"
                   step="5"
@@ -508,6 +510,7 @@ export const ProviderPortal: React.FC = () => {
                 </label>
                 <textarea
                   rows={3}
+                  disabled={statusSaving}
                   value={statusNotes}
                   onChange={(e) => setStatusNotes(e.target.value)}
                   placeholder="e.g. MS structural frame cut and welded, applying anti-rust primer today."
@@ -519,15 +522,17 @@ export const ProviderPortal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setEditingBooking(null)}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                  disabled={statusSaving}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50 rounded-xl"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-xs"
+                  disabled={statusSaving}
+                  className="px-4 py-2 text-xs font-bold bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl shadow-xs"
                 >
-                  Save Status
+                  {statusSaving ? 'Saving…' : 'Save Status'}
                 </button>
               </div>
             </form>
