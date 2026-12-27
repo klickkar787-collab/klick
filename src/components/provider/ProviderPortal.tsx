@@ -182,7 +182,10 @@ export const ProviderPortal: React.FC = () => {
         if (item.id !== id) return item;
         const updated = { ...item, [field]: value };
         if (field === 'quantity' || field === 'unitPrice') {
-          updated.amount = Number(updated.quantity) * Number(updated.unitPrice);
+          const lineTotal = Number(updated.quantity) * Number(updated.unitPrice);
+          updated.amount = Number.isFinite(lineTotal)
+            ? Math.round((lineTotal + Number.EPSILON) * 100) / 100
+            : 0;
         }
         return updated;
       })
@@ -212,7 +215,9 @@ export const ProviderPortal: React.FC = () => {
     }
     setQuoteSaving(true);
     try {
-      const subtotal = quoteItems.reduce((acc, it) => acc + it.amount, 0);
+      const subtotal = Math.round(
+        (quoteItems.reduce((acc, it) => acc + Number(it.amount || 0), 0) + Number.EPSILON) * 100
+      ) / 100;
       const taxableAfterDiscount = Math.max(0, subtotal - discountVal);
       const gstBreak = calculateGSTBreakdown(taxableAfterDiscount, placeOfSupply.slice(0, 2), 18);
       const newQuote = await addQuotation({
