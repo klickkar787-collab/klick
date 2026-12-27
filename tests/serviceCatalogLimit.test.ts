@@ -64,8 +64,8 @@ test('draft import count excludes existing and repeated IDs and respects remaini
     draft('new-three'),
   ];
   assert.equal(getServiceDraftImportCount(existing, drafts), 2);
-  assert.equal(getServiceDraftImportCount([...existing, draft('new-one')], drafts), 2);
-  assert.equal(getServiceDraftImportCount([...existing, draft('new-one'), draft('new-two')], drafts), 1);
+  assert.equal(getServiceDraftImportCount([...existing, draft('new-one')], drafts), 1);
+  assert.equal(getServiceDraftImportCount([...existing, draft('new-one'), draft('new-two')], drafts), 0);
 });
 
 test('draft import does not add items when catalogue is full', () => {
