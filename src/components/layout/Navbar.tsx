@@ -426,19 +426,19 @@ export const Navbar: React.FC = () => {
             const serviceMatches = services.filter((service) => service.published !== false && (service.name.toLowerCase().includes(term) || service.category.toLowerCase().includes(term))).slice(0, 5);
             const hasMatches = sectionMatches.length > 0 || categoryMatches.length > 0 || serviceMatches.length > 0;
             return (
-              <div id="klickkar-search-results" role="listbox" aria-label="Search suggestions" className="absolute inset-x-0 top-full z-[60] mt-2 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+              <div id="klickkar-search-results" role="region" aria-label="Search suggestions" className="absolute inset-x-0 top-full z-[60] mt-2 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
                 {sectionMatches.map((item) => (
-                  <button key={item.id} type="button" role="option" aria-selected="false" onClick={() => { handleNavClick(item.id); setSearchQuery(''); setShowSearchResults(false); }} className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700">
+                  <button key={item.id} type="button"  onClick={() => { handleNavClick(item.id); setSearchQuery(''); setShowSearchResults(false); }} className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700">
                     <span>{item.label}</span><span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Section</span>
                   </button>
                 ))}
                 {categoryMatches.map(({ parentId, category }) => (
-                  <button key={`${parentId}-${category}`} type="button" role="option" aria-selected="false" onClick={() => { handleCategoryClick(parentId, category); setSearchQuery(''); setShowSearchResults(false); }} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-blue-50 hover:text-blue-700">
+                  <button key={`${parentId}-${category}`} type="button"  onClick={() => { handleCategoryClick(parentId, category); setSearchQuery(''); setShowSearchResults(false); }} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-blue-50 hover:text-blue-700">
                     <span className="min-w-0"><span className="block truncate font-semibold">{category}</span><span className="block text-xs text-slate-500">{navItems.find((item) => item.id === parentId)?.label || 'Category'}</span></span><span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-slate-400">Category</span>
                   </button>
                 ))}
                 {serviceMatches.map((service) => (
-                  <button key={service.id} type="button" role="option" aria-selected="false" onClick={() => { window.history.pushState(null, '', `#service/${encodeURIComponent(service.id)}`); setActiveNav(`service:${service.id}`); setSearchQuery(''); setShowSearchResults(false); setMobileMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-blue-50 hover:text-blue-700">
+                  <button key={service.id} type="button"  onClick={() => { window.history.pushState(null, '', `#service/${encodeURIComponent(service.id)}`); setActiveNav(`service:${service.id}`); setSearchQuery(''); setShowSearchResults(false); setMobileMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-blue-50 hover:text-blue-700">
                     <span className="min-w-0"><span className="block truncate font-semibold">{service.name}</span><span className="block text-xs text-slate-500">{service.category}</span></span><span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-slate-400">Service</span>
                   </button>
                 ))}
