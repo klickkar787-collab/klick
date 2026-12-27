@@ -118,7 +118,7 @@ export function exportInvoicePDF(invoice: GSTInvoice) {
     doc.rect(14, y, 182, 10, 'FD');
     doc.text((index + 1).toString(), 17, y + 6);
     doc.text(item.description.slice(0, 48), 26, y + 6);
-    doc.text(item.hsnSac || '9954', 110, y + 6);
+    doc.text(item.hsnSac?.trim() || '—', 110, y + 6);
     doc.text(`${item.quantity} ${item.unit}`, 128, y + 6);
     doc.text(formatINR(item.unitPrice), 142, y + 6);
     doc.text(formatINR(item.taxableValue), 160, y + 6);
