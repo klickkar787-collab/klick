@@ -318,14 +318,14 @@ export const Navbar: React.FC = () => {
           <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-1 xl:gap-2 overflow-x-auto no-scrollbar py-2">
             {navItems.map((item) => {
               const categories = categoryGroups[item.id];
-              const active = activeNav === item.id || (categories && Object.keys(categoryGroups).some((key) => key === item.id && activeNav === key));
+              const active = activeNav === item.id || (item.id === 'services' && activeNav.startsWith('service:'));
               return (
                 <div key={item.id} className="relative">
                   <div className="flex items-center">
                     <button
                       type="button"
                       onClick={() => { handleNavClick(item.id); setOpenCategoryDropdown(null); }}
-                      aria-current={activeNav === item.id ? 'page' : undefined}
+                      aria-current={active ? 'page' : undefined}
                       className={`text-xs xl:text-sm font-semibold transition-all px-2 xl:px-2.5 py-1.5 rounded-lg whitespace-nowrap cursor-pointer ${
                         active ? 'text-blue-700 bg-blue-50 font-bold border-b-2 border-blue-600' : 'text-slate-700 hover:text-blue-600 hover:bg-slate-50'
                       }`}
