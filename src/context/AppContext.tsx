@@ -56,31 +56,31 @@ const INITIAL_AI_SESSIONS: AIChatSession[] = [
       },
       {
         role: 'user',
-        text: 'Hello, what is the price for Italian automatic sliding gate motor in Noida Sector 76?',
+        text: 'Hello, I would like to enquire about an automatic sliding gate motor for a project in Noida. Please let me know what details are needed for a quotation.',
         timestamp: '10:15 AM',
       },
       {
         role: 'model',
-        text: 'Namaste! We supply and install heavy-duty Italian automatic sliding gate motors (up to 1000kg capacity) complete with wireless remotes, anti-pinch photocells, and gear rack. Complete kits start at approximately ₹38,000 + 18% GST with a 2-Year warranty. We can arrange a free site inspection in Sector 76 Noida tomorrow. May I know your name and phone number?',
+        text: 'Namaste! We can review your gate automation enquiry. Please share the gate type, approximate dimensions if known, and project location. Specifications, compatibility, pricing, warranty and availability will be confirmed after review in a written quotation. A site visit may be coordinated if needed and subject to availability. May I know your preferred contact details?',
         timestamp: '10:15 AM',
       },
       {
         role: 'user',
-        text: 'My name is Alok Saxena, phone 9811455667. Please send technician.',
+        text: 'Please contact me to discuss the project requirements.',
         timestamp: '10:16 AM',
       },
       {
         role: 'model',
-        text: 'Thank you Alok ji! I have logged your request. Our Noida project engineer will call you on 9811455667 to schedule the site visit.',
+        text: 'Thank you. Your sample enquiry details have been captured for demonstration. The team would need to review the requirements and confirm the next steps.',
         timestamp: '10:16 AM',
       },
     ],
     leadCaptured: {
-      name: 'Alok Saxena',
-      phone: '9811455667',
+      name: 'Demo Customer',
+      phone: '',
       serviceRequired: 'Smart Gate Automation',
       location: 'Sector 76, Noida',
-      budget: '₹38,000 - ₹50,000',
+      budget: '',
     },
   },
 ];
