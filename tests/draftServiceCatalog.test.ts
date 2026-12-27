@@ -15,3 +15,25 @@ test('home service import catalogue contains 41 unique unpublished Price on Requ
     assert.equal(service.imageUrl, '', `${service.id} must not use an unapproved stock image`);
   }
 });
+
+
+test('draft service categories follow the approved KlickKar service navigation', () => {
+  const allowedCategories = new Set([
+    'AC Services',
+    'Maintenance',
+    'Renovation',
+    'Construction',
+    'Security',
+  ]);
+
+  for (const service of HOME_SERVICE_DRAFTS) {
+    assert.ok(
+      allowedCategories.has(service.category),
+      `${service.id} uses an unapproved navigation category: ${service.category}`,
+    );
+  }
+
+  assert.equal(HOME_SERVICE_DRAFTS.find((service) => service.id === 'srv-cctv-repair')?.category, 'Security');
+  assert.equal(HOME_SERVICE_DRAFTS.find((service) => service.id === 'srv-civil-work')?.category, 'Construction');
+  assert.equal(HOME_SERVICE_DRAFTS.find((service) => service.id === 'srv-false-ceiling')?.category, 'Renovation');
+});
