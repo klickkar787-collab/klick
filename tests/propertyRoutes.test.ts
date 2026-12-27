@@ -1641,7 +1641,15 @@ test('property enquiry capture reuses a recent lead for the same phone and prope
     query: async () => ({ rows: [{ hit_count: 1 }], rowCount: 1 }),
     connect: async () => client,
   } as unknown as Pool;
-  await withPropertyServer(async (baseUrl) => {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
     const submit = () => fetch(`${baseUrl}/api/properties/enquiries`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: baseUrl },
@@ -1660,7 +1668,9 @@ test('property enquiry capture reuses a recent lead for the same phone and prope
     const second = await submit();
     assert.equal(second.status, 200);
     assert.deepEqual(await second.json(), { success: true, leadId, duplicate: true });
-  });
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
   assert.equal(statements.filter((sql) => sql.includes('INSERT INTO leads')).length, 1);
   assert.equal(statements.filter((sql) => sql.includes('INSERT INTO lead_messages')).length, 1);
   assert.equal(statements.filter((sql) => sql.includes('pg_advisory_xact_lock')).length, 2);
