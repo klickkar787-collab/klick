@@ -444,19 +444,27 @@ export const Navbar: React.FC = () => {
 
           <div className="space-y-1">
             {navItems.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => handleNavClick(item.id)}
-                aria-current={activeNav === item.id ? 'page' : undefined}
-                className={`w-full text-left px-3 py-2.5 text-xs font-semibold rounded-lg cursor-pointer flex items-center justify-between ${
-                  activeNav === item.id
-                    ? 'bg-blue-600 text-white font-bold'
-                    : 'text-slate-800 hover:bg-slate-50'
-                }`}
-              >
-                <span>{item.label}</span>
-                <span className="text-[10px] opacity-70">▸</span>
-              </button>
+              <div key={item.id} className="space-y-1">
+                <div className="flex items-center gap-1">
+                  <button type="button" onClick={() => handleNavClick(item.id)} aria-current={activeNav === item.id ? 'page' : undefined}
+                    className={`min-h-10 flex-1 rounded-lg px-3 py-2.5 text-left text-xs font-semibold ${
+                      activeNav === item.id ? 'bg-blue-600 text-white font-bold' : 'text-slate-800 hover:bg-slate-50'
+                    }`}>{item.label}</button>
+                  {categoryGroups[item.id] && (
+                    <details className="group min-w-10">
+                      <summary aria-label={`Show ${item.label} categories`} className="flex min-h-10 cursor-pointer list-none items-center justify-center rounded-lg px-3 text-slate-600 hover:bg-slate-100">
+                        <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+                      </summary>
+                      <div className="ml-3 border-l-2 border-blue-100 py-1 pl-2">
+                        {categoryGroups[item.id].map((category) => (
+                          <button key={category} type="button" onClick={() => { handleNavClick(item.id); setMobileMenuOpen(false); }}
+                            className="block w-full rounded-md px-3 py-2 text-left text-xs text-slate-600 hover:bg-blue-50 hover:text-blue-700">{category}</button>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                </div>
+              </div>
             ))}
           </div>
 
