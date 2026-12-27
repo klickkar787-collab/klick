@@ -947,6 +947,7 @@ test('public contact form saves a contact_form lead and message transactionally'
   const client = {
     query: async (sql: string, values?: unknown[]) => {
       statements.push(sql.trim());
+      if (sql.includes('SELECT id, created_at FROM leads')) return { rows: [], rowCount: 0 };
       if (sql.includes('INSERT INTO leads')) {
         assert.deepEqual(values, ['Test Contact', '9876543210', 'Prefabrication', 'Sector 62, Noida', 'Not specified']);
         return { rows: [{ id: '423e4567-e89b-42d3-a456-426614174003', created_at: createdAt }], rowCount: 1 };
@@ -992,7 +993,54 @@ test('public contact form saves a contact_form lead and message transactionally'
     const commitIndex = statements.indexOf('COMMIT');
     assert.ok(beginIndex >= 0 && leadIndex > beginIndex && messageIndex > leadIndex && commitIndex > messageIndex);
     assert.match(statements[leadIndex], /'contact_form'/);
+    const lockIndex = statements.findIndex((sql) => sql.includes('pg_advisory_xact_lock'));
+    const duplicateCheckIndex = statements.findIndex((sql) => sql.includes('SELECT id, created_at FROM leads'));
+    assert.ok(lockIndex > beginIndex && duplicateCheckIndex > lockIndex && leadIndex > duplicateCheckIndex);
     assert.equal(released, true);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('public contact form returns the existing lead for a rapid duplicate submission', async () => {
+  const statements: string[] = [];
+  const createdAt = new Date('2026-12-19T12:00:00.000Z');
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql.trim());
+      if (sql.includes('SELECT id, created_at FROM leads')) {
+        return { rows: [{ id: '423e4567-e89b-42d3-a456-426614174003', created_at: createdAt }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = { connect: async () => client } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start duplicate contact test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/contact-leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ lead: {
+        name: 'Test Contact', phone: '9876543210', serviceRequired: 'Prefabrication',
+        location: 'Sector 62, Noida', budget: 'Not specified', message: 'Need a site visit.',
+      } }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      success: true, leadId: '423e4567-e89b-42d3-a456-426614174003',
+      createdAt: createdAt.toISOString(), duplicate: true,
+    });
+    assert.ok(statements.includes('COMMIT'));
+    assert.equal(statements.some((sql) => sql.includes('INSERT INTO leads')), false);
+    assert.equal(statements.some((sql) => sql.includes('INSERT INTO lead_messages')), false);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
