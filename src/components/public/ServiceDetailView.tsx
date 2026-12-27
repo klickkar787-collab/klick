@@ -67,7 +67,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
   };
 
   return (
-    <main className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50">
       <section className="bg-slate-950 px-4 py-14 text-white sm:py-20">
         <div className="mx-auto max-w-7xl">
           <button type="button" onClick={() => {
@@ -191,6 +191,6 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
           </aside>
         </section>
       )}
-    </main>
+    </div>
   );
 };
