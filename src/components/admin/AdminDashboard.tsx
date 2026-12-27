@@ -794,8 +794,19 @@ export const AdminDashboard: React.FC = () => {
     const noteText = replyText.trim();
     const leadId = activeLeadForReply.id;
     try {
-      await addPropertyLeadNote(leadId, noteText);
-      if (activeLeadForReplyIdRef.current === leadId) setReplyText('');
+      const savedNote = await addPropertyLeadNote(leadId, noteText);
+      if (activeLeadForReplyIdRef.current === leadId) {
+        setActiveLeadForReply((current) => current?.id === leadId ? {
+          ...current,
+          status: savedNote.status,
+          chatHistory: [...current.chatHistory, {
+            sender: 'admin',
+            message: noteText,
+            timestamp: savedNote.timestamp,
+          }],
+        } : current);
+        setReplyText('');
+      }
     } catch (cause) {
       if (activeLeadForReplyIdRef.current === leadId) {
         setPropertyNoteError(cause instanceof Error ? cause.message : 'Internal note save nahi ho paya.');
