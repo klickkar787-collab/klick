@@ -393,7 +393,7 @@ export const ProviderPortal: React.FC = () => {
                       setEditingBooking(b);
                       setNewStatus(b.status);
                       setStatusNotes(b.statusNotes || '');
-                      setProgressVal(b.progressPercentage || 50);
+                      setProgressVal(b.progressPercentage ?? 50);
                     }}
                     className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition-all flex items-center gap-1.5 cursor-pointer"
                   >
@@ -430,11 +430,11 @@ export const ProviderPortal: React.FC = () => {
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-bold text-slate-400 uppercase">Work Progress ({b.progressPercentage || 10}%)</div>
+                  <div className="text-[11px] font-bold text-slate-400 uppercase">Work Progress ({b.progressPercentage ?? 10}%)</div>
                   <div className="w-full bg-slate-100 h-2 rounded-full mt-2 overflow-hidden">
                     <div
                       className="bg-amber-500 h-full rounded-full transition-all"
-                      style={{ width: `${b.progressPercentage || 10}%` }}
+                      style={{ width: `${Math.min(100, Math.max(0, b.progressPercentage ?? 10))}%` }}
                     ></div>
                   </div>
                   {b.statusNotes && (
