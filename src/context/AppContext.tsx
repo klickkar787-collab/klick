@@ -1153,6 +1153,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // successful account creation appear to have failed.
       const createdProvider: ServiceProvider = {
         id: user.id,
+        userId: user.id,
         name: user.name,
         phone: user.phone || '',
         email: user.email,
