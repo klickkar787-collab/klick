@@ -250,7 +250,9 @@ export const GSTInvoiceModal: React.FC = () => {
                       <td className="py-3 px-3 border border-slate-200">
                         <span className="font-semibold text-slate-900 block">{item.description}</span>
                         <span className="text-[10px] text-slate-500">
-                          {isIntraState ? `GST: 18% (CGST 9% + SGST 9%)` : `GST: 18% (IGST 18%)`}
+                          {isIntraState
+                          ? `GST: ${Number(item.gstRate) || 0}% (CGST ${Number(item.cgstRate) || 0}% + SGST ${Number(item.sgstRate) || 0}%)`
+                          : `GST: ${Number(item.gstRate) || 0}% (IGST ${Number(item.igstRate) || 0}%)`}
                         </span>
                       </td>
                       <td className="py-3 px-2 border border-slate-200 text-center font-mono font-medium text-slate-700">
@@ -305,17 +307,17 @@ export const GSTInvoiceModal: React.FC = () => {
                 {isIntraState ? (
                   <>
                     <div className="flex justify-between text-slate-600">
-                      <span>Central GST (CGST @ 9%):</span>
+                      <span>Central GST (CGST):</span>
                       <span className="font-mono font-semibold text-slate-900">{formatINR(selectedInvoice.totalCgst)}</span>
                     </div>
                     <div className="flex justify-between text-slate-600">
-                      <span>State GST (SGST @ 9%):</span>
+                      <span>State GST (SGST):</span>
                       <span className="font-mono font-semibold text-slate-900">{formatINR(selectedInvoice.totalSgst)}</span>
                     </div>
                   </>
                 ) : (
                   <div className="flex justify-between text-slate-600">
-                    <span>Integrated GST (IGST @ 18%):</span>
+                    <span>Integrated GST (IGST):</span>
                     <span className="font-mono font-semibold text-slate-900">{formatINR(selectedInvoice.totalIgst)}</span>
                   </div>
                 )}
