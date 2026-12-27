@@ -986,6 +986,7 @@ test('public contact form saves a contact_form lead and message transactionally'
       success: true,
       leadId: '423e4567-e89b-42d3-a456-426614174003',
       createdAt: createdAt.toISOString(),
+      duplicate: false,
     });
     const beginIndex = statements.indexOf('BEGIN');
     const leadIndex = statements.findIndex((sql) => sql.includes('INSERT INTO leads'));
