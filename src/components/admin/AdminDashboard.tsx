@@ -1261,6 +1261,9 @@ export const AdminDashboard: React.FC = () => {
             {cmsSaveStatus === 'saved' ? 'Service changes synced to shared CMS.' : cmsSaveStatus === 'error' ? 'CMS save failed. Changes are not confirmed as saved.' : cmsSaveStatus === 'saving' ? 'Saving service changes…' : 'Changes will sync after saving.'}
             {cmsSaveStatus === 'error' && <button type="button" onClick={retryCmsSave} className="ml-2 underline">Retry save</button>}
           </div>
+          <p className="text-[11px] text-amber-700">
+            Important: CMS edits are currently synced to the public website automatically. Only enter content that is approved for public display.
+          </p>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {services.map((s) => (
               <div
