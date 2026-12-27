@@ -227,6 +227,8 @@ export interface TelegramLead {
   location: string;
   budget: string;
   status: 'New' | 'Contacted' | 'Qualified' | 'Converted' | 'Closed';
+  assignedTo?: string;
+  assignedToName?: string;
   createdAt: string;
   chatHistory: {
     sender: 'user' | 'bot' | 'admin';
