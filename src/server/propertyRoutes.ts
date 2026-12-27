@@ -210,28 +210,44 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
     try {
       const client = await pool.connect();
       let leadId: string;
+      let duplicate = false;
       try {
         await client.query('BEGIN');
-        const lead = await client.query(
-          `INSERT INTO leads (name, phone, service_required, location, budget, status, source)
-           VALUES ($1, $2, $3, $4, $5, 'New', 'property_marketplace')
-           RETURNING id`,
-          [name, phone, serviceRequired, location, budget],
+        // Serialize same-customer, same-property captures so concurrent taps cannot create duplicate leads.
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${phone}:${serviceRequired.toLowerCase()}`]);
+        const existing = await client.query(
+          `SELECT id FROM leads
+           WHERE source = 'property_marketplace' AND phone = $1
+             AND lower(service_required) = lower($2)
+             AND created_at > now() - interval '24 hours'
+           ORDER BY created_at DESC LIMIT 1`,
+          [phone, serviceRequired],
         );
-        leadId = lead.rows[0].id;
-        await client.query(
-          `INSERT INTO lead_messages (lead_id, sender_type, message)
-           VALUES ($1, 'user', $2)`,
-          [leadId, message || 'Property enquiry submitted from the public marketplace.'],
-        );
+        if (existing.rows[0]) {
+          leadId = existing.rows[0].id;
+          duplicate = true;
+        } else {
+          const lead = await client.query(
+            `INSERT INTO leads (name, phone, service_required, location, budget, status, source)
+             VALUES ($1, $2, $3, $4, $5, 'New', 'property_marketplace')
+             RETURNING id`,
+            [name, phone, serviceRequired, location, budget],
+          );
+          leadId = lead.rows[0].id;
+          await client.query(
+            `INSERT INTO lead_messages (lead_id, sender_type, message)
+             VALUES ($1, 'user', $2)`,
+            [leadId, message || 'Property enquiry submitted from the public marketplace.'],
+          );
+        }
         await client.query('COMMIT');
       } catch (error) {
-        if (client) await client.query('ROLLBACK').catch(() => undefined);
+        await client.query('ROLLBACK').catch(() => undefined);
         throw error;
       } finally {
-        client?.release();
+        client.release();
       }
-      return res.status(201).json({ success: true, leadId });
+      return res.status(duplicate ? 200 : 201).json({ success: true, leadId, ...(duplicate ? { duplicate: true } : {}) });
     } catch (error) {
       console.error('Property enquiry capture failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to submit enquiry right now. Please try again.' });
