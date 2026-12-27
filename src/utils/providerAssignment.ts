@@ -14,7 +14,12 @@ export function resolveAssignableProvider(
   if (!providerId) return undefined;
 
   const provider = providers.find((candidate) => candidate.id === providerId);
-  if (!provider || provider.status === 'Offline') return undefined;
+  if (!provider) {
+    // Local preview accounts can be assigned without a persisted provider profile.
+    const accountOnly = users.find((user) => user.id === providerId);
+    return accountOnly?.role === 'provider' && accountOnly.status === 'Active' ? accountOnly : undefined;
+  }
+  if (provider.status === 'Offline') return undefined;
 
   // Provider profile IDs and login-account IDs are distinct database identifiers.
   // If a profile is linked, its account must still be an active provider account.
