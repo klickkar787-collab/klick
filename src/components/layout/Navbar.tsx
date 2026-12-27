@@ -97,6 +97,11 @@ export const Navbar: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
+      {/* Lightweight announcement strip: service scope, not a temporary price promotion. */}
+      <div role="note" aria-label="KlickKar service announcement" className="bg-blue-700 px-3 py-2 text-center text-[11px] font-semibold tracking-wide text-white sm:text-xs">
+        <span className="hidden sm:inline">KlickKar — </span>Fabrication <span aria-hidden="true">•</span> Automation <span aria-hidden="true">•</span> Home Services <span aria-hidden="true">•</span> Property Solutions
+      </div>
+
       {/* Top corporate & auth banner */}
       <div className="bg-slate-900 text-slate-300 text-xs py-1.5 px-4 hidden md:block">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
