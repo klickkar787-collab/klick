@@ -23,6 +23,7 @@ import {
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
 import { isValidDateOnly } from '../../utils/dateOnly';
 import { MAX_OFFER_CATALOG_ITEMS } from '../../utils/offerCatalogLimit';
+import { getServiceDraftImportCount } from '../../utils/serviceCatalogLimit';
 import { maskBankAccountNumber } from '../../utils/bankAccountDisplay';
 import { OFFICIAL_COMPANY_DETAILS, ASSETS, SERVICE_AREAS, GST_STATE_CODES } from '../../data/companyDetails';
 import {
@@ -402,12 +403,15 @@ export const AdminDashboard: React.FC = () => {
   };
 
   // Handlers for Services
+  const importableServiceDraftCount = getServiceDraftImportCount(services, HOME_SERVICE_DRAFTS);
   const handleImportServiceDrafts = () => {
-    if (services.length >= 200) {
-      setServiceImportMessage('Service catalogue limit reached (200 entries). Delete an entry before importing more.');
+    if (importableServiceDraftCount === 0) {
+      setServiceImportMessage(services.length >= 200
+        ? 'Service catalogue limit reached (200 entries). Delete an entry before importing more.'
+        : 'All available service drafts are already in the catalogue.');
       return;
     }
-    if (!window.confirm(`Import ${HOME_SERVICE_DRAFTS.length} service entries across AC Services, Maintenance, Security, Renovation and Construction as unpublished drafts with Price on Request?`)) return;
+    if (!window.confirm(`Import ${importableServiceDraftCount} new service entries across AC Services, Maintenance, Security, Renovation and Construction as unpublished drafts with Price on Request?`)) return;
     const count = importServiceDrafts(HOME_SERVICE_DRAFTS);
     setServiceImportMessage(count > 0
       ? `${count} draft services added. Review each entry before publishing.`
@@ -1145,8 +1149,8 @@ export const AdminDashboard: React.FC = () => {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={handleImportServiceDrafts} disabled={services.length >= 200} title={services.length >= 200 ? 'Maximum 200 services reached' : undefined} className="border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 font-bold text-xs px-4 py-2 rounded-xl cursor-pointer">
-                {`Import ${HOME_SERVICE_DRAFTS.length} Draft Services`}
+              <button type="button" onClick={handleImportServiceDrafts} disabled={importableServiceDraftCount === 0} title={importableServiceDraftCount === 0 ? 'No new service drafts available or catalogue limit reached' : undefined} className="border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 font-bold text-xs px-4 py-2 rounded-xl cursor-pointer">
+                {importableServiceDraftCount > 0 ? `Import ${importableServiceDraftCount} New Draft Services` : 'No New Draft Services'}
               </button>
               <button
                 onClick={openNewServiceModal}
