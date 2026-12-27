@@ -193,6 +193,9 @@ export const CustomerPortal: React.FC = () => {
     }
   };
 
+  const trackingStages = ['Requested', 'Under Review', 'Quote Sent', 'Accepted', 'Scheduled', 'In Progress', 'Completed'] as const;
+  const getTrackingStageIndex = (status: string) => trackingStages.indexOf(status as (typeof trackingStages)[number]);
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       {/* Top Banner with User Account Greeting */}
@@ -361,11 +364,10 @@ export const CustomerPortal: React.FC = () => {
                   <div className="space-y-1">
                     <div className="text-[11px] font-bold text-slate-400 uppercase">Engineering Desk</div>
                     <div className="text-slate-800 font-semibold">
-                      {/* PRIVACY ENFORCEMENT: Never reveal internal third-party vendor name to customer */}
-                      KlickKar Noida Technical Team
+                      KlickKar Service Coordination
                     </div>
-                    <div className="text-[11px] text-emerald-700 font-medium">
-                      ✓ Verified Project Supervisor Assigned
+                    <div className={`text-[11px] font-medium ${b.assignedProviderId ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      {b.assignedProviderId ? '✓ Service professional assigned' : 'Professional assignment pending'}
                     </div>
                   </div>
 
@@ -374,22 +376,50 @@ export const CustomerPortal: React.FC = () => {
                     <div className="text-base font-extrabold text-blue-700">
                       {formatINR(b.budgetEstimate || 0)}
                     </div>
-                    <div className="text-[10px] text-slate-500">+ Applicable 18% GST with ITC</div>
+                    <div className="text-[10px] text-slate-500">Final taxes, if applicable, are shown in your quotation or invoice.</div>
                   </div>
                 </div>
 
-                {/* Progress bar */}
-                <div className="mt-4 pt-3 border-t border-slate-100">
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="font-semibold text-slate-700">Execution Milestone Progress</span>
-                    <span className="font-bold text-blue-600">{b.progressPercentage ?? 10}%</span>
+                {/* Booking tracking is derived from the actual saved booking status. */}
+                <div className="mt-4 pt-4 border-t border-slate-100">
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <span className="font-semibold text-xs text-slate-700">Booking Progress</span>
+                    <span className={`text-[11px] font-bold ${['Cancelled', 'Rejected'].includes(b.status) ? 'text-rose-700' : 'text-blue-700'}`}>{b.status}</span>
                   </div>
-                  <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                    <div
-                      className="bg-blue-600 h-full rounded-full transition-all duration-500"
-                      style={{ width: `${b.progressPercentage ?? 10}%` }}
-                    ></div>
-                  </div>
+                  {['Cancelled', 'Rejected'].includes(b.status) ? (
+                    <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                      This booking is {b.status.toLowerCase()}. Please contact support if you need assistance.
+                    </p>
+                  ) : (
+                    <>
+                      <ol className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                        {trackingStages.map((stage, index) => {
+                          const currentIndex = getTrackingStageIndex(b.status);
+                          const isComplete = currentIndex >= 0 && index < currentIndex;
+                          const isCurrent = stage === b.status;
+                          return (
+                            <li key={stage} className="flex items-center gap-1.5 text-[10px] leading-tight">
+                              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold ${isComplete || isCurrent ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-500'}`}>
+                                {isComplete ? '✓' : index + 1}
+                              </span>
+                              <span className={isCurrent ? 'font-bold text-blue-700' : isComplete ? 'text-slate-700' : 'text-slate-400'}>{stage}</span>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                      {b.statusNotes && <p className="mt-3 text-xs text-slate-600">{b.statusNotes}</p>}
+                      {typeof b.progressPercentage === 'number' && (
+                        <div className="mt-3">
+                          <div className="flex justify-between text-[10px] text-slate-500 mb-1">
+                            <span>Work progress update</span><span>{b.progressPercentage}%</span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${Math.min(100, Math.max(0, b.progressPercentage))}%` }} />
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
             ))
