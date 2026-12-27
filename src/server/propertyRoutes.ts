@@ -214,14 +214,15 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
       try {
         await client.query('BEGIN');
         // Serialize same-customer, same-property captures so concurrent taps cannot create duplicate leads.
-        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${phone}:${serviceRequired.toLowerCase()}`]);
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${phone}:${serviceRequired.toLowerCase()}:${location.toLowerCase()}`]);
         const existing = await client.query(
           `SELECT id FROM leads
            WHERE source = 'property_marketplace' AND phone = $1
              AND lower(service_required) = lower($2)
+             AND lower(location) = lower($3)
              AND created_at > now() - interval '24 hours'
            ORDER BY created_at DESC LIMIT 1`,
-          [phone, serviceRequired],
+          [phone, serviceRequired, location],
         );
         if (existing.rows[0]) {
           leadId = existing.rows[0].id;
