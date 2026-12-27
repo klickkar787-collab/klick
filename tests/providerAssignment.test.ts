@@ -3,11 +3,11 @@ import test from 'node:test';
 
 import { resolveAssignableProvider } from '../src/utils/providerAssignment.ts';
 
-const providers = [{ id: 'static-provider', name: 'Configured Provider' }];
+const providers = [{ id: 'static-provider', name: 'Configured Provider', status: 'Active' }];
 const users = [
-  { id: 'provider-user', name: 'Provider User', role: 'provider' },
-  { id: 'customer-user', name: 'Customer User', role: 'customer' },
-  { id: 'admin-user', name: 'Admin User', role: 'admin' },
+  { id: 'provider-user', name: 'Provider User', role: 'provider', status: 'Active' },
+  { id: 'customer-user', name: 'Customer User', role: 'customer', status: 'Active' },
+  { id: 'admin-user', name: 'Admin User', role: 'admin', status: 'Active' },
 ];
 
 test('resolves configured providers and provider-role user accounts', () => {
@@ -23,4 +23,16 @@ test('does not allow customer or admin accounts to be assigned as providers', ()
 test('returns no provider for an empty or unknown identifier', () => {
   assert.equal(resolveAssignableProvider('', providers, users), undefined);
   assert.equal(resolveAssignableProvider('missing-user', providers, users), undefined);
+});
+
+test('rejects offline configured providers and inactive provider accounts', () => {
+  assert.equal(resolveAssignableProvider('offline-provider', [
+    { id: 'offline-provider', name: 'Offline Provider', status: 'Offline' },
+  ], []), undefined);
+  assert.equal(resolveAssignableProvider('provider-user', providers, [
+    { id: 'provider-user', name: 'Provider User', role: 'provider', status: 'Suspended' },
+  ]), undefined);
+  assert.equal(resolveAssignableProvider('provider-user', providers, [
+    { id: 'provider-user', name: 'Provider User', role: 'provider', status: 'Disabled' },
+  ]), undefined);
 });
