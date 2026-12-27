@@ -1682,8 +1682,9 @@ test('property enquiry deduplication is scoped to the same phone, property and l
       if (sql.includes('pg_advisory_xact_lock')) lockKeys.push(String(values?.[0] ?? ''));
       if (sql.includes('SELECT id FROM leads')) {
         const location = String(values?.[2] ?? '');
-        return insertedLocations.includes(location)
-          ? { rows: [{ id: leadIds[location] }], rowCount: 1 }
+        const existingLocation = insertedLocations.find((inserted) => inserted.toLowerCase() === location.toLowerCase());
+        return existingLocation
+          ? { rows: [{ id: leadIds[existingLocation] }], rowCount: 1 }
           : { rows: [], rowCount: 0 };
       }
       if (sql.includes('INSERT INTO leads')) {
@@ -1726,6 +1727,9 @@ test('property enquiry deduplication is scoped to the same phone, property and l
     const second = await submit('Noida');
     assert.equal(second.status, 200);
     assert.deepEqual(await second.json(), { success: true, leadId: leadIds.Noida, duplicate: true });
+    const caseVariant = await submit('NOIDA');
+    assert.equal(caseVariant.status, 200, 'location matching must be case-insensitive');
+    assert.deepEqual(await caseVariant.json(), { success: true, leadId: leadIds.Noida, duplicate: true });
     const third = await submit('Delhi');
     assert.equal(third.status, 201, 'a distinct location must create a separate property enquiry');
     assert.deepEqual(await third.json(), { success: true, leadId: leadIds.Delhi });
@@ -1733,8 +1737,9 @@ test('property enquiry deduplication is scoped to the same phone, property and l
     assert.equal(fourth.status, 200);
     assert.deepEqual(await fourth.json(), { success: true, leadId: leadIds.Delhi, duplicate: true });
     const lockStatements = statements.filter((sql) => sql.includes('pg_advisory_xact_lock'));
-    assert.equal(lockStatements.length, 4);
+    assert.equal(lockStatements.length, 5);
     assert.deepEqual(lockKeys, [
+      '9876543210:property: test industrial plot (industrial property):noida',
       '9876543210:property: test industrial plot (industrial property):noida',
       '9876543210:property: test industrial plot (industrial property):noida',
       '9876543210:property: test industrial plot (industrial property):delhi',
