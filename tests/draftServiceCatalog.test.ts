@@ -3,9 +3,9 @@ import test from 'node:test';
 
 import { HOME_SERVICE_DRAFTS } from '../src/data/draftServiceCatalog.ts';
 
-test('home service import catalogue contains 41 unique unpublished Price on Request drafts', () => {
-  assert.equal(HOME_SERVICE_DRAFTS.length, 41);
-  assert.equal(new Set(HOME_SERVICE_DRAFTS.map((service) => service.id)).size, 41);
+test('home service import catalogue contains 44 unique unpublished Price on Request drafts', () => {
+  assert.equal(HOME_SERVICE_DRAFTS.length, 44);
+  assert.equal(new Set(HOME_SERVICE_DRAFTS.map((service) => service.id)).size, 44);
 
   for (const service of HOME_SERVICE_DRAFTS) {
     assert.equal(service.published, false, `${service.id} must remain unpublished`);
@@ -36,4 +36,21 @@ test('draft service categories follow the approved KlickKar service navigation',
   assert.equal(HOME_SERVICE_DRAFTS.find((service) => service.id === 'srv-cctv-repair')?.category, 'Security');
   assert.equal(HOME_SERVICE_DRAFTS.find((service) => service.id === 'srv-civil-work')?.category, 'Construction');
   assert.equal(HOME_SERVICE_DRAFTS.find((service) => service.id === 'srv-false-ceiling')?.category, 'Renovation');
+});
+
+
+test('AC service drafts cover window and split cleaning, repair, gas filling, foam-jet and installation', () => {
+  const names = new Set(HOME_SERVICE_DRAFTS.filter((service) => service.category === 'AC Services').map((service) => service.name));
+  for (const requiredName of [
+    'Window AC Cleaning',
+    'Split AC Cleaning',
+    'Window AC Repair',
+    'Split AC Repair',
+    'AC Gas Filling (1–5 ACs)',
+    'AC Foam-Jet Cleaning (1–5 ACs)',
+    'Window AC Installation & Uninstallation',
+    'Split AC Installation & Uninstallation',
+  ]) {
+    assert.ok(names.has(requiredName), `Missing AC service draft: ${requiredName}`);
+  }
 });
