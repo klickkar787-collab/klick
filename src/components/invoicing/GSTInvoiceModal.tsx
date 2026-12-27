@@ -256,7 +256,7 @@ export const GSTInvoiceModal: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-3 px-2 border border-slate-200 text-center font-mono font-medium text-slate-700">
-                        {item.hsnSac || '9954'}
+                        {item.hsnSac?.trim() || '—'}
                       </td>
                       <td className="py-3 px-2 border border-slate-200 text-center">
                         {item.quantity} {item.unit}
