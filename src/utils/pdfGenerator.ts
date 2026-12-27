@@ -136,12 +136,12 @@ export function exportInvoicePDF(invoice: GSTInvoice) {
   doc.text(formatINR(invoice.taxableAmount), 168, y + 6);
 
   if (invoice.totalCgst > 0 || invoice.totalSgst > 0) {
-    doc.text('CGST (9%):', 114, y + 12);
+    doc.text('CGST:', 114, y + 12);
     doc.text(formatINR(invoice.totalCgst), 168, y + 12);
-    doc.text('SGST (9%):', 114, y + 18);
+    doc.text('SGST:', 114, y + 18);
     doc.text(formatINR(invoice.totalSgst), 168, y + 18);
   } else {
-    doc.text('IGST (18%):', 114, y + 15);
+    doc.text('IGST:', 114, y + 15);
     doc.text(formatINR(invoice.totalIgst), 168, y + 15);
   }
 
