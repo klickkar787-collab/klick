@@ -584,9 +584,10 @@ export const ProviderPortal: React.FC = () => {
                       value={item.description}
                       onChange={(e) => handleItemChange(item.id, 'description', e.target.value)}
                       className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs"
+                      aria-label={`Quotation item ${idx + 1} description`}
                       required
                     />
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <div>
                         <label className="text-[10px] text-slate-500 font-bold uppercase">HSN/SAC</label>
                         <input
@@ -600,8 +601,11 @@ export const ProviderPortal: React.FC = () => {
                         <label className="text-[10px] text-slate-500 font-bold uppercase">Qty</label>
                         <input
                           type="number"
+                          min="0.01"
+                          step="0.01"
                           value={item.quantity}
                           onChange={(e) => handleItemChange(item.id, 'quantity', Number(e.target.value))}
+                          aria-label={`Quotation item ${idx + 1} quantity`}
                           className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-xs"
                         />
                       </div>
@@ -609,8 +613,11 @@ export const ProviderPortal: React.FC = () => {
                         <label className="text-[10px] text-slate-500 font-bold uppercase">Rate (₹)</label>
                         <input
                           type="number"
+                          min="0.01"
+                          step="0.01"
                           value={item.unitPrice}
                           onChange={(e) => handleItemChange(item.id, 'unitPrice', Number(e.target.value))}
+                          aria-label={`Quotation item ${idx + 1} rate in rupees`}
                           className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-xs font-mono"
                         />
                       </div>
