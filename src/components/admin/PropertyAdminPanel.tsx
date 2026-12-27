@@ -236,7 +236,7 @@ export const PropertyAdminPanel: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {properties.map((property) => (
           <article key={property.id} className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-            {property.imageUrl ? <img src={property.imageUrl} alt="" className="w-full h-40 object-cover" loading="lazy" /> : <div className="h-40 bg-slate-100 flex items-center justify-center text-slate-400 text-xs">No property image</div>}
+            {property.imageUrl ? <img src={property.imageUrl} alt={`${property.title} property`} className="w-full h-40 object-cover" loading="lazy" /> : <div className="h-40 bg-slate-100 flex items-center justify-center text-slate-400 text-xs">No property image</div>}
             <div className="p-4 space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-wide text-rose-700">{property.category}</span>
@@ -247,7 +247,7 @@ export const PropertyAdminPanel: React.FC = () => {
               <p className="text-sm font-black text-slate-900">{priceLabel(property.askingPrice)}</p>
               {property.isSample && <p className="text-[10px] text-amber-800 font-semibold">Demo Showcase / Reference Architecture</p>}
               <div className="flex gap-2 pt-2">
-                <button type="button" onClick={() => openEdit(property)} disabled={saving || visibilityChangeId !== null || deletingId !== null} className="flex-1 px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">Edit</button>
+                <button type="button" onClick={() => openEdit(property)} aria-label={`Edit property ${property.title}`} disabled={saving || visibilityChangeId !== null || deletingId !== null} className="flex-1 px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">Edit</button>
                 <button
                   type="button"
                   onClick={() => void togglePublished(property)}
@@ -257,7 +257,7 @@ export const PropertyAdminPanel: React.FC = () => {
                 >
                   {visibilityChangeId === property.id ? 'Updating…' : property.isPublished ? 'Unpublish' : 'Publish'}
                 </button>
-                <button type="button" onClick={() => remove(property)} disabled={saving || deletingId !== null || visibilityChangeId !== null} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">{deletingId === property.id ? 'Deleting…' : 'Delete'}</button>
+                <button type="button" onClick={() => remove(property)} aria-label={`Delete property ${property.title}`} disabled={saving || deletingId !== null || visibilityChangeId !== null} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">{deletingId === property.id ? 'Deleting…' : 'Delete'}</button>
               </div>
             </div>
           </article>
