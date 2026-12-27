@@ -78,6 +78,15 @@ const validCmsBundle = {
     unit: 'per sq. ft',
     imageUrl: 'https://example.test/service.jpg',
     features: ['Custom design'],
+    estimatedDuration: 'Site assessment and schedule confirmation',
+    benefits: ['Clear scope before work begins'],
+    included: ['Site measurements'],
+    excluded: ['Unapproved structural changes'],
+    process: ['Requirement review', 'Site inspection', 'Quotation'],
+    faqs: ['Can I request a custom size? Yes, after assessment.'],
+    indicativePriceMin: 450,
+    indicativePriceMax: 900,
+    pricingNote: 'Indicative reference only; final quote after inspection.',
     popular: true,
     itemType: 'service',
   }],
@@ -314,6 +323,30 @@ test('CMS bundle rejects invalid offers and malformed public trust content', () 
     siteContent: { ...structuredClone(validCmsBundle.siteContent), privateApiKey: 'must-not-be-published' },
   };
   assert.equal(isBundle(unexpectedPublicField), false);
+});
+
+test('CMS bundle validates optional service detail fields and indicative price ranges', () => {
+  assert.equal(isBundle(validCmsBundle), true);
+
+  const reversedPriceRange = structuredClone(validCmsBundle);
+  reversedPriceRange.services[0].indicativePriceMin = 901;
+  assert.equal(isBundle(reversedPriceRange), false);
+
+  const negativeReferencePrice = structuredClone(validCmsBundle);
+  negativeReferencePrice.services[0].indicativePriceMax = -1;
+  assert.equal(isBundle(negativeReferencePrice), false);
+
+  const oversizedFaqList = structuredClone(validCmsBundle);
+  oversizedFaqList.services[0].faqs = Array.from({ length: 31 }, () => 'Question');
+  assert.equal(isBundle(oversizedFaqList), false);
+
+  const oversizedDetail = structuredClone(validCmsBundle);
+  oversizedDetail.services[0].benefits = ['x'.repeat(1001)];
+  assert.equal(isBundle(oversizedDetail), false);
+
+  const extraServicePrivateField = structuredClone(validCmsBundle);
+  Object.assign(extraServicePrivateField.services[0], { internalMargin: 45 });
+  assert.equal(isBundle(extraServicePrivateField), false);
 });
 
 test('CMS bundle rejects unexpected nested fields and impossible offer dates', () => {
