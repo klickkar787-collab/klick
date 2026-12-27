@@ -222,6 +222,7 @@ interface AppContextType {
   loadMorePropertyLeads: () => Promise<void>;
   addPropertyLeadNote: (leadId: string, message: string) => Promise<{ timestamp: string; status: TelegramLead['status'] }>;
   updateLeadStatus: (leadId: string, status: TelegramLead['status']) => Promise<void>;
+  assignLeadToProvider: (leadId: string, providerId: string | null) => Promise<void>;
   convertLeadToBooking: (leadId: string) => Promise<Booking>;
 
   aiSessions: AIChatSession[];
@@ -421,6 +422,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         location: row.location || '',
         budget: row.budget || 'Price on Request',
         status: row.status === 'Contacted' || row.status === 'Qualified' || row.status === 'Converted' || row.status === 'Closed' ? row.status : 'New',
+        assignedTo: typeof row.assigned_to === 'string' ? row.assigned_to : undefined,
+        assignedToName: typeof row.assigned_to_name === 'string' ? row.assigned_to_name : undefined,
         createdAt: row.created_at,
         chatHistory: Array.isArray(row.chat_history) ? row.chat_history.map((message: any) => ({
           sender: message.sender === 'admin' || message.sender === 'bot' ? message.sender : 'user',
@@ -2082,6 +2085,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const assignLeadToProvider = async (leadId: string, providerId: string | null): Promise<void> => {
+    const requestAdminId = activeAdminUserIdRef.current;
+    if (!requestAdminId) throw new Error('Admin session is no longer active.');
+    const lead = leads.find((item) => item.id === leadId);
+    if (!lead) throw new Error('Lead not found.');
+    const isDatabaseLead = !lead.telegramChatId
+      && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(leadId);
+    if (isDatabaseLead) {
+      const response = await fetch(`/api/properties/enquiries/admin/${encodeURIComponent(leadId)}/assignee`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assignedTo: providerId }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.success !== true) {
+        throw new Error(payload?.error || 'Unable to assign this lead.');
+      }
+    }
+    if (activeAdminUserIdRef.current === requestAdminId) {
+      const provider = users.find((item) => item.id === providerId && item.role === 'provider');
+      setLeads((previous) => previous.map((item) => item.id === leadId
+        ? { ...item, assignedTo: providerId || undefined, assignedToName: provider?.name || undefined }
+        : item));
+    }
+  };
+
   const convertLeadToBooking = async (leadId: string): Promise<Booking> => {
     const lead = leads.find((l) => l.id === leadId);
     if (!lead) throw new Error('Lead not found');
@@ -2411,6 +2441,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         loadMorePropertyLeads,
         addPropertyLeadNote,
         updateLeadStatus,
+        assignLeadToProvider,
         convertLeadToBooking,
         aiSessions,
         saveAiChatSession,
