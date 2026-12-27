@@ -39,3 +39,43 @@ test('lead capture rejects invalid phone numbers and non-object values', () => {
     location: 'Noida',
   }), null);
 });
+
+test('lead capture trims and bounds optional and descriptive fields', () => {
+  const normalized = normalizeCapturedLead({
+    name: `  ${'N'.repeat(130)}  `,
+    phone: '+91 (98765) 43210',
+    serviceRequired: ` ${'S'.repeat(230)} `,
+    location: ` ${'L'.repeat(250)} `,
+    budget: ` ${'B'.repeat(90)} `,
+  });
+  assert.deepEqual(normalized, {
+    name: 'N'.repeat(120),
+    phone: '+919876543210',
+    serviceRequired: 'S'.repeat(220),
+    location: 'L'.repeat(240),
+    budget: 'B'.repeat(80),
+  });
+});
+
+test('lead capture treats non-string optional budget as empty and requires descriptive strings', () => {
+  assert.deepEqual(normalizeCapturedLead({
+    name: 'Customer',
+    phone: '9876543210',
+    serviceRequired: 'Repair',
+    location: 'Delhi',
+    budget: 5000,
+  }), {
+    name: 'Customer',
+    phone: '9876543210',
+    serviceRequired: 'Repair',
+    location: 'Delhi',
+    budget: '',
+  });
+  assert.equal(normalizeCapturedLead({
+    name: 'Customer',
+    phone: '9876543210',
+    serviceRequired: ['Repair'],
+    location: 'Delhi',
+  }), null);
+});
+
