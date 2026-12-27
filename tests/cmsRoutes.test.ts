@@ -674,7 +674,7 @@ test('public CMS read is restricted to the explicitly published public bundle', 
   let queryText = '';
   const pool = {
     query: async (sql: string) => {
-      queryText = sql.replace(/\\s+/g, ' ').trim();
+      queryText = sql.replace(/\s+/g, ' ').trim();
       return { rows: [{ content: validCmsBundle }], rowCount: 1 };
     },
   } as unknown as Pool;
