@@ -134,9 +134,6 @@ export const QuotationModal: React.FC = () => {
 
             {role === 'admin' && (
               <>
-                {invoiceError && (
-                  <p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{invoiceError}</p>
-                )}
                 <label className="block text-left text-xs font-semibold text-slate-600 mb-2">
                   GST Place of Supply
                   <select value={placeOfSupply} onChange={(event) => setPlaceOfSupply(event.target.value)}
@@ -174,6 +171,12 @@ export const QuotationModal: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {invoiceError && (
+          <div className="px-6 pt-4">
+            <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{invoiceError}</p>
+          </div>
+        )}
 
         {/* Quotation Content */}
         <div className="flex-1 overflow-y-auto p-6 sm:p-10 bg-slate-100">
