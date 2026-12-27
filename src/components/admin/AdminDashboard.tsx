@@ -3160,7 +3160,7 @@ export const AdminDashboard: React.FC = () => {
 
               <div className="p-3 bg-blue-50 rounded-xl text-blue-900 border border-blue-200">
                 <div className="flex justify-between font-bold gap-3">
-                  {newInvGstRate !== '' && Number.isFinite(newInvAmount) && newInvAmount > 0 && /^\\d{2}-.+/.test(newInvPlaceOfSupply) ? (
+                  {newInvGstRate !== '' && Number.isFinite(newInvAmount) && newInvAmount > 0 && /^\d{2}-.+/.test(newInvPlaceOfSupply) ? (
                     <>
                       <span>Grand Total (including {newInvGstRate}% GST):</span>
                       <span>{formatINR(calculateGSTBreakdown(newInvAmount, newInvPlaceOfSupply.slice(0, 2), newInvGstRate).grandTotal)}</span>
