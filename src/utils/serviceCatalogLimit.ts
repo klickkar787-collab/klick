@@ -21,17 +21,31 @@ export type ImportableServiceDraft = {
   published?: boolean;
 };
 
-export function importServiceDraftsWithinLimit<T extends ImportableServiceDraft>(
-  current: T[],
-  drafts: T[],
-): { services: T[]; addedCount: number } {
+function getUniqueServiceDrafts<T extends { id: string }>(
+  current: ReadonlyArray<{ id: string }>,
+  drafts: ReadonlyArray<T>,
+): T[] {
   const existingIds = new Set(current.map((service) => service.id));
-  const uniqueDrafts = drafts.filter((service) => {
+  return drafts.filter((service) => {
     if (existingIds.has(service.id)) return false;
     existingIds.add(service.id);
     return true;
   });
-  const additions = uniqueDrafts
+}
+
+export function getServiceDraftImportCount(
+  current: ReadonlyArray<{ id: string }>,
+  drafts: ReadonlyArray<{ id: string }>,
+): number {
+  return getUniqueServiceDrafts(current, drafts)
+    .slice(0, getServiceCatalogAvailableSlots(current.length)).length;
+}
+
+export function importServiceDraftsWithinLimit<T extends ImportableServiceDraft>(
+  current: T[],
+  drafts: T[],
+): { services: T[]; addedCount: number } {
+  const additions = getUniqueServiceDrafts(current, drafts)
     .slice(0, getServiceCatalogAvailableSlots(current.length))
     .map((service) => ({
       ...service,
