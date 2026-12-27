@@ -374,12 +374,6 @@ export const Navbar: React.FC = () => {
           {/* Mobile hamburger */}
           <div className="flex lg:hidden items-center gap-2">
             <button
-              onClick={() => setIsBookingModalOpen(true)}
-              className="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold"
-            >
-              Book
-            </button>
-            <button
               ref={mobileMenuToggleRef}
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -452,6 +446,8 @@ export const Navbar: React.FC = () => {
       {/* Mobile Drawer Menu */}
       <div
         id="klickkar-mobile-navigation"
+        role="navigation"
+        aria-label="Mobile primary navigation"
         hidden={!mobileMenuOpen}
         className="lg:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-6 shadow-xl space-y-2 max-h-[80vh] overflow-y-auto"
       >
