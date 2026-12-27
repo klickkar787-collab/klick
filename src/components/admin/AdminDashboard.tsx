@@ -210,6 +210,15 @@ export const AdminDashboard: React.FC = () => {
   const [serviceFeatures, setServiceFeatures] = useState('');
   const [servicePopular, setServicePopular] = useState(false);
   const [servicePriceOnRequest, setServicePriceOnRequest] = useState(true);
+  const [serviceEstimatedDuration, setServiceEstimatedDuration] = useState('');
+  const [serviceBenefits, setServiceBenefits] = useState('');
+  const [serviceIncluded, setServiceIncluded] = useState('');
+  const [serviceExcluded, setServiceExcluded] = useState('');
+  const [serviceProcess, setServiceProcess] = useState('');
+  const [serviceFaqs, setServiceFaqs] = useState('');
+  const [serviceIndicativeMin, setServiceIndicativeMin] = useState('');
+  const [serviceIndicativeMax, setServiceIndicativeMax] = useState('');
+  const [servicePricingNote, setServicePricingNote] = useState('');
   const [serviceImportMessage, setServiceImportMessage] = useState('');
   const [serviceValidationError, setServiceValidationError] = useState('');
 
@@ -432,6 +441,15 @@ export const AdminDashboard: React.FC = () => {
     setServiceFeatures('');
     setServicePopular(false);
     setServicePriceOnRequest(true);
+    setServiceEstimatedDuration('');
+    setServiceBenefits('');
+    setServiceIncluded('');
+    setServiceExcluded('');
+    setServiceProcess('');
+    setServiceFaqs('');
+    setServiceIndicativeMin('');
+    setServiceIndicativeMax('');
+    setServicePricingNote('');
     setShowServiceModal(true);
   };
 
@@ -448,6 +466,15 @@ export const AdminDashboard: React.FC = () => {
     setServiceFeatures(s.features.join('\n'));
     setServicePopular(!!s.popular);
     setServicePriceOnRequest(!!s.priceOnRequest);
+    setServiceEstimatedDuration(s.estimatedDuration ?? '');
+    setServiceBenefits((s.benefits ?? []).join('\n'));
+    setServiceIncluded((s.included ?? []).join('\n'));
+    setServiceExcluded((s.excluded ?? []).join('\n'));
+    setServiceProcess((s.process ?? []).join('\n'));
+    setServiceFaqs((s.faqs ?? []).join('\n'));
+    setServiceIndicativeMin(s.indicativePriceMin === undefined ? '' : String(s.indicativePriceMin));
+    setServiceIndicativeMax(s.indicativePriceMax === undefined ? '' : String(s.indicativePriceMax));
+    setServicePricingNote(s.pricingNote ?? '');
     setShowServiceModal(true);
   };
 
@@ -463,6 +490,16 @@ export const AdminDashboard: React.FC = () => {
       .split('\n')
       .map((f) => f.trim())
       .filter(Boolean);
+    const toLines = (value: string) => value.split('\n').map((entry) => entry.trim()).filter(Boolean);
+    const benefits = toLines(serviceBenefits);
+    const included = toLines(serviceIncluded);
+    const excluded = toLines(serviceExcluded);
+    const process = toLines(serviceProcess);
+    const faqs = toLines(serviceFaqs);
+    const indicativePriceMin = serviceIndicativeMin.trim() === '' ? undefined : Number(serviceIndicativeMin);
+    const indicativePriceMax = serviceIndicativeMax.trim() === '' ? undefined : Number(serviceIndicativeMax);
+    const estimatedDuration = serviceEstimatedDuration.trim();
+    const pricingNote = servicePricingNote.trim();
 
     if (!editingService && services.length >= 200) {
       setServiceValidationError('Service catalogue limit reached (200 entries). Delete an entry before adding another.');
@@ -493,6 +530,21 @@ export const AdminDashboard: React.FC = () => {
       setServiceValidationError('Add up to 50 features, with no more than 500 characters each.');
       return;
     }
+    const detailLists = [benefits, included, excluded, process, faqs];
+    if (detailLists.some((list) => list.length > 30 || list.some((entry) => entry.length > 1000))) {
+      setServiceValidationError('Each service detail list supports up to 30 entries, with 1,000 characters per entry.');
+      return;
+    }
+    if (estimatedDuration.length > 120 || pricingNote.length > 500) {
+      setServiceValidationError('Estimated duration must be under 120 characters and pricing note under 500 characters.');
+      return;
+    }
+    if ((indicativePriceMin !== undefined && (!Number.isFinite(indicativePriceMin) || indicativePriceMin < 0))
+      || (indicativePriceMax !== undefined && (!Number.isFinite(indicativePriceMax) || indicativePriceMax < 0))
+      || (indicativePriceMin !== undefined && indicativePriceMax !== undefined && indicativePriceMax < indicativePriceMin)) {
+      setServiceValidationError('Enter valid indicative price bounds; the maximum must be greater than or equal to the minimum.');
+      return;
+    }
     setServiceValidationError('');
 
     if (editingService) {
@@ -508,6 +560,15 @@ export const AdminDashboard: React.FC = () => {
         features: featArray,
         popular: servicePopular,
         priceOnRequest: servicePriceOnRequest,
+        estimatedDuration,
+        benefits,
+        included,
+        excluded,
+        process,
+        faqs,
+        indicativePriceMin,
+        indicativePriceMax,
+        pricingNote,
       });
     } else {
       try {
@@ -523,6 +584,15 @@ export const AdminDashboard: React.FC = () => {
           popular: servicePopular,
           priceOnRequest: servicePriceOnRequest,
           published: false,
+          estimatedDuration,
+          benefits,
+          included,
+          excluded,
+          process,
+          faqs,
+          indicativePriceMin,
+          indicativePriceMax,
+          pricingNote,
         });
       } catch (error) {
         setServiceValidationError(error instanceof Error ? error.message : 'Unable to add service.');
@@ -2608,6 +2678,37 @@ export const AdminDashboard: React.FC = () => {
                   placeholder="Feature 1&#10;Feature 2&#10;Feature 3"
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-mono"
                 ></textarea>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 uppercase mb-1">Estimated Completion Time</label>
+                  <input value={serviceEstimatedDuration} onChange={(e) => setServiceEstimatedDuration(e.target.value)} maxLength={120} placeholder="e.g. 2–3 hours; site assessment required" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 uppercase mb-1">Indicative Price Range (₹)</label>
+                  <div className="flex gap-2">
+                    <input aria-label="Indicative minimum price" type="number" min="0" step="1" value={serviceIndicativeMin} onChange={(e) => setServiceIndicativeMin(e.target.value)} placeholder="Min" className="w-full min-w-0 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+                    <input aria-label="Indicative maximum price" type="number" min="0" step="1" value={serviceIndicativeMax} onChange={(e) => setServiceIndicativeMax(e.target.value)} placeholder="Max" className="w-full min-w-0 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+                  </div>
+                  <p className="mt-1 text-[10px] text-amber-700">Reference only; not an approved customer quote or final KlickKar price.</p>
+                </div>
+              </div>
+              {[
+                ['Benefits (one per line)', serviceBenefits, setServiceBenefits],
+                ["What's Included (one per line)", serviceIncluded, setServiceIncluded],
+                ["What's Not Included (one per line)", serviceExcluded, setServiceExcluded],
+                ['Service Process (one step per line)', serviceProcess, setServiceProcess],
+                ['FAQs (one question/answer per line)', serviceFaqs, setServiceFaqs],
+              ].map(([label, value, setter]) => (
+                <div key={label as string}>
+                  <label className="block font-bold text-slate-700 uppercase mb-1">{label as string}</label>
+                  <textarea rows={2} maxLength={30000} value={value as string} onChange={(e) => (setter as (value: string) => void)(e.target.value)} placeholder="Add one item per line" className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs" />
+                </div>
+              ))}
+              <div>
+                <label className="block font-bold text-slate-700 uppercase mb-1">Pricing Note / Conditions</label>
+                <textarea rows={2} maxLength={500} value={servicePricingNote} onChange={(e) => setServicePricingNote(e.target.value)} placeholder="Mention inspection, material or scope conditions for this reference range." className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs" />
               </div>
 
               <div className="flex items-center gap-2 pt-1">
