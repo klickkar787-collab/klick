@@ -25,7 +25,7 @@ const BookingModal = lazy(() => import('./components/public/BookingModal').then(
 const LoginModal = lazy(() => import('./components/auth/LoginModal').then((m) => ({ default: m.LoginModal })));
 
 const AppContent: React.FC = () => {
-  const { activeNav, role, isTelegramModalOpen, selectedInvoice, selectedQuotation, isBookingModalOpen, isAuthModalOpen } = useApp();
+  const { activeNav, role, currentUser, setActiveNav, openAuthModal, setIsBookingModalOpen, isTelegramModalOpen, selectedInvoice, selectedQuotation, isBookingModalOpen, isAuthModalOpen } = useApp();
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 pb-16 font-sans selection:bg-blue-600 selection:text-white md:pb-0">
@@ -90,6 +90,26 @@ const AppContent: React.FC = () => {
           </>
         )}
       </main>
+
+      {/* Mobile sticky conversion actions; hidden inside authenticated portals. */}
+      {activeNav !== 'portal' && activeNav !== 'customer-portal' && (
+        <div className="fixed inset-x-0 bottom-0 z-[80] grid grid-cols-2 gap-2 border-t border-slate-200 bg-white/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.10)] backdrop-blur md:hidden">
+          <button
+            type="button"
+            onClick={() => currentUser ? setActiveNav(currentUser.role === 'customer' ? 'customer-portal' : 'portal') : openAuthModal('customer')}
+            className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800"
+          >
+            {currentUser ? 'My Account' : 'Login'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsBookingModalOpen(true)}
+            className="min-h-11 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white"
+          >
+            Book Now
+          </button>
+        </div>
+      )}
 
       {/* Corporate Statutory Footer */}
       <Footer />
