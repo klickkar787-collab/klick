@@ -261,7 +261,7 @@ export const ProviderPortal: React.FC = () => {
       await updateBookingStatus(
         editingBooking.id,
         newStatus,
-        statusNotes || editingBooking.statusNotes,
+        statusNotes,
         finalProgress
       );
       setEditingBooking(null);
