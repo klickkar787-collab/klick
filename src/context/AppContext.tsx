@@ -1199,6 +1199,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!response.ok || !payload?.user) throw new Error(payload?.error || 'Unable to update account status.');
     const user: UserAccount = { ...payload.user, password: '' };
     setUsers((previous) => previous.map((item) => item.id === id ? user : item));
+    if (user.role === 'provider') {
+      setProviders((previous) => previous.map((provider) => provider.id === id
+        ? { ...provider, status: user.status === 'Active' ? 'Active' : 'Offline' }
+        : provider));
+    }
   };
 
   const resetUserPassword = async (id: string, newPassword: string) => {
@@ -1224,6 +1229,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error(payload?.error || 'Unable to disable user account.');
     }
     setUsers((previous) => previous.filter((item) => item.id !== id));
+    setProviders((previous) => previous.filter((provider) => provider.id !== id));
   };
 
   // Dynamic Service CRUD
