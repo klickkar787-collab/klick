@@ -263,7 +263,7 @@ export const PropertyPage: React.FC = () => {
           <div ref={detailsDialogRef} tabIndex={-1} className="bg-white rounded-2xl w-full max-w-3xl p-5 sm:p-7 space-y-4" onClick={(event) => event.stopPropagation()}>
             <div className="flex justify-between gap-3"><h2 id="property-details-title" className="text-xl font-black">{selected.title}</h2><button type="button" aria-label="Close property details" onClick={() => setSelected(null)} className="text-slate-500 font-bold">Close</button></div>
             {selected.imageUrl && <img src={selected.imageUrl} alt={selected.title} className="w-full max-h-80 object-cover rounded-xl" />}
-            {selected.additionalImages?.length > 0 && <div className="grid grid-cols-3 gap-2">{selected.additionalImages.map((url) => <img key={url} src={url} alt="" className="w-full h-24 object-cover rounded-lg" loading="lazy" />)}</div>}
+            {selected.additionalImages?.length > 0 && <div className="grid grid-cols-3 gap-2">{selected.additionalImages.map((url, index) => <img key={`${url}-${index}`} src={url} alt={`${selected.title} — additional photo ${index + 1}`} className="w-full h-24 object-cover rounded-lg" loading="lazy" />)}</div>}
             <p className="text-sm text-slate-600">{selected.description}</p>
             <p className="font-bold">{formatPropertyPrice(selected.askingPrice)}</p>
             <div className="grid grid-cols-2 gap-3 text-xs text-slate-600"><p>Category: {selected.category}</p><p>Location: {selected.location}</p><p>Plot area: {selected.plotArea || 'Not specified'}</p><p>Built-up area: {selected.builtUpArea || 'Not specified'}</p></div>
