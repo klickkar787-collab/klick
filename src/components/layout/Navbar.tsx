@@ -93,6 +93,43 @@ export const Navbar: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleCategoryClick = (parentId: string, categoryLabel: string) => {
+    const normalized = categoryLabel.trim().toLowerCase();
+    const publishedService = services.find((service) =>
+      service.published !== false && service.name.trim().toLowerCase() === normalized
+    );
+
+    if (publishedService) {
+      window.history.pushState(null, '', `#service/${encodeURIComponent(publishedService.id)}`);
+      setActiveNav(`service:${publishedService.id}`);
+    } else if (parentId === 'services') {
+      window.history.pushState(null, '', `#services-category/${encodeURIComponent(categoryLabel.trim())}`);
+      setActiveNav('services');
+    } else if (parentId === 'klickkar-property') {
+      const propertyCategories: Record<string, string> = {
+        residential: 'Residential Property',
+        commercial: 'Commercial Property',
+        industrial: 'Industrial Property',
+        'farm house': 'Farm House',
+        agricultural: 'Agricultural Property',
+      };
+      const propertyCategory = propertyCategories[normalized];
+      if (propertyCategory) {
+        window.history.pushState(null, '', `#property-category/${encodeURIComponent(propertyCategory)}`);
+        setActiveNav('klickkar-property');
+      } else {
+        handleNavClick(parentId);
+      }
+    } else {
+      handleNavClick(parentId);
+    }
+
+    setOpenCategoryDropdown(null);
+    setMobileMenuOpen(false);
+    if (mobileMenuOpen) mobileMenuToggleRef.current?.focus();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleTrackOrCustomerPortal = () => {
     if (currentUser) {
       if (currentUser.role === 'customer') {
@@ -301,7 +338,7 @@ export const Navbar: React.FC = () => {
                   {categories && openCategoryDropdown === item.id && (
                     <div className="absolute left-0 top-full z-[70] mt-2 min-w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
                       {categories.map((category) => (
-                        <button key={category} type="button" onClick={() => { handleNavClick(item.id); setOpenCategoryDropdown(null); }}
+                        <button key={category} type="button" onClick={() => handleCategoryClick(item.id, category)}
                           className="block w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700">{category}</button>
                       ))}
                     </div>
@@ -457,7 +494,7 @@ export const Navbar: React.FC = () => {
                       </summary>
                       <div className="ml-3 border-l-2 border-blue-100 py-1 pl-2">
                         {categoryGroups[item.id].map((category) => (
-                          <button key={category} type="button" onClick={() => { handleNavClick(item.id); setMobileMenuOpen(false); }}
+                          <button key={category} type="button" onClick={() => handleCategoryClick(item.id, category)}
                             className="block w-full rounded-md px-3 py-2 text-left text-xs text-slate-600 hover:bg-blue-50 hover:text-blue-700">{category}</button>
                         ))}
                       </div>
