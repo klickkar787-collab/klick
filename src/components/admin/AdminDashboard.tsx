@@ -226,8 +226,7 @@ export const AdminDashboard: React.FC = () => {
   const [testimonialsDraft, setTestimonialsDraft] = useState<SiteTestimonial[]>(siteContent.testimonials ?? []);
   const [clientsDraft, setClientsDraft] = useState<SiteClient[]>(siteContent.clients ?? []);
   const [galleryDraft, setGalleryDraft] = useState<SiteGalleryItem[]>(siteContent.galleryItems ?? []);
-  const [galleryPreviewErrors, setGalleryPreviewErrors] = useState<Record<string, string>>({});
-  const [galleryPreviewStatuses, setGalleryPreviewStatuses] = useState<Record<string, 'loaded' | 'error'>>({});
+  const [galleryPreviewStatuses, setGalleryPreviewStatuses] = useState<Record<string, { url: string; status: 'loaded' | 'error' }>>({});
   const [galleryValidationError, setGalleryValidationError] = useState('');
   const [contentValidationError, setContentValidationError] = useState('');
   const [contentSavedMsg, setContentSavedMsg] = useState(false);
@@ -239,7 +238,6 @@ export const AdminDashboard: React.FC = () => {
     setGalleryDraft(siteContent.galleryItems ?? []);
     // A refreshed CMS payload may reuse gallery IDs with changed image URLs.
     // Clear prior preview results so Save cannot trust a stale successful load.
-    setGalleryPreviewErrors({});
     setGalleryPreviewStatuses({});
   }, [siteContent]);
 
@@ -602,11 +600,6 @@ export const AdminDashboard: React.FC = () => {
   const updateGalleryDraft = (index: number, patch: Partial<SiteGalleryItem>) => {
     const currentItem = galleryDraft[index];
     if (currentItem && patch.imageUrl !== undefined && patch.imageUrl !== currentItem.imageUrl) {
-      setGalleryPreviewErrors((errors) => {
-        const next = { ...errors };
-        delete next[currentItem.id];
-        return next;
-      });
       setGalleryPreviewStatuses((statuses) => {
         const next = { ...statuses };
         delete next[currentItem.id];
@@ -640,7 +633,7 @@ export const AdminDashboard: React.FC = () => {
       setGalleryValidationError('Use a valid public HTTPS image URL for every gallery item.');
       return;
     }
-    if (galleryItems.some((item, index) => item.active !== false && galleryPreviewStatuses[galleryDraft[index]?.id ?? item.id] !== 'loaded')) {
+    if (galleryItems.some((item) => item.active !== false && (galleryPreviewStatuses[item.id]?.status !== 'loaded' || galleryPreviewStatuses[item.id]?.url !== item.imageUrl))) {
       setGalleryValidationError('Wait until every published image preview has loaded successfully. If a preview fails, use a public direct HTTPS image URL; Google Drive sharing links may not work as image sources.');
       return;
     }
@@ -1296,25 +1289,15 @@ export const AdminDashboard: React.FC = () => {
                         alt={item.title || 'Gallery preview'}
                         loading="eager"
                         onLoad={() => {
-                          setGalleryPreviewStatuses((statuses) => ({ ...statuses, [item.id]: 'loaded' }));
-                          setGalleryPreviewErrors((errors) => {
-                          if (!errors[item.id]) return errors;
-                          const next = { ...errors };
-                          delete next[item.id];
-                          return next;
-                          });
+                          setGalleryPreviewStatuses((statuses) => ({ ...statuses, [item.id]: { url: item.imageUrl.trim(), status: 'loaded' } }));
                         }}
                         onError={() => {
-                          setGalleryPreviewStatuses((statuses) => ({ ...statuses, [item.id]: 'error' }));
-                          setGalleryPreviewErrors((errors) => ({
-                            ...errors,
-                            [item.id]: 'Image preview failed to load. Check public access and use a direct HTTPS image URL.',
-                          }));
+                          setGalleryPreviewStatuses((statuses) => ({ ...statuses, [item.id]: { url: item.imageUrl.trim(), status: 'error' } }));
                         }}
                         className="max-h-40 w-full rounded-lg bg-slate-100 object-cover"
                       />
-                      {galleryPreviewErrors[item.id] && (
-                        <p role="alert" className="text-[11px] font-medium text-rose-700">{galleryPreviewErrors[item.id]}</p>
+                      {galleryPreviewStatuses[item.id]?.url === item.imageUrl.trim() && galleryPreviewStatuses[item.id]?.status === 'error' && (
+                        <p role="alert" className="text-[11px] font-medium text-rose-700">Image preview failed to load. Check public access and use a direct HTTPS image URL.</p>
                       )}
                     </div>
                   )}
