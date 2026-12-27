@@ -310,7 +310,7 @@ export const ProviderPortal: React.FC = () => {
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Active Work Orders ({myAssignedJobs.filter((b) => b.status !== 'Completed').length})
+          Active Work Orders ({myAssignedJobs.filter((b) => !['Completed', 'Cancelled', 'Rejected'].includes(b.status)).length})
         </button>
         <button
           onClick={() => setActiveJobFilter('completed')}
