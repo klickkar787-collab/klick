@@ -93,6 +93,15 @@ export interface ServiceItem {
   inStock?: boolean;
   priceOnRequest?: boolean;
   published?: boolean;
+  estimatedDuration?: string;
+  benefits?: string[];
+  included?: string[];
+  excluded?: string[];
+  process?: string[];
+  faqs?: string[];
+  indicativePriceMin?: number;
+  indicativePriceMax?: number;
+  pricingNote?: string;
 }
 
 export interface QuotationItem {
