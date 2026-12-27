@@ -28,7 +28,7 @@ const AppContent: React.FC = () => {
   const { activeNav, role, isTelegramModalOpen, selectedInvoice, selectedQuotation, isBookingModalOpen, isAuthModalOpen } = useApp();
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 font-sans selection:bg-blue-600 selection:text-white">
+    <div className="min-h-screen flex flex-col bg-slate-50 pb-16 font-sans selection:bg-blue-600 selection:text-white md:pb-0">
       {/* Navigation: Strictly Home | About Us | Prefabrication | Fabrication | Automation | Security | Renovation | Construction | Maintenance | KlickKar Property | Contact us */}
       <Navbar />
 
