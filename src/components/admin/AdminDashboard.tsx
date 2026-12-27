@@ -640,7 +640,7 @@ export const AdminDashboard: React.FC = () => {
       setGalleryValidationError('Use a valid public HTTPS image URL for every gallery item.');
       return;
     }
-    if (galleryItems.some((item) => item.active !== false && galleryPreviewStatuses[item.id] !== 'loaded')) {
+    if (galleryItems.some((item, index) => item.active !== false && galleryPreviewStatuses[galleryDraft[index]?.id ?? item.id] !== 'loaded')) {
       setGalleryValidationError('Wait until every published image preview has loaded successfully. If a preview fails, use a public direct HTTPS image URL; Google Drive sharing links may not work as image sources.');
       return;
     }
