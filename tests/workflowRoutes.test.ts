@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isValidInvoiceGstBreakdown, hasMatchingGstStateOfSupply, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasMatchingGstStateOfSupply, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
 
@@ -146,6 +146,27 @@ test('custom invoice GST breakdown validates component rates and calculated amou
   assert.equal(isValidInvoiceGstBreakdown({ ...interState, igstRate: 5 }, '27'), false);
   assert.equal(isValidInvoiceGstBreakdown({ ...interState, cgstAmount: 1 }, '27'), false);
   assert.equal(isValidInvoiceGstBreakdown({ ...intraState, gstRate: 28 }, '09'), false);
+});
+
+test('payment idempotency replay must match invoice, amount, payment mode and transaction reference', () => {
+  const existing = {
+    invoice_id: '123e4567-e89b-42d3-a456-426614174000',
+    amount: '500.00',
+    payment_mode: 'UPI',
+    transaction_reference: 'UTR-12345',
+  };
+  const input = {
+    invoiceId: '123e4567-e89b-42d3-a456-426614174000',
+    amount: 500,
+    paymentMode: 'UPI',
+    transactionReference: 'UTR-12345',
+  };
+  assert.equal(isSamePaymentRequest(existing, input), true);
+  assert.equal(isSamePaymentRequest(existing, { ...input, amount: 501 }), false);
+  assert.equal(isSamePaymentRequest(existing, { ...input, paymentMode: 'NEFT' }), false);
+  assert.equal(isSamePaymentRequest(existing, { ...input, transactionReference: 'UTR-OTHER' }), false);
+  assert.equal(isSamePaymentRequest(existing, { ...input, invoiceId: '223e4567-e89b-42d3-a456-426614174000' }), false);
+  assert.equal(isSamePaymentRequest({ ...existing, transaction_reference: null }, { ...input, transactionReference: '' }), true);
 });
 
 test('payment parser accepts only confirmed invoice payments with idempotency keys', () => {
