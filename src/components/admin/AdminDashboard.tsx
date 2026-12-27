@@ -2036,6 +2036,9 @@ export const AdminDashboard: React.FC = () => {
                         className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-[11px] font-medium text-slate-700"
                       >
                         <option value="">Unassigned</option>
+                        {!users.some((user) => user.role === 'provider' && user.status === 'Active') && (
+                          <option value="__no_active_providers" disabled>No active provider accounts available</option>
+                        )}
                         {l.assignedTo && !users.some((user) => user.id === l.assignedTo && user.role === 'provider' && user.status === 'Active') && (
                           <option value={l.assignedTo}>{l.assignedToName || 'Previously assigned provider'} (inactive)</option>
                         )}
