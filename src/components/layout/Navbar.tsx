@@ -569,32 +569,6 @@ export const Navbar: React.FC = () => {
           </div>
         </div>
 
-      {/* Persistent mobile actions: keep the primary conversion and account paths reachable. */}
-      <div className="fixed inset-x-0 bottom-0 z-[80] grid grid-cols-2 gap-2 border-t border-slate-200 bg-white/95 px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-[0_-6px_20px_rgba(15,23,42,0.08)] backdrop-blur-md md:hidden">
-        <button
-          type="button"
-          onClick={() => {
-            if (currentUser) {
-              setActiveNav(currentUser.role === 'customer' ? 'customer-portal' : 'portal');
-            } else {
-              openAuthModal('customer');
-            }
-          }}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-3 text-sm font-bold text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-          aria-label={currentUser ? 'Open your account portal' : 'Log in to your customer account'}
-        >
-          {currentUser ? <User className="h-4 w-4" aria-hidden="true" /> : <LogIn className="h-4 w-4" aria-hidden="true" />}
-          <span>{currentUser ? 'My Portal' : 'Login'}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setIsBookingModalOpen(true)}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-        >
-          <Calendar className="h-4 w-4" aria-hidden="true" />
-          <span>Book Now</span>
-        </button>
-      </div>
     </header>
   );
 };
