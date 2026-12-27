@@ -1941,3 +1941,30 @@ test('public property marketplace only queries published listings that are avail
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('public property inventory only selects published available listings', async () => {
+  let queryText = '';
+  const pool = {
+    query: async (sql: string) => {
+      queryText = sql.replace(/\s+/g, ' ').trim();
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/properties`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { properties: [] });
+    assert.match(queryText, /WHERE is_published = true/);
+    assert.match(queryText, /availability = \$1/);
+    assert.match(queryText, /ORDER BY updated_at DESC/);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
