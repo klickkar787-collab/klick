@@ -132,7 +132,7 @@ export const ServicesSection: React.FC = () => {
                 <button type="button" onClick={retryCmsSave} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">Retry loading services</button>
               )}
               {publishedServices.length > 0 && (
-                <button type="button" onClick={() => setSelectedCategory('All')} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">View all services</button>
+                <button type="button" onClick={() => selectCategory('All')} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">View all services</button>
               )}
               <button type="button" onClick={() => setIsBookingModalOpen(true)} className="rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-700">Send a general enquiry</button>
             </div>
