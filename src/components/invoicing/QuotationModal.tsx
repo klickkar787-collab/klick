@@ -33,6 +33,7 @@ export const QuotationModal: React.FC = () => {
   if (!selectedQuotation) return null;
 
   const handleApprove = async () => {
+    if (isSaving) return;
     setIsSaving(true);
     setInvoiceError('');
     try {
@@ -46,6 +47,7 @@ export const QuotationModal: React.FC = () => {
   };
 
   const handleReject = async () => {
+    if (isSaving) return;
     setIsSaving(true);
     setInvoiceError('');
     try {
@@ -59,6 +61,7 @@ export const QuotationModal: React.FC = () => {
   };
 
   const handleConvertToInvoice = async () => {
+    if (isSaving) return;
     setInvoiceError('');
     if (!placeOfSupply) {
       setInvoiceError('Select the actual GST place of supply before creating the invoice.');
