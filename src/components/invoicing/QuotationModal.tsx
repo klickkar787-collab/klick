@@ -115,7 +115,8 @@ export const QuotationModal: React.FC = () => {
               <>
                 <button
                   onClick={handleReject}
-                  className="bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border border-rose-500/30 cursor-pointer"
+                  disabled={isSaving}
+                  className="bg-rose-600/20 hover:bg-rose-600 disabled:opacity-50 disabled:cursor-not-allowed text-rose-300 hover:text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border border-rose-500/30 cursor-pointer"
                 >
                   <XCircle className="w-4 h-4" />
                   <span>Decline</span>
