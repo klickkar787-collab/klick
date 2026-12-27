@@ -274,8 +274,9 @@ export const AdminDashboard: React.FC = () => {
   const [newInvGstin, setNewInvGstin] = useState('');
   const [newInvPlaceOfSupply, setNewInvPlaceOfSupply] = useState('');
   const [newInvDesc, setNewInvDesc] = useState('');
-  const [newInvHsn, setNewInvHsn] = useState('7308');
+  const [newInvHsn, setNewInvHsn] = useState('');
   const [newInvAmount, setNewInvAmount] = useState<number>(0);
+  const [newInvGstRate, setNewInvGstRate] = useState<number | ''>('');
 
   // Lead chat reply state
   const [activeLeadForReply, setActiveLeadForReply] = useState<TelegramLead | null>(null);
@@ -807,8 +808,12 @@ export const AdminDashboard: React.FC = () => {
       window.alert('Please enter the customer name, billing address, item description and a valid amount before creating the invoice.');
       return;
     }
+    if (newInvGstRate === '' || !Number.isFinite(newInvGstRate) || newInvGstRate < 0 || newInvGstRate > 28) {
+      window.alert('Please enter the GST rate confirmed for this service / HSN-SAC before creating the invoice.');
+      return;
+    }
     const stateCode = newInvPlaceOfSupply.slice(0, 2);
-    const gstBreak = calculateGSTBreakdown(newInvAmount, stateCode, 18);
+    const gstBreak = calculateGSTBreakdown(newInvAmount, stateCode, newInvGstRate);
 
     const items: InvoiceItem[] = [
       {
@@ -819,7 +824,7 @@ export const AdminDashboard: React.FC = () => {
         unit: 'Job',
         unitPrice: newInvAmount,
         taxableValue: newInvAmount,
-        gstRate: 18,
+        gstRate: newInvGstRate,
         cgstRate: gstBreak.cgstRate,
         cgstAmount: gstBreak.cgstAmount,
         sgstRate: gstBreak.sgstRate,
@@ -3112,9 +3117,9 @@ export const AdminDashboard: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 uppercase mb-1">HSN/SAC Code</label>
+                  <label className="block font-bold text-slate-700 uppercase mb-1">HSN/SAC Code (if applicable)</label>
                   <input
                     type="text"
                     maxLength={40}
@@ -3136,12 +3141,33 @@ export const AdminDashboard: React.FC = () => {
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold"
                   />
                 </div>
+                <div>
+                  <label className="block font-bold text-slate-700 uppercase mb-1">Applicable GST Rate (%) *</label>
+                  <input
+                    type="number"
+                    required
+                    min="0"
+                    max="28"
+                    step="0.01"
+                    value={newInvGstRate}
+                    onChange={(e) => setNewInvGstRate(e.target.value === '' ? '' : Number(e.target.value))}
+                    aria-describedby="invoice-gst-rate-help"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold"
+                  />
+                  <p id="invoice-gst-rate-help" className="mt-1 text-[10px] text-slate-500">Enter the rate confirmed for the service / HSN-SAC. No default rate is assumed.</p>
+                </div>
               </div>
 
               <div className="p-3 bg-blue-50 rounded-xl text-blue-900 border border-blue-200">
-                <div className="flex justify-between font-bold">
-                  <span>Grand Total (with 18% GST):</span>
-                  <span>{formatINR(newInvAmount * 1.18)}</span>
+                <div className="flex justify-between font-bold gap-3">
+                  {newInvGstRate !== '' && Number.isFinite(newInvAmount) && newInvAmount > 0 && /^\\d{2}-.+/.test(newInvPlaceOfSupply) ? (
+                    <>
+                      <span>Grand Total (including {newInvGstRate}% GST):</span>
+                      <span>{formatINR(calculateGSTBreakdown(newInvAmount, newInvPlaceOfSupply.slice(0, 2), newInvGstRate).grandTotal)}</span>
+                    </>
+                  ) : (
+                    <span>Select place of supply, taxable amount and applicable GST rate to preview the total.</span>
+                  )}
                 </div>
               </div>
 
