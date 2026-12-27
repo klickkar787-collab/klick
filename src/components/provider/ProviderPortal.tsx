@@ -218,7 +218,12 @@ export const ProviderPortal: React.FC = () => {
       const subtotal = Math.round(
         (quoteItems.reduce((acc, it) => acc + Number(it.amount || 0), 0) + Number.EPSILON) * 100
       ) / 100;
-      const taxableAfterDiscount = Math.max(0, subtotal - discountVal);
+      const discount = Math.round((Number(discountVal) + Number.EPSILON) * 100) / 100;
+      if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) {
+        setQuoteSaveError('Discount must be zero or more and cannot exceed the quotation subtotal.');
+        return;
+      }
+      const taxableAfterDiscount = Math.max(0, subtotal - discount);
       const gstBreak = calculateGSTBreakdown(taxableAfterDiscount, placeOfSupply.slice(0, 2), 18);
       const newQuote = await addQuotation({
         bookingId: selectedBookingForQuote.id,
@@ -231,7 +236,7 @@ export const ProviderPortal: React.FC = () => {
         placeOfSupply,
         items: quoteItems,
         subtotal,
-        discount: discountVal,
+        discount,
         gstRate: 18,
         gstType: gstBreak.type,
         cgstAmount: gstBreak.cgstAmount,
@@ -637,6 +642,28 @@ export const ProviderPortal: React.FC = () => {
                     </div>
                   </div>
                 ))}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <label htmlFor="quotation-discount" className="text-xs font-bold text-slate-700">Discount (₹)</label>
+                  <input
+                    id="quotation-discount"
+                    type="number"
+                    min="0"
+                    max={quoteItems.reduce((sum, item) => sum + Number(item.amount || 0), 0)}
+                    step="0.01"
+                    value={discountVal}
+                    onChange={(e) => setDiscountVal(Number(e.target.value))}
+                    className="w-full sm:w-40 bg-white border border-slate-300 rounded-lg p-2 text-xs font-mono"
+                    aria-describedby="quotation-discount-help"
+                  />
+                </div>
+                <p id="quotation-discount-help" className="text-[11px] text-slate-500">Discount is applied before GST and cannot exceed the line-item subtotal.</p>
+                <div className="flex justify-between text-xs font-bold text-slate-800 pt-1 border-t border-slate-200">
+                  <span>Line-item subtotal</span>
+                  <span>{formatINR(Math.round((quoteItems.reduce((sum, item) => sum + Number(item.amount || 0), 0) + Number.EPSILON) * 100) / 100)}</span>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
