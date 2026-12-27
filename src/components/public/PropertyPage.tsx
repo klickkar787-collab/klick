@@ -35,6 +35,27 @@ export const PropertyPage: React.FC = () => {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const syncCategoryFromHash = () => {
+      const match = window.location.hash.match(/^#property-category\/(.+)$/);
+      if (!match) {
+        setCategory('all');
+        return;
+      }
+      try {
+        const requestedCategory = decodeURIComponent(match[1]);
+        const validCategory = CATEGORIES.find((item) => item.value === requestedCategory);
+        setCategory(validCategory ? validCategory.value as PropertyCategory : 'all');
+      } catch {
+        setCategory('all');
+      }
+    };
+    syncCategoryFromHash();
+    window.addEventListener('hashchange', syncCategoryFromHash);
+    return () => window.removeEventListener('hashchange', syncCategoryFromHash);
+  }, []);
+
   const detailsDialogRef = useRef<HTMLDivElement>(null);
   const enquiryDialogRef = useRef<HTMLDivElement>(null);
   const dialogOpenerRef = useRef<HTMLElement | null>(null);
