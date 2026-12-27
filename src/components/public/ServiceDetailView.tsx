@@ -109,6 +109,13 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
                       </ul>
                     )}
                     <div className="mt-auto flex flex-col gap-3 border-t border-slate-100 pt-4">
+                      {(item.indicativePriceMin !== undefined || item.indicativePriceMax !== undefined) && (
+                        <p className="text-[11px] text-amber-700">
+                          Indicative reference: {item.indicativePriceMin !== undefined ? formatINR(item.indicativePriceMin) : '—'}
+                          {item.indicativePriceMax !== undefined ? ` – ${formatINR(item.indicativePriceMax)}` : '+'}
+                          {item.pricingNote ? ` · ${item.pricingNote}` : ''}
+                        </p>
+                      )}
                       <div>
                         <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Quotation</p>
                         <p className="mt-1 text-lg font-black text-slate-900">{servicePrice(item)}
@@ -162,6 +169,30 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
                     </ul>
                   </div>
                 )}
+                {[
+                  ['Benefits', service.benefits],
+                  ["What's Included", service.included],
+                  ["What's Not Included", service.excluded],
+                  ['Service Process', service.process],
+                  ['Frequently Asked Questions', service.faqs],
+                ].filter(([, entries]) => Array.isArray(entries) && entries.length > 0).map(([heading, entries]) => (
+                  <section key={heading as string} className="rounded-2xl border border-slate-200 bg-white p-6">
+                    <h2 className="text-lg font-bold text-slate-900">{heading as string}</h2>
+                    <ul className="mt-3 space-y-2">
+                      {(entries as string[]).map((entry, index) => (
+                        <li key={`${service.id}-${String(heading)}-${index}`} className="flex items-start gap-2 text-sm leading-relaxed text-slate-700">
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                          <span>{entry}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+                {service.estimatedDuration && (
+                  <p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+                    <strong>Estimated completion time:</strong> {service.estimatedDuration}
+                  </p>
+                )}
                 {service.hsnSac && (
                   <p className="text-xs text-slate-500">HSN / SAC: <span className="font-mono">{service.hsnSac}</span></p>
                 )}
@@ -182,6 +213,18 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
             {service && !service.priceOnRequest && Number.isFinite(service.basePrice) && service.basePrice > 0 && service.unit && (
               <p className="mt-1 text-xs text-slate-500">per {service.unit}</p>
             )}
+            {(service?.indicativePriceMin !== undefined || service?.indicativePriceMax !== undefined) && (
+              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800">Indicative market reference only</p>
+                <p className="mt-1 text-base font-bold text-amber-950">
+                  {service?.indicativePriceMin !== undefined ? formatINR(service.indicativePriceMin) : '—'}
+                  {service?.indicativePriceMax !== undefined ? ` – ${formatINR(service.indicativePriceMax)}` : '+'}
+                </p>
+                {service?.pricingNote && <p className="mt-1 text-xs text-amber-800">{service.pricingNote}</p>}
+                <p className="mt-1 text-[10px] text-amber-800">Not a final KlickKar price or confirmed quotation.</p>
+              </div>
+            )}
+            {service?.estimatedDuration && <p className="mt-3 text-xs text-slate-600"><strong>Estimated duration:</strong> {service.estimatedDuration}</p>}
             <p className="mt-4 text-sm leading-relaxed text-slate-600">
               Final pricing depends on the confirmed specifications, quantity, site conditions and agreed scope. The written quotation will set out applicable terms.
             </p>
