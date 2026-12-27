@@ -144,7 +144,7 @@ export const ProviderPortal: React.FC = () => {
       ? myAssignedJobs.filter((b) => b.status !== 'Completed' && b.status !== 'Cancelled')
       : myAssignedJobs;
 
-  const totalEarnings = myAssignedJobs
+  const completedProjectValue = myAssignedJobs
     .filter((b) => b.status === 'Completed')
     .reduce((acc, curr) => acc + (curr.budgetEstimate || 0), 0);
 
@@ -278,7 +278,7 @@ export const ProviderPortal: React.FC = () => {
           <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
             <div className="text-xs text-slate-400">My Active Jobs</div>
             <div className="text-xl font-bold font-mono text-amber-400">
-              {myAssignedJobs.filter((b) => b.status !== 'Completed').length}
+              {myAssignedJobs.filter((b) => !['Completed', 'Cancelled', 'Rejected'].includes(b.status)).length}
             </div>
           </div>
           <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
@@ -288,12 +288,16 @@ export const ProviderPortal: React.FC = () => {
             </div>
           </div>
           <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
-            <div className="text-xs text-slate-400">My Completed Volume</div>
+            <div className="text-xs text-slate-400">Completed Project Value</div>
             <div className="text-sm font-bold font-mono text-blue-400">
-              {formatINR(totalEarnings)}
+              {formatINR(completedProjectValue)}
             </div>
           </div>
         </div>
+      </div>
+
+      <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+        <strong>Partner earnings & payouts:</strong> The amount shown above is completed project value, not your commission or payable earnings. Commission rates and payout balances will appear only after the verified partner payout workflow is enabled.
       </div>
 
       {/* Navigation Filter */}
