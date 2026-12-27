@@ -668,3 +668,29 @@ test('public CMS unavailable response is not cacheable', async () => {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('public CMS read is restricted to the explicitly published public bundle', async () => {
+  let queryText = '';
+  const pool = {
+    query: async (sql: string) => {
+      queryText = sql.replace(/\\s+/g, ' ').trim();
+      return { rows: [{ content: validCmsBundle }], rowCount: 1 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/cms', createCmsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/cms`);
+    assert.equal(response.status, 200);
+    assert.match(queryText, /content_key = 'public_bundle'/);
+    assert.match(queryText, /is_public = true/);
+    assert.match(queryText, /LIMIT 1$/);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
