@@ -73,8 +73,6 @@ export const CustomerPortal: React.FC = () => {
               <span>Register New Account</span>
             </button>
           </div>
-
-          </div>
         </div>
       </div>
     );
