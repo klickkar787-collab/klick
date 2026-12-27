@@ -50,3 +50,8 @@ test('matches linked provider profiles to their distinct login account IDs', () 
   ]), undefined);
   assert.equal(resolveAssignableProvider('service-provider-id', linked, []), undefined);
 });
+
+test('keeps local preview provider accounts assignable without a persisted profile', () => {
+  const previewUsers = [{ id: 'preview-provider', name: 'Preview Provider', role: 'provider', status: 'Active' }];
+  assert.equal(resolveAssignableProvider('preview-provider', [], previewUsers)?.name, 'Preview Provider');
+});
