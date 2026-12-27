@@ -1148,24 +1148,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const user: UserAccount = { ...payload.user, password: '' };
     setUsers((previous) => [user, ...previous.filter((item) => item.id !== user.id)]);
     if (user.role === 'provider') {
-      // The account and provider profile have already committed on the server.
-      // Update the UI immediately so a snapshot refresh failure cannot make a
-      // successful account creation appear to have failed.
-      const createdProvider: ServiceProvider = {
-        id: user.id,
-        userId: user.id,
-        name: user.name,
-        phone: user.phone || '',
-        email: user.email,
-        specialization: [],
-        rating: 0,
-        completedJobs: 0,
-        activeJobs: 0,
-        experienceYears: 0,
-        status: 'Active',
-        panNumber: '',
-      };
-      setProviders((previous) => [createdProvider, ...previous.filter((item) => item.id !== createdProvider.id)]);
+      // Do not fabricate a provider-profile ID from the login-account ID.
+      // The database may generate a distinct service_providers.id; wait for the
+      // authoritative workflow snapshot before exposing this profile for assignment.
 
       try {
         const snapshotResponse = await fetch('/api/workflows/snapshot', { credentials: 'same-origin', cache: 'no-store' });
