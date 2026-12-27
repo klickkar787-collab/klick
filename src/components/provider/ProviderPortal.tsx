@@ -49,7 +49,7 @@ export const ProviderPortal: React.FC = () => {
             Vendor & Technician Authentication Required
           </h2>
           <p className="text-slate-600 text-sm max-w-lg mx-auto mt-2 mb-8">
-            Access to job assignments, technical specifications, milestone updates, and contractor payouts is restricted to verified KlickKar partner technicians.
+            Partner portal access for job assignments, technical specifications and milestone updates. Payout features will appear when the verified payout workflow is enabled.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -141,7 +141,7 @@ export const ProviderPortal: React.FC = () => {
     activeJobFilter === 'completed'
       ? myAssignedJobs.filter((b) => b.status === 'Completed')
       : activeJobFilter === 'assigned'
-      ? myAssignedJobs.filter((b) => b.status !== 'Completed' && b.status !== 'Cancelled')
+      ? myAssignedJobs.filter((b) => !['Completed', 'Cancelled', 'Rejected'].includes(b.status))
       : myAssignedJobs;
 
   const completedProjectValue = myAssignedJobs
@@ -260,7 +260,7 @@ export const ProviderPortal: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-mono font-bold text-amber-400 uppercase tracking-wider bg-amber-950 px-2 py-0.5 rounded border border-amber-800">
-                Verified Vendor Partner
+                KlickKar Service Partner
               </span>
               <span className="text-xs text-slate-400">Account: {currentUser.email}</span>
             </div>
