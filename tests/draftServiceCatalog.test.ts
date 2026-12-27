@@ -3,9 +3,9 @@ import test from 'node:test';
 
 import { HOME_SERVICE_DRAFTS } from '../src/data/draftServiceCatalog.ts';
 
-test('home service import catalogue contains 44 unique unpublished Price on Request drafts', () => {
-  assert.equal(HOME_SERVICE_DRAFTS.length, 44);
-  assert.equal(new Set(HOME_SERVICE_DRAFTS.map((service) => service.id)).size, 44);
+test('home service import catalogue contains 55 unique unpublished Price on Request drafts', () => {
+  assert.equal(HOME_SERVICE_DRAFTS.length, 55);
+  assert.equal(new Set(HOME_SERVICE_DRAFTS.map((service) => service.id)).size, 55);
 
   for (const service of HOME_SERVICE_DRAFTS) {
     assert.equal(service.published, false, `${service.id} must remain unpublished`);
@@ -52,5 +52,25 @@ test('AC service drafts cover window and split cleaning, repair, gas filling, fo
     'Split AC Installation & Uninstallation',
   ]) {
     assert.ok(names.has(requiredName), `Missing AC service draft: ${requiredName}`);
+  }
+});
+
+
+test('maintenance, renovation and construction drafts cover the approved service scope', () => {
+  const names = new Set(HOME_SERVICE_DRAFTS.map((service) => service.name));
+  for (const requiredName of [
+    'Home Deep Cleaning',
+    'Masonry Work',
+    'Welding Work',
+    'Full Home & Office Remodeling',
+    'Kitchen & Bathroom Renovation',
+    'Waterproofing & Seepage Solutions',
+    'POP Work & False Ceiling',
+    'Turnkey Home & Commercial Construction',
+    'Civil & RCC Structural Work',
+    'Brickwork, Plastering & Foundation',
+    'Boundary Wall & Flooring',
+  ]) {
+    assert.ok(names.has(requiredName), `Missing requirement-derived draft: ${requiredName}`);
   }
 });
