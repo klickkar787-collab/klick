@@ -1889,3 +1889,52 @@ test('admin can assign a property lead only to an active provider and audit the 
   assert.equal(statements.filter((sql) => sql === 'ROLLBACK').length, 1);
   assert.equal(releases, 2);
 });
+
+test('public property marketplace only queries published listings that are available for sale', async () => {
+  let querySql = '';
+  let queryValues: unknown[] | undefined;
+  const publishedRow = {
+    id: '923e4567-e89b-42d3-a456-426614174009',
+    title: 'Published Industrial Plot',
+    category: 'Industrial Property',
+    location: 'Noida',
+    plot_area: '1000 sq yd',
+    built_up_area: '',
+    asking_price: '125000.00',
+    availability: 'Available for Sale',
+    image_url: 'https://example.test/property.jpg',
+    additional_images: [],
+    description: 'Published listing',
+    features: ['Road access'],
+    is_sample: false,
+    is_published: true,
+    created_at: new Date('2026-12-27T10:00:00.000Z'),
+    updated_at: new Date('2026-12-27T11:00:00.000Z'),
+  };
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      querySql = sql;
+      queryValues = values;
+      return { rows: [publishedRow], rowCount: 1 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start public property test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/properties`);
+    assert.equal(response.status, 200);
+    const body = await response.json() as { properties: Array<{ id: string; askingPrice: number; isPublished: boolean }> };
+    assert.deepEqual(body.properties.map((property) => property.id), [publishedRow.id]);
+    assert.equal(body.properties[0].askingPrice, 125000);
+    assert.equal(body.properties[0].isPublished, true);
+    assert.match(querySql, /WHERE is_published = true AND availability = \$1/);
+    assert.match(querySql, /ORDER BY updated_at DESC/);
+    assert.deepEqual(queryValues, ['Available for Sale']);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
