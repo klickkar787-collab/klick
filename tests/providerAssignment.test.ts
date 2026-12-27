@@ -36,3 +36,17 @@ test('rejects offline configured providers and inactive provider accounts', () =
     { id: 'provider-user', name: 'Provider User', role: 'provider', status: 'Disabled' },
   ]), undefined);
 });
+
+test('matches linked provider profiles to their distinct login account IDs', () => {
+  const linked = [{ id: 'service-provider-id', userId: 'login-account-id', name: 'Linked Provider', status: 'Active' }];
+  assert.equal(resolveAssignableProvider('service-provider-id', linked, [
+    { id: 'login-account-id', name: 'Linked Provider', role: 'provider', status: 'Active' },
+  ])?.name, 'Linked Provider');
+  assert.equal(resolveAssignableProvider('service-provider-id', linked, [
+    { id: 'login-account-id', name: 'Linked Provider', role: 'provider', status: 'Suspended' },
+  ]), undefined);
+  assert.equal(resolveAssignableProvider('service-provider-id', linked, [
+    { id: 'login-account-id', name: 'Linked Provider', role: 'customer', status: 'Active' },
+  ]), undefined);
+  assert.equal(resolveAssignableProvider('service-provider-id', linked, []), undefined);
+});
