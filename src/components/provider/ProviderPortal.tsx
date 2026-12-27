@@ -442,11 +442,11 @@ export const ProviderPortal: React.FC = () => {
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-bold text-slate-400 uppercase">Work Progress ({b.progressPercentage ?? 10}%)</div>
+                  <div className="text-[11px] font-bold text-slate-400 uppercase">Work Progress ({b.status === 'Completed' ? 100 : Math.min(100, Math.max(0, b.progressPercentage ?? 10))}%)</div>
                   <div className="w-full bg-slate-100 h-2 rounded-full mt-2 overflow-hidden">
                     <div
                       className="bg-amber-500 h-full rounded-full transition-all"
-                      style={{ width: `${Math.min(100, Math.max(0, b.progressPercentage ?? 10))}%` }}
+                      style={{ width: `${b.status === "Completed" ? 100 : Math.min(100, Math.max(0, b.progressPercentage ?? 10))}%` }}
                     ></div>
                   </div>
                   {b.statusNotes && (
