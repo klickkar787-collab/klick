@@ -1928,39 +1928,46 @@ export const AdminDashboard: React.FC = () => {
               ) : filteredLeads.map((l) => (
                 <div
                   key={l.id}
-                  onClick={() => {
-                    activeLeadForReplyIdRef.current = l.id;
-                    setActiveLeadForReply(l);
-                    setReplyText('');
-                    setPropertyNoteError('');
-                  }}
-                  className={`p-4 rounded-xl border text-xs cursor-pointer transition-all ${
+                  className={`p-4 rounded-xl border text-xs transition-all ${
                     activeLeadForReply?.id === l.id
                       ? 'bg-sky-50/70 border-sky-400 shadow-xs'
                       : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
-                  <div className="flex items-center justify-between font-bold text-slate-900">
-                    <span>{l.name}</span>
+                  <div className="flex items-center justify-between gap-2 font-bold text-slate-900">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        activeLeadForReplyIdRef.current = l.id;
+                        setActiveLeadForReply(l);
+                        setReplyText('');
+                        setPropertyNoteError('');
+                        setLeadConversionMessage('');
+                      }}
+                      aria-pressed={activeLeadForReply?.id === l.id}
+                      aria-label={`Open lead details for ${l.name}`}
+                      className="min-w-0 truncate text-left font-bold text-slate-900 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"
+                    >
+                      {l.name}
+                    </button>
                     {l.telegramChatId ? (
-                      <span className="text-[10px] bg-slate-200 px-2 py-0.5 rounded-full">{l.status}</span>
+                      <span className="shrink-0 text-[10px] bg-slate-200 px-2 py-0.5 rounded-full">{l.status}</span>
                     ) : l.status === 'Converted' ? (
-                      <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">Converted</span>
+                      <span className="shrink-0 text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">Converted</span>
                     ) : (
                       <select
                         aria-label={`Status for ${l.name}`}
                         value={l.status}
-                        onClick={(event) => event.stopPropagation()}
                         onChange={async (event) => {
-                          event.stopPropagation();
+                          const nextStatus = event.target.value as TelegramLead['status'];
                           try {
-                            await updateLeadStatus(l.id, event.target.value as TelegramLead['status']);
-                            setActiveLeadForReply((current) => current?.id === l.id ? { ...current, status: event.target.value as TelegramLead['status'] } : current);
+                            await updateLeadStatus(l.id, nextStatus);
+                            setActiveLeadForReply((current) => current?.id === l.id ? { ...current, status: nextStatus } : current);
                           } catch (error) {
                             window.alert(error instanceof Error ? error.message : 'Lead status update failed.');
                           }
                         }}
-                        className="text-[10px] bg-white border border-slate-300 rounded-full px-2 py-1"
+                        className="shrink-0 text-[10px] bg-white border border-slate-300 rounded-full px-2 py-1"
                       >
                         {(['New', 'Contacted', 'Qualified', 'Closed'] as const).map((status) => (
                           <option key={status} value={status}>{status}</option>
@@ -1968,13 +1975,27 @@ export const AdminDashboard: React.FC = () => {
                       </select>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <span className={`text-[9px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${l.source === 'contact_form' ? 'bg-violet-100 text-violet-700' : l.source === 'property_marketplace' ? 'bg-emerald-100 text-emerald-700' : l.source === 'ai_chat' ? 'bg-sky-100 text-sky-700' : 'bg-slate-200 text-slate-600'}`}>
-                      {l.source === 'contact_form' ? 'Website Contact Form' : l.source === 'property_marketplace' ? 'Property For Sale' : l.source === 'ai_chat' ? 'AI Chat' : l.source === 'telegram' ? 'Telegram' : l.source || 'Other'}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      activeLeadForReplyIdRef.current = l.id;
+                      setActiveLeadForReply(l);
+                      setReplyText('');
+                      setPropertyNoteError('');
+                      setLeadConversionMessage('');
+                    }}
+                    aria-pressed={activeLeadForReply?.id === l.id}
+                    aria-label={`Open enquiry details for ${l.name}`}
+                    className="mt-1 block w-full rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <span className={`text-[9px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${l.source === 'contact_form' ? 'bg-violet-100 text-violet-700' : l.source === 'property_marketplace' ? 'bg-emerald-100 text-emerald-700' : l.source === 'ai_chat' ? 'bg-sky-100 text-sky-700' : 'bg-slate-200 text-slate-600'}`}>
+                        {l.source === 'contact_form' ? 'Website Contact Form' : l.source === 'property_marketplace' ? 'Property For Sale' : l.source === 'ai_chat' ? 'AI Chat' : l.source === 'telegram' ? 'Telegram' : l.source || 'Other'}
+                      </span>
                     </span>
-                  </div>
-                  <div className="text-slate-600 text-[11px] mt-1 font-semibold">{l.serviceRequired}</div>
-                  <div className="text-slate-500 text-[10px] mt-0.5">{l.location} • Budget: {l.budget}</div>
+                    <span className="mt-1 block text-slate-600 text-[11px] font-semibold">{l.serviceRequired}</span>
+                    <span className="mt-0.5 block text-slate-500 text-[10px]">{l.location} • Budget: {l.budget}</span>
+                  </button>
                 </div>
               ))}
               {propertyLeadsHasMore && (
