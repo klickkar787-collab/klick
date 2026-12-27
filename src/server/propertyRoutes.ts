@@ -405,7 +405,8 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
         : '';
       const result = await pool.query(
         `SELECT l.id, l.name, l.phone, l.service_required, l.location, l.budget,
-                l.status, l.source, l.created_at,
+                l.status, l.source, l.created_at, l.assigned_to,
+                assignee.full_name AS assigned_to_name,
                 COALESCE(
                   json_agg(json_build_object(
                     'sender', CASE WHEN lm.sender_type IN ('user', 'admin', 'bot') THEN lm.sender_type ELSE 'user' END,
@@ -416,9 +417,10 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
                 ) AS chat_history
          FROM leads l
          LEFT JOIN lead_messages lm ON lm.lead_id = l.id
+         LEFT JOIN user_accounts assignee ON assignee.id = l.assigned_to AND assignee.role = 'provider'
          WHERE l.source IN ('property_marketplace', 'ai_chat', 'contact_form')
            ${cursorClause}
-         GROUP BY l.id
+         GROUP BY l.id, assignee.full_name
          ORDER BY l.created_at DESC, l.id DESC
          LIMIT $1`,
         values,
@@ -520,6 +522,54 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
       if (client) await client.query('ROLLBACK').catch(() => undefined);
       console.error('Lead status update failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to update lead status.' });
+    } finally {
+      client?.release();
+    }
+  });
+
+  router.patch('/enquiries/admin/:id/assignee', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (!validUuid(req.params.id)) return res.status(400).json({ error: 'Invalid lead ID.' });
+    const assignedTo = req.body?.assignedTo === null || req.body?.assignedTo === '' ? null : req.body?.assignedTo;
+    if (assignedTo !== null && (typeof assignedTo !== 'string' || !validUuid(assignedTo))) {
+      return res.status(400).json({ error: 'Choose a valid provider account or unassign this lead.' });
+    }
+
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      if (assignedTo) {
+        const provider = await client.query(
+          `SELECT id FROM user_accounts WHERE id = $1 AND role = 'provider' AND status = 'active'`,
+          [assignedTo],
+        );
+        if (!provider.rows[0]) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({ error: 'Only active provider accounts can be assigned to leads.' });
+        }
+      }
+      const lead = await client.query(
+        `UPDATE leads SET assigned_to = $2, updated_at = now()
+         WHERE id = $1 AND source IN ('property_marketplace', 'ai_chat', 'contact_form')
+         RETURNING id, assigned_to`,
+        [req.params.id, assignedTo],
+      );
+      if (!lead.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Website or AI chat lead not found.' });
+      }
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'property_lead.assigned', 'lead', $2, $3::jsonb)`,
+        [res.locals.authUser.id, req.params.id, JSON.stringify({ assignedTo })],
+      );
+      await client.query('COMMIT');
+      return res.json({ success: true, assignedTo: lead.rows[0].assigned_to });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Lead assignment failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to assign lead right now.' });
     } finally {
       client?.release();
     }
