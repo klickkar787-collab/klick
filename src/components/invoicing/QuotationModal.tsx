@@ -304,7 +304,7 @@ export const QuotationModal: React.FC = () => {
                   </div>
                 )}
                 <div className="flex justify-between text-slate-600">
-                  <span>Estimated GST (18%):</span>
+                  <span>Estimated GST ({Number.isFinite(selectedQuotation.gstRate) ? selectedQuotation.gstRate : 0}%):</span>
                   <span className="font-mono font-semibold text-slate-900">
                     {formatINR(selectedQuotation.cgstAmount + selectedQuotation.sgstAmount + selectedQuotation.igstAmount)}
                   </span>
