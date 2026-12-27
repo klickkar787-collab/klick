@@ -39,6 +39,7 @@ export const Navbar: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuToggleRef = useRef<HTMLButtonElement>(null);
   const [showPortalDropdown, setShowPortalDropdown] = useState(false);
+  const [openCategoryDropdown, setOpenCategoryDropdown] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchResults, setShowSearchResults] = useState(false);
 
@@ -71,6 +72,15 @@ export const Navbar: React.FC = () => {
     { id: 'klickkar-property', label: 'KlickKar Property' },
     { id: 'contact', label: 'Contact us' },
   ];
+
+  const categoryGroups: Record<string, string[]> = {
+    prefabrication: ['Porta Cabin', 'Guard Cabin', 'Portable Office', 'Portable Toilet', 'Metal Structure'],
+    fabrication: ['Gate', 'Grills', 'Railing', 'Balcony Grills', 'Stair', 'Front Elevation', 'Shed'],
+    automation: ['Sliding Gate Motor', 'Swing Gate Motor', 'Shutter Motor', 'Video Door Phone', 'Boom Barriers', 'Smart Home Automation'],
+    security: ['CCTV', 'Alarm Monitoring', 'Biometric', 'RFID', 'Door Sensors', 'Motion Detectors', 'Smoke / Fire Alarms'],
+    services: ['AC Services', 'Maintenance', 'Renovation', 'Construction'],
+    'klickkar-property': ['Residential', 'Commercial', 'Industrial', 'Farm House', 'Agricultural'],
+  };
 
   const handleNavClick = (id: string) => {
     if (window.location.hash.startsWith('#service/')) {
@@ -266,20 +276,39 @@ export const Navbar: React.FC = () => {
           {/* Customer Interface Navigation:
               Home | About Us | Prefabrication | Fabrication | Automation | Security | Renovation | Construction | Maintenance | KlickKar Property | Contact us */}
           <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-1 xl:gap-2 overflow-x-auto no-scrollbar py-2">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => handleNavClick(item.id)}
-                aria-current={activeNav === item.id ? 'page' : undefined}
-                className={`text-xs xl:text-sm font-semibold transition-all px-2 xl:px-2.5 py-1.5 rounded-lg whitespace-nowrap cursor-pointer ${
-                  activeNav === item.id
-                    ? 'text-blue-700 bg-blue-50 font-bold border-b-2 border-blue-600'
-                    : 'text-slate-700 hover:text-blue-600 hover:bg-slate-50'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+            {navItems.map((item) => {
+              const categories = categoryGroups[item.id];
+              const active = activeNav === item.id || (categories && Object.keys(categoryGroups).some((key) => key === item.id && activeNav === key));
+              return (
+                <div key={item.id} className="relative">
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => { handleNavClick(item.id); setOpenCategoryDropdown(null); }}
+                      aria-current={activeNav === item.id ? 'page' : undefined}
+                      className={`text-xs xl:text-sm font-semibold transition-all px-2 xl:px-2.5 py-1.5 rounded-lg whitespace-nowrap cursor-pointer ${
+                        active ? 'text-blue-700 bg-blue-50 font-bold border-b-2 border-blue-600' : 'text-slate-700 hover:text-blue-600 hover:bg-slate-50'
+                      }`}
+                    >{item.label}</button>
+                    {categories && (
+                      <button type="button" aria-label={`Show ${item.label} categories`} aria-expanded={openCategoryDropdown === item.id}
+                        onClick={() => setOpenCategoryDropdown(openCategoryDropdown === item.id ? null : item.id)}
+                        className="rounded-md p-1 text-slate-500 hover:bg-slate-100" >
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  {categories && openCategoryDropdown === item.id && (
+                    <div className="absolute left-0 top-full z-[70] mt-2 min-w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+                      {categories.map((category) => (
+                        <button key={category} type="button" onClick={() => { handleNavClick(item.id); setOpenCategoryDropdown(null); }}
+                          className="block w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700">{category}</button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </nav>
 
           {/* Right Action: Instant Booking Button */}
