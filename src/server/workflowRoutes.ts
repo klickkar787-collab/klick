@@ -160,6 +160,16 @@ export function isValidInvoiceGstBreakdown(value: Record<string, unknown>, place
     && close(igstAmount, expectedComponentTax(igstRate));
 }
 
+export function isSamePaymentRequest(
+  existing: { invoice_id: unknown; amount: unknown; payment_mode: unknown; transaction_reference: unknown },
+  input: { invoiceId: string; amount: number; paymentMode: string; transactionReference: string },
+): boolean {
+  return existing.invoice_id === input.invoiceId
+    && Number(existing.amount) === input.amount
+    && existing.payment_mode === input.paymentMode
+    && String(existing.transaction_reference ?? '') === input.transactionReference;
+}
+
 export function parsePaymentInput(value: unknown): {
   invoiceId: string; amount: number; paymentMode: string; transactionReference: string; idempotencyKey: string;
 } | null {
@@ -834,7 +844,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       client=await pool.connect();await client.query('BEGIN');
       await lockPaymentIdempotencyKey(client, key, transactionRef);
       const priorFull = await client.query(
-        `SELECT p.id,p.receipt_number,p.status,p.invoice_id,p.amount,i.payment_status,
+        `SELECT p.id,p.receipt_number,p.status,p.invoice_id,p.amount,p.payment_mode,p.transaction_reference,i.payment_status,
           (SELECT COALESCE(SUM(pr.amount),0) FROM payment_records pr WHERE pr.invoice_id=i.id AND pr.status IN ('Paid','Partially Paid')) AS invoice_paid_amount,
           i.booking_id,
           (SELECT COALESCE(SUM(pr.amount),0) FROM payment_records pr WHERE pr.booking_id=i.booking_id AND pr.status IN ('Paid','Partially Paid')) AS booking_paid_amount,
@@ -842,7 +852,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
          FROM payment_records p JOIN invoices i ON i.id=p.invoice_id WHERE p.idempotency_key=$1`, [key]);
       if (priorFull.rows[0]) {
         const existing = priorFull.rows[0];
-        if (existing.invoice_id !== invoiceId || Number(existing.amount) !== paid) {
+        if (!isSamePaymentRequest(existing, { invoiceId, amount: paid, paymentMode: mode, transactionReference: transactionRef })) {
           await client.query('ROLLBACK');
           return res.status(409).json({ error: 'Idempotency key was already used for a different payment.' });
         }
