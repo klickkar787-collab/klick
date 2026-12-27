@@ -1157,11 +1157,13 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                 </div>
                 <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
-                  <div className="text-xs text-slate-500">Total GST Liability (18%)</div>
+                  <div className="text-xs text-slate-500">GST on Non-cancelled Invoices</div>
                   <div className="text-lg font-bold font-mono text-blue-700 mt-1">
-                    {formatINR(invoices.reduce((acc, i) => acc + i.totalCgst + i.totalSgst + i.totalIgst, 0))}
+                    {formatINR(invoices
+                      .filter((invoice) => invoice.paymentStatus !== 'Cancelled')
+                      .reduce((acc, invoice) => acc + invoice.totalCgst + invoice.totalSgst + invoice.totalIgst, 0))}
                   </div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">CGST 9% + SGST 9% / IGST 18%</div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">Calculated from each invoice’s recorded GST components.</div>
                 </div>
                 <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
                   <div className="text-xs text-slate-500">Total Invoiced Amount</div>
