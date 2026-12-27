@@ -274,35 +274,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsAuthModalOpen(true);
   };
 
+  const resolveNavFromHash = (hash: string): string | null => {
+    if (hash.startsWith('#service/')) {
+      try {
+        return `service:${decodeURIComponent(hash.slice('#service/'.length))}`;
+      } catch {
+        return 'services';
+      }
+    }
+    if (hash.startsWith('#services-category/')) return 'services';
+    if (hash.startsWith('#property-category/')) return 'klickkar-property';
+    return null;
+  };
+
   const [activeNav, setActiveNav] = useState<string>(() => {
     if (typeof window === 'undefined') return 'home';
-    const serviceHash = window.location.hash.startsWith('#service/') ? window.location.hash.slice('#service/'.length) : '';
-    if (!serviceHash) return 'home';
-    try {
-      return `service:${decodeURIComponent(serviceHash)}`;
-    } catch {
-      return 'home';
-    }
+    return resolveNavFromHash(window.location.hash) || 'home';
   });
 
   useEffect(() => {
-    const syncServiceRoute = () => {
-      const serviceHash = window.location.hash.startsWith('#service/') ? window.location.hash.slice('#service/'.length) : '';
-      if (serviceHash) {
-        try {
-          setActiveNav(`service:${decodeURIComponent(serviceHash)}`);
-        } catch {
-          setActiveNav('services');
-        }
+    const syncHashRoute = () => {
+      const hashRoute = resolveNavFromHash(window.location.hash);
+      if (hashRoute) {
+        setActiveNav(hashRoute);
       } else if (activeNav.startsWith('service:')) {
         setActiveNav('services');
       }
     };
-    window.addEventListener('hashchange', syncServiceRoute);
-    window.addEventListener('popstate', syncServiceRoute);
+    window.addEventListener('hashchange', syncHashRoute);
+    window.addEventListener('popstate', syncHashRoute);
     return () => {
-      window.removeEventListener('hashchange', syncServiceRoute);
-      window.removeEventListener('popstate', syncServiceRoute);
+      window.removeEventListener('hashchange', syncHashRoute);
+      window.removeEventListener('popstate', syncHashRoute);
     };
   }, [activeNav]);
   const [cmsLoaded, setCmsLoaded] = useState(false);
