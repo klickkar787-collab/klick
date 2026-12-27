@@ -624,6 +624,9 @@ export const AdminDashboard: React.FC = () => {
     }));
     const ids = galleryItems.map((item) => item.id);
     const invalidImage = galleryItems.some((item) => {
+      // Unpublished draft entries may be saved before an image is ready.
+      // Any supplied URL must still be a credential-free HTTPS URL.
+      if (item.active === false && !item.imageUrl) return false;
       try {
         const url = new URL(item.imageUrl);
         return url.protocol !== 'https:' || !!url.username || !!url.password;
