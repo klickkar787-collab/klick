@@ -6,6 +6,7 @@ import {
   addServiceWithinLimit,
   createUniqueServiceId,
   getServiceCatalogAvailableSlots,
+  getServiceDraftImportCount,
   importServiceDraftsWithinLimit,
 } from '../src/utils/serviceCatalogLimit.ts';
 
@@ -51,6 +52,20 @@ test('draft import fills only remaining slots, skips duplicates, and forces safe
     priceOnRequest: true,
     published: false,
   });
+});
+
+test('draft import count excludes existing and repeated IDs and respects remaining capacity', () => {
+  const existing = Array.from({ length: 198 }, (_, index) => draft(`existing-${index}`));
+  const drafts = [
+    draft('existing-0'),
+    draft('new-one'),
+    draft('new-two'),
+    draft('new-one'),
+    draft('new-three'),
+  ];
+  assert.equal(getServiceDraftImportCount(existing, drafts), 2);
+  assert.equal(getServiceDraftImportCount([...existing, draft('new-one')], drafts), 2);
+  assert.equal(getServiceDraftImportCount([...existing, draft('new-one'), draft('new-two')], drafts), 1);
 });
 
 test('draft import does not add items when catalogue is full', () => {
