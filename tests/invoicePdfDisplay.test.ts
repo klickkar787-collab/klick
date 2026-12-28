@@ -66,3 +66,19 @@ test('corporate bank destination is shown only for bank-settled receipt payment 
   assert.equal(shouldShowCorporateBankDestination('UPI'), false);
   assert.equal(shouldShowCorporateBankDestination('Pay Now (Online)'), false);
 });
+
+
+test('payment and receipt views do not invent customer contact details when fields are missing', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const paymentSource = await readFile(new URL('../src/components/payment/PaymentModal.tsx', import.meta.url), 'utf8');
+  const receiptSource = await readFile(new URL('../src/components/payment/ReceiptModal.tsx', import.meta.url), 'utf8');
+
+  assert.ok(paymentSource.includes("quotation?.customerPhone || currentUser?.phone || '';"));
+  assert.ok(paymentSource.includes("quotation?.customerEmail || currentUser?.email || '';"));
+  assert.ok(paymentSource.includes("{customerPhone || 'Not provided'}"));
+  assert.ok(paymentSource.includes("{customerEmail || 'Not provided'}"));
+  assert.ok(!paymentSource.includes('+91 96546 10640'));
+  assert.ok(!paymentSource.includes('customer@klickkar.com'));
+  assert.ok(receiptSource.includes("{receipt.customerPhone || 'Not provided'}"));
+  assert.ok(receiptSource.includes("{receipt.customerEmail || 'Not provided'}"));
+});

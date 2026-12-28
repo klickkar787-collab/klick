@@ -89,9 +89,9 @@ export const PaymentModal: React.FC = () => {
   const customerName =
     invoice?.customerName || booking?.customerName || quotation?.customerName || currentUser?.name || 'Valued Customer';
   const customerPhone =
-    invoice?.customerPhone || booking?.customerPhone || quotation?.customerPhone || currentUser?.phone || '+91 96546 10640';
+    invoice?.customerPhone || booking?.customerPhone || quotation?.customerPhone || currentUser?.phone || '';
   const customerEmail =
-    invoice?.customerEmail || booking?.customerEmail || quotation?.customerEmail || currentUser?.email || 'customer@klickkar.com';
+    invoice?.customerEmail || booking?.customerEmail || quotation?.customerEmail || currentUser?.email || '';
 
   const copyToClipboard = (text: string, field: string) => {
     navigator.clipboard.writeText(text);
@@ -219,7 +219,7 @@ export const PaymentModal: React.FC = () => {
                 {invoice?.invoiceNumber || booking?.serviceName || quotation?.serviceCategory || 'Fabrication & Engineering'}
               </div>
               <div className="text-slate-500 text-[11px]">
-                Client: {customerName} • {customerPhone}
+                Client: {customerName} • {customerPhone || 'Phone not provided'}
               </div>
             </div>
             <div className="flex items-center gap-4 text-right">
@@ -520,11 +520,11 @@ export const PaymentModal: React.FC = () => {
               </div>
               <div>
                 <span className="text-[10px] text-slate-400 block">Phone</span>
-                <span className="font-semibold text-slate-800">{customerPhone}</span>
+                <span className="font-semibold text-slate-800">{customerPhone || 'Not provided'}</span>
               </div>
               <div>
                 <span className="text-[10px] text-slate-400 block">Email</span>
-                <span className="font-mono text-slate-800 truncate block">{customerEmail}</span>
+                <span className="font-mono text-slate-800 truncate block">{customerEmail || 'Not provided'}</span>
               </div>
             </div>
           </div>
