@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { GSTInvoice } from '../../types';
 import { ASSETS, OFFICIAL_COMPANY_DETAILS } from '../../data/companyDetails';
-import { formatINR, formatDateIN } from '../../utils/gstHelper';
+import { formatINR, formatDateIN, getInvoiceGstDisplayType } from '../../utils/gstHelper';
 import {
   X,
   Printer,
@@ -31,7 +31,8 @@ export const GSTInvoiceModal: React.FC = () => {
     exportInvoicePDF(selectedInvoice);
   };
 
-  const isIntraState = selectedInvoice.placeOfSupply?.startsWith('09');
+  const gstDisplayType = getInvoiceGstDisplayType(selectedInvoice.placeOfSupply);
+  const isIntraState = gstDisplayType === 'CGST_SGST';
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
@@ -252,7 +253,9 @@ export const GSTInvoiceModal: React.FC = () => {
                         <span className="text-[10px] text-slate-500">
                           {isIntraState
                           ? `GST: ${Number(item.gstRate) || 0}% (CGST ${Number(item.cgstRate) || 0}% + SGST ${Number(item.sgstRate) || 0}%)`
-                          : `GST: ${Number(item.gstRate) || 0}% (IGST ${Number(item.igstRate) || 0}%)`}
+                          : gstDisplayType === 'IGST'
+                            ? `GST: ${Number(item.gstRate) || 0}% (IGST ${Number(item.igstRate) || 0}%)`
+                            : `GST: ${Number(item.gstRate) || 0}% (tax type not specified)`}
                         </span>
                       </td>
                       <td className="py-3 px-2 border border-slate-200 text-center font-mono font-medium text-slate-700">
@@ -315,10 +318,15 @@ export const GSTInvoiceModal: React.FC = () => {
                       <span className="font-mono font-semibold text-slate-900">{formatINR(selectedInvoice.totalSgst)}</span>
                     </div>
                   </>
-                ) : (
+                ) : gstDisplayType === 'IGST' ? (
                   <div className="flex justify-between text-slate-600">
                     <span>Integrated GST (IGST):</span>
                     <span className="font-mono font-semibold text-slate-900">{formatINR(selectedInvoice.totalIgst)}</span>
+                  </div>
+                ) : (
+                  <div className="flex justify-between text-slate-600">
+                    <span>GST Type:</span>
+                    <span className="font-semibold text-amber-700">Not specified</span>
                   </div>
                 )}
 
