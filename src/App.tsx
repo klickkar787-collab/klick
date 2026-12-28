@@ -23,9 +23,11 @@ const GSTInvoiceModal = lazy(() => import('./components/invoicing/GSTInvoiceModa
 const QuotationModal = lazy(() => import('./components/invoicing/QuotationModal').then((m) => ({ default: m.QuotationModal })));
 const BookingModal = lazy(() => import('./components/public/BookingModal').then((m) => ({ default: m.BookingModal })));
 const LoginModal = lazy(() => import('./components/auth/LoginModal').then((m) => ({ default: m.LoginModal })));
+const PaymentModal = lazy(() => import('./components/payment/PaymentModal').then((m) => ({ default: m.PaymentModal })));
+const ReceiptModal = lazy(() => import('./components/payment/ReceiptModal').then((m) => ({ default: m.ReceiptModal })));
 
 const AppContent: React.FC = () => {
-  const { activeNav, role, currentUser, setActiveNav, openAuthModal, setIsBookingModalOpen, isTelegramModalOpen, selectedInvoice, selectedQuotation, isBookingModalOpen, isAuthModalOpen } = useApp();
+  const { activeNav, role, currentUser, setActiveNav, openAuthModal, setIsBookingModalOpen, isTelegramModalOpen, selectedInvoice, selectedQuotation, isBookingModalOpen, isAuthModalOpen, activePaymentModal, closePaymentModal, activeReceipt, setActiveReceipt } = useApp();
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 pb-16 font-sans selection:bg-blue-600 selection:text-white md:pb-0">
@@ -126,6 +128,8 @@ const AppContent: React.FC = () => {
       {selectedQuotation && <Suspense fallback={null}><QuotationModal /></Suspense>}
       {isBookingModalOpen && <Suspense fallback={null}><BookingModal /></Suspense>}
       {isAuthModalOpen && <Suspense fallback={null}><LoginModal /></Suspense>}
+      {activePaymentModal?.isOpen && <Suspense fallback={null}><PaymentModal /></Suspense>}
+      {activeReceipt && <Suspense fallback={null}><ReceiptModal receipt={activeReceipt} onClose={() => setActiveReceipt(null)} /></Suspense>}
     </div>
   );
 };
