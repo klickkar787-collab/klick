@@ -360,9 +360,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       if (res.locals.authUser.role === 'customer') {
         const customerId = res.locals.authUser.id;
         const [bookings, quotations, invoices, payments] = await Promise.all([
-          pool.query(`SELECT b.*, sp.display_name AS assigned_provider_name,
+          pool.query(`SELECT b.*,
             COALESCE((SELECT SUM(p.amount) FROM payment_records p WHERE p.booking_id=b.id AND p.status IN ('Paid','Partially Paid')),0) AS paid_amount
-            FROM bookings b LEFT JOIN service_providers sp ON sp.id=b.assigned_provider_id
+            FROM bookings b
             WHERE b.customer_user_id=$1 ORDER BY b.created_at DESC LIMIT 300`, [customerId]),
           pool.query(`SELECT q.*, COALESCE(q.metadata->'items','[]'::jsonb) AS line_items
             FROM quotations q WHERE q.customer_user_id=$1 ORDER BY q.created_at DESC LIMIT 300`, [customerId]),
