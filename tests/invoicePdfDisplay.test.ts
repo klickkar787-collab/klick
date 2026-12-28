@@ -17,3 +17,14 @@ test('invoice GST display classification follows validated place of supply, incl
   assert.equal(getInvoiceGstDisplayType('99-Unknown'), 'UNKNOWN');
   assert.equal(getInvoiceGstDisplayType(undefined), 'UNKNOWN');
 });
+
+
+test('invoice modal uses the same validated GST classification as the PDF', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/components/invoicing/GSTInvoiceModal.tsx', import.meta.url), 'utf8');
+
+  assert.ok(source.includes('getInvoiceGstDisplayType(selectedInvoice.placeOfSupply)'));
+  assert.ok(source.includes("gstDisplayType === 'IGST'"));
+  assert.ok(source.includes('tax type not specified'));
+  assert.ok(!source.includes("selectedInvoice.placeOfSupply?.startsWith('09')"));
+});
