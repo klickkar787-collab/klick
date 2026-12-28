@@ -776,7 +776,7 @@ test('manual Cash on Site payments enforce the aggregate per-job policy before i
       if (sql.includes("payment_mode='Cashfree'")) return { rows: [], rowCount: 0 };
       if (sql.includes('FROM app_settings')) return { rows: [{ setting_value: persistedSettings }], rowCount: 1 };
       if (sql.includes('FROM bookings WHERE id=$1 FOR UPDATE')) return { rows: [{ id: bookingId }], rowCount: 1 };
-      if (sql.includes("FROM payment_records WHERE booking_id=$1 AND payment_mode='Cash on Site'")) {
+      if (sql.includes("payment_mode='Cash on Site'") && sql.includes('booking_id=$1')) {
         return { rows: [{ collected: '19000' }], rowCount: 1 };
       }
       return { rows: [], rowCount: 1 };
