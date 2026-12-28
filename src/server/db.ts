@@ -1,8 +1,11 @@
 import 'dotenv/config';
 import { Pool } from 'pg';
-import { parseDatabasePoolMax } from './databasePoolConfig.ts';
+import { normalizeDatabaseSslMode, parseDatabasePoolMax } from './databasePoolConfig.ts';
 
-const connectionString = process.env.DATABASE_URL;
+const configuredConnectionString = process.env.DATABASE_URL;
+const connectionString = configuredConnectionString
+  ? normalizeDatabaseSslMode(configuredConnectionString)
+  : undefined;
 
 export const databaseConfigured = Boolean(connectionString);
 
