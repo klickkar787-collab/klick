@@ -41,3 +41,17 @@ test('application mounts payment and receipt modals from shared workflow state',
   assert.ok(source.includes('activeReceipt &&'));
   assert.ok(source.includes('<ReceiptModal receipt={activeReceipt}'));
 });
+
+
+test('customer Cashfree return verifies payment server-side before refreshing authoritative records', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/context/AppContext.tsx', import.meta.url), 'utf8');
+
+  assert.ok(source.includes("new URLSearchParams(window.location.search).get('cashfree_order_id')"));
+  assert.ok(source.includes("fetch(`/api/cashfree/verify/${encodeURIComponent(orderId)}`"));
+  assert.ok(source.includes("method: 'POST', credentials: 'same-origin', cache: 'no-store'"));
+  assert.ok(source.includes("payload.status !== 'Paid'"));
+  assert.ok(source.includes("url.searchParams.delete('cashfree_order_id')"));
+  assert.ok(source.includes("window.history.replaceState({}, '', url.toString())"));
+  assert.ok(source.includes('window.location.reload()'));
+});
