@@ -132,3 +132,4 @@ test('service detail navigation notifies mounted views when opening and leaving 
   assert.ok(detailSource.includes("window.history.pushState(null, '', `#service/${encodeURIComponent(id)}`);"));
   assert.ok(detailSource.includes("window.dispatchEvent(new Event('hashchange'));"));
   assert.ok(detailSource.includes("window.history.replaceState(null, '', window.location.pathname + window.location.search);"));
+});
