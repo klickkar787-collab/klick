@@ -51,6 +51,11 @@ export function parseBookingStatusInput(value: unknown): { status: string; notes
   };
 }
 
+/** Completed bookings always report full progress, including direct API updates. */
+export function resolveBookingProgress(status: string, progress?: number): number | undefined {
+  return status === 'Completed' ? 100 : progress;
+}
+
 export function parseLeadConversionInput(value: unknown): { serviceName: string; serviceCategory: string } | null {
   if (!record(value) || typeof value.serviceName !== 'string' || value.serviceName.length > 180
     || typeof value.serviceCategory !== 'string' || value.serviceCategory.length > 100) return null;
@@ -514,6 +519,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     const input = parseBookingStatusInput(req.body);
     if (!input) return res.status(400).json({error:'Invalid booking status, notes or progress value.'});
     const { status, notes, progress } = input;
+    const effectiveProgress = resolveBookingProgress(status, progress);
     if (res.locals.authUser.role !== 'admin' && res.locals.authUser.role !== 'provider') {
       return res.status(403).json({error:'Only admins or assigned providers can update booking status.'});
     }
@@ -543,12 +549,12 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const metadata=record(booking.metadata)?booking.metadata:{};
       const nextMetadata={...metadata,
         ...(notes !== undefined ? {statusNotes:notes} : {}),
-        ...(progress !== undefined ? {progressPercentage:progress} : {})};
+        ...(effectiveProgress !== undefined ? {progressPercentage:effectiveProgress} : {})};
       await client.query(`UPDATE bookings SET status=$2,metadata=$3::jsonb,updated_at=now() WHERE id=$1`,
         [req.params.id,status,JSON.stringify(nextMetadata)]);
       await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
         VALUES ($1,'booking.status_updated','booking',$2,$3::jsonb)`,
-        [res.locals.authUser.id,req.params.id,JSON.stringify({status,progress:progress ?? null})]);
+        [res.locals.authUser.id,req.params.id,JSON.stringify({status,progress:effectiveProgress ?? null})]);
       await client.query('COMMIT');
       return res.json({success:true,bookingId:req.params.id,status:status==='Pending'?'Requested':status,
         notes:nextMetadata.statusNotes || '',progressPercentage:nextMetadata.progressPercentage ?? null});
