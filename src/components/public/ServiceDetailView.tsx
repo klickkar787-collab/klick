@@ -63,6 +63,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
 
   const openServiceDetails = (id: string) => {
     window.history.pushState(null, '', `#service/${encodeURIComponent(id)}`);
+    window.dispatchEvent(new Event('hashchange'));
     setActiveNav(`service:${id}`);
   };
 
@@ -72,6 +73,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
         <div className="mx-auto max-w-7xl">
           <button type="button" onClick={() => {
             window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            window.dispatchEvent(new Event('hashchange'));
             setActiveNav('services');
           }} className="mb-3 text-xs font-bold text-sky-300 hover:text-white">← Back to Services</button>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-300">KlickKar Services</p>
