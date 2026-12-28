@@ -259,7 +259,13 @@ const STORAGE_KEYS = {
         return 'services';
       }
     }
-    if (hash.startsWith('#services-category/')) return 'services';
+    if (hash.startsWith('#services-category/')) {
+      try {
+        return `services-category:${decodeURIComponent(hash.slice('#services-category/'.length))}`;
+      } catch {
+        return 'services';
+      }
+    }
     if (hash.startsWith('#property-category/')) return 'klickkar-property';
     return null;
   };
