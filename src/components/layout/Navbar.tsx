@@ -92,7 +92,16 @@ export const Navbar: React.FC = () => {
   };
 
   const serviceSubcategories: Record<string, string[]> = {
-    'AC Services': ['AC Cleaning', 'AC Repair', 'AC Gas Filling', 'AC Installation & Uninstallation'],
+    'AC Services': [
+      'Split AC Cleaning',
+      'Window AC Cleaning',
+      'Split AC Repair',
+      'Window AC Repair',
+      'AC Foam-Jet Cleaning (1–5 ACs)',
+      'AC Gas Filling (1–5 ACs)',
+      'Window AC Installation & Uninstallation',
+      'Split AC Installation & Uninstallation',
+    ],
     Maintenance: ['Sofa Cleaning', 'Bathroom Cleaning', 'Home Deep Cleaning', 'Kitchen Cleaning', 'Tank Cleaning', 'Pest Control', 'Sanitization', 'Plumber', 'Carpenter', 'Electrician', 'Masonry', 'Welding'],
     Renovation: ['Full Home & Office Remodeling', 'Kitchen & Bathroom Renovation', 'Waterproofing & Seepage Solutions', 'Painting', 'POP & False Ceiling'],
     Construction: ['Turnkey Home & Commercial Construction', 'Civil & RCC Structural Work', 'Brickwork, Plastering & Foundation', 'Boundary Wall & Flooring'],
