@@ -251,6 +251,7 @@ test('customer workflow snapshot returns only rows scoped to the authenticated c
     assert.equal(workflowQueries.length, 4);
     assert.ok(workflowQueries.every(({ params }) => params?.[0] === customerId));
     assert.ok(workflowQueries[0].sql.includes('WHERE b.customer_user_id=$1'));
+    assert.doesNotMatch(workflowQueries[0].sql, /assigned_provider_name|service_providers/);
     assert.ok(workflowQueries[1].sql.includes('WHERE q.customer_user_id=$1'));
     assert.ok(workflowQueries[2].sql.includes('WHERE i.customer_user_id=$1'));
     assert.ok(workflowQueries[3].sql.includes('i.customer_user_id=$1'));
