@@ -1,3 +1,5 @@
+import { isValidGstPlaceOfSupply } from './gstStateCodes';
+
 /**
  * Format number into Indian Rupee representation (e.g. ₹ 1,25,000)
  */
@@ -116,4 +118,11 @@ export function calculateGSTBreakdown(taxableAmount: number, placeOfSupplyStateC
       grandTotal: Math.round((taxableAmount + igst) * 100) / 100,
     };
   }
+}
+
+/** Determine invoice tax labels from a validated place-of-supply value. */
+export function getInvoiceGstDisplayType(placeOfSupply: unknown): 'CGST_SGST' | 'IGST' | 'UNKNOWN' {
+  if (typeof placeOfSupply !== 'string') return 'UNKNOWN';
+  if (!isValidGstPlaceOfSupply(placeOfSupply)) return 'UNKNOWN';
+  return placeOfSupply.startsWith('09-') ? 'CGST_SGST' : 'IGST';
 }
