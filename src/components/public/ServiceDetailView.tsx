@@ -72,9 +72,16 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
       <section className="bg-slate-950 px-4 py-14 text-white sm:py-20">
         <div className="mx-auto max-w-7xl">
           <button type="button" onClick={() => {
-            window.history.replaceState(null, '', window.location.pathname + window.location.search);
-            window.dispatchEvent(new Event('hashchange'));
-            setActiveNav('services');
+            if (service?.category) {
+              const categoryRoute = `#services-category/${encodeURIComponent(service.category)}`;
+              window.history.replaceState(null, '', categoryRoute);
+              window.dispatchEvent(new Event('hashchange'));
+              setActiveNav(`services-category:${service.category}`);
+            } else {
+              window.history.replaceState(null, '', window.location.pathname + window.location.search);
+              window.dispatchEvent(new Event('hashchange'));
+              setActiveNav('services');
+            }
           }} className="mb-3 text-xs font-bold text-sky-300 hover:text-white">← Back to Services</button>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-300">KlickKar Services</p>
           <h1 className="mt-3 text-3xl font-black sm:text-5xl">{pageTitle}</h1>
