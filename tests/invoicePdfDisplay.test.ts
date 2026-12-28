@@ -28,3 +28,16 @@ test('invoice modal uses the same validated GST classification as the PDF', asyn
   assert.ok(source.includes('tax type not specified'));
   assert.ok(!source.includes("selectedInvoice.placeOfSupply?.startsWith('09')"));
 });
+
+
+test('application mounts payment and receipt modals from shared workflow state', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+
+  assert.ok(source.includes("import('./components/payment/PaymentModal')"));
+  assert.ok(source.includes("import('./components/payment/ReceiptModal')"));
+  assert.ok(source.includes('activePaymentModal?.isOpen &&'));
+  assert.ok(source.includes('<PaymentModal />'));
+  assert.ok(source.includes('activeReceipt &&'));
+  assert.ok(source.includes('<ReceiptModal receipt={activeReceipt}'));
+});
