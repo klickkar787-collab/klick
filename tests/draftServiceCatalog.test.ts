@@ -102,10 +102,10 @@ test('navigation search includes nested service menu items without exposing unpu
   const { readFile } = await import('node:fs/promises');
   const navbarSource = await readFile(new URL('../src/components/layout/Navbar.tsx', import.meta.url), 'utf8');
 
-  assert.match(navbarSource, /const subcategoryMatches = Object\\.entries\\(serviceSubcategories\\)/);
-  assert.match(navbarSource, /!publishedServiceNames\\.has\\(child\\.trim\\(\\)\\.toLowerCase\\(\\)\\)/);
-  assert.match(navbarSource, /subcategoryMatches\\.map\\(\\(\\{ parentId, category, child \\}\\)/);
-  assert.match(navbarSource, /handleCategoryClick\\(parentId, category, child\\)/);
+  assert.ok(navbarSource.includes('const subcategoryMatches = Object.entries(serviceSubcategories)'));
+  assert.ok(navbarSource.includes('!publishedServiceNames.has(child.trim().toLowerCase())'));
+  assert.ok(navbarSource.includes('subcategoryMatches.map(({ parentId, category, child })'));
+  assert.ok(navbarSource.includes('handleCategoryClick(parentId, category, child)'));
 });
 
 
