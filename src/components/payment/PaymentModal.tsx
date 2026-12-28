@@ -77,7 +77,7 @@ export const PaymentModal: React.FC = () => {
   const alreadyPaid = invoice?.paidAmount || 0;
   const balanceDue = Math.max(0, totalAmount - alreadyPaid);
 
-  const defaultAdvance = Math.round(totalAmount * (settings.paymentTerms?.standardAdvancePercentage || 40) / 100);
+  const defaultAdvance = Math.round(totalAmount * (settings.paymentTerms?.standardAdvancePercentage ?? 40) / 100);
 
   const effectiveAmount = paymentMode === 'Pay Now (Online)' ? balanceDue :
     paymentPlan === 'Full Payment'
@@ -258,7 +258,7 @@ export const PaymentModal: React.FC = () => {
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-900">Advance Deposit ({settings.paymentTerms?.standardAdvancePercentage || 40}%)</span>
+                  <span className="font-bold text-slate-900">Advance Deposit ({settings.paymentTerms?.standardAdvancePercentage ?? 40}%)</span>
                   {paymentPlan === 'Advance Payment' && <CheckCircle2 className="w-4 h-4 text-blue-600" />}
                 </div>
                 <div className="text-blue-700 font-mono font-bold text-base mt-1">

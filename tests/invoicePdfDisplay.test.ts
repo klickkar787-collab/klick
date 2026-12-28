@@ -105,3 +105,12 @@ test('Cash on Site payment UI displays and pre-checks the configured collection 
   assert.ok(source.includes('Math.round(effectiveAmount * 100) > Math.round(cashLimit * 100)'));
   assert.ok(source.includes('Cash on Site collection is limited to'));
 });
+
+
+test('payment modal preserves an explicitly configured zero-percent advance rate', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/components/payment/PaymentModal.tsx', import.meta.url), 'utf8');
+
+  assert.ok(source.includes('settings.paymentTerms?.standardAdvancePercentage ?? 40'));
+  assert.equal(source.includes('standardAdvancePercentage || 40'), false);
+});
