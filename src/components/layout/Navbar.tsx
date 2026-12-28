@@ -86,7 +86,7 @@ export const Navbar: React.FC = () => {
     prefabrication: ['Porta Cabin', 'Guard Cabin', 'Portable Office', 'Portable Toilet', 'Metal Structure'],
     fabrication: ['Gate', 'Grills', 'Railing', 'Balcony Grills', 'Stair', 'Front Elevation', 'Shed'],
     automation: ['Sliding Gate Motor', 'Swing Gate Motor', 'Shutter Motor', 'Video Door Phone', 'Boom Barriers', 'Smart Home Automation'],
-    security: ['CCTV', 'Alarm Monitoring', 'Biometric', 'RFID', 'Door Sensors', 'Motion Detectors', 'Smoke / Fire Alarms'],
+    security: ['CCTV', 'Alarm Monitoring', 'Biometric', 'RFID', 'Door Sensors', 'Motion Detectors', 'Smoke/Fire Alarms'],
     services: ['AC Services', 'Maintenance', 'Renovation', 'Construction'],
     'klickkar-property': ['Residential', 'Commercial', 'Industrial', 'Farm House', 'Agricultural'],
   };
