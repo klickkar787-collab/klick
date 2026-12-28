@@ -87,7 +87,7 @@ export const PaymentModal: React.FC = () => {
       : Math.min(balanceDue, defaultAdvance);
 
   const customerName =
-    invoice?.customerName || booking?.customerName || quotation?.customerName || currentUser?.name || 'Valued Customer';
+    invoice?.customerName || booking?.customerName || quotation?.customerName || currentUser?.name || '';
   const customerPhone =
     invoice?.customerPhone || booking?.customerPhone || quotation?.customerPhone || currentUser?.phone || '';
   const customerEmail =
@@ -219,7 +219,7 @@ export const PaymentModal: React.FC = () => {
                 {invoice?.invoiceNumber || booking?.serviceName || quotation?.serviceCategory || 'Fabrication & Engineering'}
               </div>
               <div className="text-slate-500 text-[11px]">
-                Client: {customerName} • {customerPhone || 'Phone not provided'}
+                Client: {customerName || 'Name not provided'} • {customerPhone || 'Phone not provided'}
               </div>
             </div>
             <div className="flex items-center gap-4 text-right">
@@ -516,7 +516,7 @@ export const PaymentModal: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
                 <span className="text-[10px] text-slate-400 block">Name</span>
-                <span className="font-semibold text-slate-800">{customerName}</span>
+                <span className="font-semibold text-slate-800">{customerName || 'Not provided'}</span>
               </div>
               <div>
                 <span className="text-[10px] text-slate-400 block">Phone</span>

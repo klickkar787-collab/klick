@@ -99,7 +99,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
             <div>
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Received From:</span>
-              <div className="text-sm font-bold text-slate-900 mt-0.5">{receipt.customerName}</div>
+              <div className="text-sm font-bold text-slate-900 mt-0.5">{receipt.customerName || 'Not provided'}</div>
               <div className="text-slate-600 mt-0.5">{receipt.customerPhone || 'Not provided'}</div>
               <div className="text-slate-500 font-mono text-[11px]">{receipt.customerEmail || 'Not provided'}</div>
             </div>

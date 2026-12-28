@@ -82,3 +82,16 @@ test('payment and receipt views do not invent customer contact details when fiel
   assert.ok(receiptSource.includes("{receipt.customerPhone || 'Not provided'}"));
   assert.ok(receiptSource.includes("{receipt.customerEmail || 'Not provided'}"));
 });
+
+
+test('payment and receipt views do not invent a customer name when it is missing', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const paymentSource = await readFile(new URL('../src/components/payment/PaymentModal.tsx', import.meta.url), 'utf8');
+  const receiptSource = await readFile(new URL('../src/components/payment/ReceiptModal.tsx', import.meta.url), 'utf8');
+
+  assert.ok(paymentSource.includes("quotation?.customerName || currentUser?.name || '';"));
+  assert.ok(paymentSource.includes("{customerName || 'Not provided'}"));
+  assert.ok(paymentSource.includes("{customerName || 'Name not provided'}"));
+  assert.ok(!paymentSource.includes("'Valued Customer'"));
+  assert.ok(receiptSource.includes("{receipt.customerName || 'Not provided'}"));
+});
