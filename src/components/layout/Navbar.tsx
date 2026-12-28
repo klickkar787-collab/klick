@@ -489,7 +489,14 @@ export const Navbar: React.FC = () => {
                 .map((category) => ({ parentId, category }))
             ).slice(0, 6);
             const serviceMatches = services.filter((service) => service.published !== false && (service.name.toLowerCase().includes(term) || service.category.toLowerCase().includes(term))).slice(0, 5);
-            const hasMatches = sectionMatches.length > 0 || categoryMatches.length > 0 || serviceMatches.length > 0;
+            const publishedServiceNames = new Set(services.filter((service) => service.published !== false).map((service) => service.name.trim().toLowerCase()));
+            const subcategoryMatches = Object.entries(serviceSubcategories).flatMap(([category, children]) => {
+              const parentId = Object.entries(categoryGroups).find(([, categories]) => categories.includes(category))?.[0] || 'services';
+              return children
+                .filter((child) => child.toLowerCase().includes(term) && !publishedServiceNames.has(child.trim().toLowerCase()))
+                .map((child) => ({ parentId, category, child }));
+            }).slice(0, 8);
+            const hasMatches = sectionMatches.length > 0 || categoryMatches.length > 0 || serviceMatches.length > 0 || subcategoryMatches.length > 0;
             return (
               <div id="klickkar-search-results" role="region" aria-label="Search suggestions" className="absolute inset-x-0 top-full z-[60] mt-2 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
                 {sectionMatches.map((item) => (
@@ -505,6 +512,11 @@ export const Navbar: React.FC = () => {
                 {serviceMatches.map((service) => (
                   <button key={service.id} type="button"  onClick={() => { window.history.pushState(null, '', `#service/${encodeURIComponent(service.id)}`); setActiveNav(`service:${service.id}`); setSearchQuery(''); setShowSearchResults(false); setMobileMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-blue-50 hover:text-blue-700">
                     <span className="min-w-0"><span className="block truncate font-semibold">{service.name}</span><span className="block text-xs text-slate-500">{service.category}</span></span><span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-slate-400">Service</span>
+                  </button>
+                ))}
+                {subcategoryMatches.map(({ parentId, category, child }) => (
+                  <button key={`${parentId}-${category}-${child}`} type="button" onClick={() => { handleCategoryClick(parentId, category, child); setSearchQuery(''); setShowSearchResults(false); }} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-blue-50 hover:text-blue-700">
+                    <span className="min-w-0"><span className="block truncate font-semibold">{child}</span><span className="block text-xs text-slate-500">{category}</span></span><span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-slate-400">Menu item</span>
                   </button>
                 ))}
                 {!hasMatches && <p className="px-3 py-4 text-center text-sm text-slate-500">No matching published services or sections. Try another keyword.</p>}
