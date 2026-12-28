@@ -74,3 +74,22 @@ test('maintenance, renovation and construction drafts cover the approved service
     assert.ok(names.has(requiredName), `Missing requirement-derived draft: ${requiredName}`);
   }
 });
+
+
+test('every unpublished service draft is reachable from the navigation submenu', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const navbarSource = await readFile(new URL('../src/components/layout/Navbar.tsx', import.meta.url), 'utf8');
+  const submenuBlock = navbarSource.match(/const serviceSubcategories: Record<string, string\\[\\]> = \\{([\\s\\S]*?)\\n  \\};/);
+
+  assert.ok(submenuBlock, 'Navbar must define its service subcategories');
+  const menuServiceNames = new Set(
+    [...submenuBlock[1].matchAll(/'([^']+)'/g)].map((match) => match[1]),
+  );
+
+  for (const service of HOME_SERVICE_DRAFTS) {
+    assert.ok(
+      menuServiceNames.has(service.name),
+      `Draft service is missing from navigation: ${service.name}`,
+    );
+  }
+});
