@@ -102,11 +102,12 @@ test('navigation search includes nested service menu items without exposing unpu
   const { readFile } = await import('node:fs/promises');
   const navbarSource = await readFile(new URL('../src/components/layout/Navbar.tsx', import.meta.url), 'utf8');
 
-  assert.match(navbarSource, /const subcategoryMatches = Object\.entries\(serviceSubcategories\)/);
-  assert.match(navbarSource, /!publishedServiceNames\.has\(child\.trim\(\)\.toLowerCase\(\)\)/);
-  assert.match(navbarSource, /subcategoryMatches\.map\(\(\{ parentId, category, child \}\)/);
-  assert.match(navbarSource, /handleCategoryClick\(parentId, category, child\)/);
+  assert.match(navbarSource, /const subcategoryMatches = Object\\.entries\\(serviceSubcategories\\)/);
+  assert.match(navbarSource, /!publishedServiceNames\\.has\\(child\\.trim\\(\\)\\.toLowerCase\\(\\)\\)/);
+  assert.match(navbarSource, /subcategoryMatches\\.map\\(\\(\\{ parentId, category, child \\}\\)/);
+  assert.match(navbarSource, /handleCategoryClick\\(parentId, category, child\\)/);
 });
+
 
 test('site search suggestions announce result updates to assistive technology', async () => {
   const { readFile } = await import('node:fs/promises');
@@ -115,9 +116,19 @@ test('site search suggestions announce result updates to assistive technology', 
   assert.match(navbarSource, /id="klickkar-search-results"[^>]*aria-live="polite"[^>]*aria-atomic="true"/);
 });
 
+
 test('published service search navigation dispatches hashchange for mounted views', async () => {
   const { readFile } = await import('node:fs/promises');
   const navbarSource = await readFile(new URL('../src/components/layout/Navbar.tsx', import.meta.url), 'utf8');
 
-  assert.match(navbarSource, /window\.history\.pushState\(null, '', `#service\/\$\{encodeURIComponent\(service\.id\)\}`\); window\.dispatchEvent\(new Event\('hashchange'\)\);/);
+  assert.match(navbarSource, /window\\.history\\.pushState\\(null, '', `#service\\/\\$\\{encodeURIComponent\\(service\\.id\\)\\}`\\); window\\.dispatchEvent\\(new Event\\('hashchange'\\)\\);/);
+});
+
+
+test('service detail navigation notifies mounted views when opening and leaving a detail page', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const detailSource = await readFile(new URL('../src/components/public/ServiceDetailView.tsx', import.meta.url), 'utf8');
+
+  assert.match(detailSource, /window\\.history\\.pushState\\(null, '', `#service\\/\\$\\{encodeURIComponent\\(id\\)\\}`\\);\\s*window\\.dispatchEvent\\(new Event\\('hashchange'\\)\\);/);
+  assert.match(detailSource, /window\\.history\\.replaceState\\(null, '', window\\.location\\.pathname \\+ window\\.location\\.search\\);\\s*window\\.dispatchEvent\\(new Event\\('hashchange'\\)\\);/);
 });
