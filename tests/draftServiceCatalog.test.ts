@@ -114,3 +114,10 @@ test('site search suggestions announce result updates to assistive technology', 
 
   assert.match(navbarSource, /id="klickkar-search-results"[^>]*aria-live="polite"[^>]*aria-atomic="true"/);
 });
+
+test('published service search navigation dispatches hashchange for mounted views', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const navbarSource = await readFile(new URL('../src/components/layout/Navbar.tsx', import.meta.url), 'utf8');
+
+  assert.match(navbarSource, /window\.history\.pushState\(null, '', `#service\/\$\{encodeURIComponent\(service\.id\)\}`\); window\.dispatchEvent\(new Event\('hashchange'\)\);/);
+});
