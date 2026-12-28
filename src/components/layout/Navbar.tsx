@@ -177,7 +177,7 @@ export const Navbar: React.FC = () => {
       // Open an exact published service when available; otherwise show its parent service family.
       const fallbackCategory = subcategoryLabel ? categoryLabel : targetLabel;
       window.history.pushState(null, '', `#services-category/${encodeURIComponent(fallbackCategory.trim())}`);
-      setActiveNav('services');
+      setActiveNav(`services-category:${fallbackCategory.trim()}`);
     } else if (parentId === 'klickkar-property') {
       const propertyCategories: Record<string, string> = {
         residential: 'Residential Property',
