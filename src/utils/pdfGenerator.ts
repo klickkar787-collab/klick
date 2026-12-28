@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import { GSTInvoice, Quotation } from '../types';
 import { OFFICIAL_COMPANY_DETAILS } from '../data/companyDetails';
-import { formatINR, formatDateIN } from './gstHelper';
+import { formatINR, formatDateIN, getInvoiceGstDisplayType } from './gstHelper';
 
 export function exportInvoicePDF(invoice: GSTInvoice) {
   const doc = new jsPDF({
@@ -135,14 +135,18 @@ export function exportInvoicePDF(invoice: GSTInvoice) {
   doc.text('Taxable Amount:', 114, y + 6);
   doc.text(formatINR(invoice.taxableAmount), 168, y + 6);
 
-  if (invoice.placeOfSupply.startsWith('09-')) {
+  const gstDisplayType = getInvoiceGstDisplayType(invoice.placeOfSupply);
+  if (gstDisplayType === 'CGST_SGST') {
     doc.text('CGST:', 114, y + 12);
     doc.text(formatINR(invoice.totalCgst), 168, y + 12);
     doc.text('SGST:', 114, y + 18);
     doc.text(formatINR(invoice.totalSgst), 168, y + 18);
-  } else {
+  } else if (gstDisplayType === 'IGST') {
     doc.text('IGST:', 114, y + 15);
     doc.text(formatINR(invoice.totalIgst), 168, y + 15);
+  } else {
+    doc.text('GST Type:', 114, y + 15);
+    doc.text('Not specified', 168, y + 15);
   }
 
   doc.setFillColor(241, 245, 249);
