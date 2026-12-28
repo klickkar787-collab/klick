@@ -79,11 +79,14 @@ test('maintenance, renovation and construction drafts cover the approved service
 test('every unpublished service draft is reachable from the navigation submenu', async () => {
   const { readFile } = await import('node:fs/promises');
   const navbarSource = await readFile(new URL('../src/components/layout/Navbar.tsx', import.meta.url), 'utf8');
-  const submenuBlock = navbarSource.match(/const serviceSubcategories: Record<string, string\\[\\]> = \\{([\\s\\S]*?)\\n  \\};/);
+  const submenuStart = navbarSource.indexOf('const serviceSubcategories:');
+  const submenuEnd = navbarSource.indexOf('\n  };', submenuStart);
 
-  assert.ok(submenuBlock, 'Navbar must define its service subcategories');
+  assert.notEqual(submenuStart, -1, 'Navbar must define its service subcategories');
+  assert.notEqual(submenuEnd, -1, 'Navbar service subcategories must be closed');
+  const submenuSource = navbarSource.slice(submenuStart, submenuEnd);
   const menuServiceNames = new Set(
-    [...submenuBlock[1].matchAll(/'([^']+)'/g)].map((match) => match[1]),
+    [...submenuSource.matchAll(/'([^']+)'/g)].map((match) => match[1]),
   );
 
   for (const service of HOME_SERVICE_DRAFTS) {
