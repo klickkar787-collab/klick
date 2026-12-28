@@ -135,7 +135,7 @@ export function exportInvoicePDF(invoice: GSTInvoice) {
   doc.text('Taxable Amount:', 114, y + 6);
   doc.text(formatINR(invoice.taxableAmount), 168, y + 6);
 
-  if (invoice.totalCgst > 0 || invoice.totalSgst > 0) {
+  if (invoice.placeOfSupply.startsWith('09-')) {
     doc.text('CGST:', 114, y + 12);
     doc.text(formatINR(invoice.totalCgst), 168, y + 12);
     doc.text('SGST:', 114, y + 18);
