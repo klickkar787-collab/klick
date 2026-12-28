@@ -516,7 +516,7 @@ export const CustomerPortal: React.FC = () => {
                   <div className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-3">
                     <span>Taxable: {formatINR(inv.taxableAmount)}</span>
                     <span>•</span>
-                    <span>GST (18%): {formatINR(inv.totalCgst + inv.totalSgst + inv.totalIgst)}</span>
+                    <span>GST Amount: {formatINR(inv.totalCgst + inv.totalSgst + inv.totalIgst)}</span>
                     <span>•</span>
                     <span>Place of Supply: {inv.placeOfSupply}</span>
                   </div>
