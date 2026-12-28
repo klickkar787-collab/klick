@@ -55,3 +55,14 @@ test('customer Cashfree return verifies payment server-side before refreshing au
   assert.ok(source.includes("window.history.replaceState({}, '', url.toString())"));
   assert.ok(source.includes('window.location.reload()'));
 });
+
+
+test('corporate bank destination is shown only for bank-settled receipt payment modes', async () => {
+  const { shouldShowCorporateBankDestination } = await import('../src/utils/paymentDisplay.ts');
+  for (const mode of ['NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Bank Transfer (NEFT/RTGS)'] as const) {
+    assert.equal(shouldShowCorporateBankDestination(mode), true, mode);
+  }
+  assert.equal(shouldShowCorporateBankDestination('Cash on Site'), false);
+  assert.equal(shouldShowCorporateBankDestination('UPI'), false);
+  assert.equal(shouldShowCorporateBankDestination('Pay Now (Online)'), false);
+});
