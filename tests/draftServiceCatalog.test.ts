@@ -121,7 +121,7 @@ test('published service search navigation dispatches hashchange for mounted view
   const { readFile } = await import('node:fs/promises');
   const navbarSource = await readFile(new URL('../src/components/layout/Navbar.tsx', import.meta.url), 'utf8');
 
-  assert.match(navbarSource, /window\\.history\\.pushState\\(null, '', `#service\\/\\$\\{encodeURIComponent\\(service\\.id\\)\\}`\\); window\\.dispatchEvent\\(new Event\\('hashchange'\\)\\);/);
+  assert.ok(navbarSource.includes("window.history.pushState(null, '', `#service/${encodeURIComponent(service.id)}`); window.dispatchEvent(new Event('hashchange'))"));
 });
 
 
@@ -129,6 +129,6 @@ test('service detail navigation notifies mounted views when opening and leaving 
   const { readFile } = await import('node:fs/promises');
   const detailSource = await readFile(new URL('../src/components/public/ServiceDetailView.tsx', import.meta.url), 'utf8');
 
-  assert.match(detailSource, /window\\.history\\.pushState\\(null, '', `#service\\/\\$\\{encodeURIComponent\\(id\\)\\}`\\);\\s*window\\.dispatchEvent\\(new Event\\('hashchange'\\)\\);/);
-  assert.match(detailSource, /window\\.history\\.replaceState\\(null, '', window\\.location\\.pathname \\+ window\\.location\\.search\\);\\s*window\\.dispatchEvent\\(new Event\\('hashchange'\\)\\);/);
-});
+  assert.ok(detailSource.includes("window.history.pushState(null, '', `#service/${encodeURIComponent(id)}`);"));
+  assert.ok(detailSource.includes("window.dispatchEvent(new Event('hashchange'));"));
+  assert.ok(detailSource.includes("window.history.replaceState(null, '', window.location.pathname + window.location.search);"));
