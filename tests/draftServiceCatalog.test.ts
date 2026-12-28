@@ -107,3 +107,10 @@ test('navigation search includes nested service menu items without exposing unpu
   assert.match(navbarSource, /subcategoryMatches\.map\(\(\{ parentId, category, child \}\)/);
   assert.match(navbarSource, /handleCategoryClick\(parentId, category, child\)/);
 });
+
+test('site search suggestions announce result updates to assistive technology', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const navbarSource = await readFile(new URL('../src/components/layout/Navbar.tsx', import.meta.url), 'utf8');
+
+  assert.match(navbarSource, /id="klickkar-search-results"[^>]*aria-live="polite"[^>]*aria-atomic="true"/);
+});
