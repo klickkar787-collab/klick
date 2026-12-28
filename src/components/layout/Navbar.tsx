@@ -510,7 +510,7 @@ export const Navbar: React.FC = () => {
                   </button>
                 ))}
                 {serviceMatches.map((service) => (
-                  <button key={service.id} type="button"  onClick={() => { window.history.pushState(null, '', `#service/${encodeURIComponent(service.id)}`); setActiveNav(`service:${service.id}`); setSearchQuery(''); setShowSearchResults(false); setMobileMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-blue-50 hover:text-blue-700">
+                  <button key={service.id} type="button"  onClick={() => { window.history.pushState(null, '', `#service/${encodeURIComponent(service.id)}`); window.dispatchEvent(new Event('hashchange')); setActiveNav(`service:${service.id}`); setSearchQuery(''); setShowSearchResults(false); setMobileMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-blue-50 hover:text-blue-700">
                     <span className="min-w-0"><span className="block truncate font-semibold">{service.name}</span><span className="block text-xs text-slate-500">{service.category}</span></span><span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-slate-400">Service</span>
                   </button>
                 ))}
