@@ -59,7 +59,7 @@ export function exportInvoicePDF(invoice: GSTInvoice) {
   doc.setFont('helvetica', 'bold');
   doc.text('Place of Supply:', 124, 42);
   doc.setFont('helvetica', 'normal');
-  doc.text(invoice.placeOfSupply || '09-Uttar Pradesh', 150, 42);
+  doc.text(invoice.placeOfSupply || 'Not specified', 150, 42);
 
   doc.setFont('helvetica', 'bold');
   doc.text('Payment Status:', 124, 48);
