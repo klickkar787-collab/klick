@@ -133,3 +133,16 @@ test('service detail navigation notifies mounted views when opening and leaving 
   assert.ok(detailSource.includes("window.dispatchEvent(new Event('hashchange'));"));
   assert.ok(detailSource.includes("window.history.replaceState(null, '', window.location.pathname + window.location.search);"));
 });
+
+
+test('unpublished service category navigation resolves to its category listing', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const contextSource = await readFile(new URL('../src/context/AppContext.tsx', import.meta.url), 'utf8');
+  const navbarSource = await readFile(new URL('../src/components/layout/Navbar.tsx', import.meta.url), 'utf8');
+  const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+
+  assert.ok(contextSource.includes("return `services-category:${decodeURIComponent(hash.slice('#services-category/'.length))}`;"));
+  assert.ok(navbarSource.includes("setActiveNav(`services-category:${fallbackCategory.trim()}`);"));
+  assert.ok(appSource.includes("activeNav.startsWith('services-category:')"));
+  assert.ok(appSource.includes("<ServiceDetailView categoryKey={activeNav.slice('services-category:'.length)} />"));
+});
