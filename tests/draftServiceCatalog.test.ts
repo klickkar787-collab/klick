@@ -146,3 +146,12 @@ test('unpublished service category navigation resolves to its category listing',
   assert.ok(appSource.includes("activeNav.startsWith('services-category:')"));
   assert.ok(appSource.includes("<ServiceDetailView categoryKey={activeNav.slice('services-category:'.length)} />"));
 });
+
+
+test('browser back from a service category restores the services overview', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const contextSource = await readFile(new URL('../src/context/AppContext.tsx', import.meta.url), 'utf8');
+
+  assert.ok(contextSource.includes("activeNav.startsWith('service:') || activeNav.startsWith('services-category:')"));
+  assert.ok(contextSource.includes("window.addEventListener('popstate', syncHashRoute)"));
+});
