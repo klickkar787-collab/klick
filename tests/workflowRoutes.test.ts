@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasMatchingGstStateOfSupply, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, resolveBookingProgress, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasMatchingGstStateOfSupply, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
 
@@ -126,6 +126,13 @@ test('quotation parser rejects invalid dates, totals, and malformed items', () =
   assert.equal(parseQuoteInput({ ...base, items: [{ ...base.items[0], quantity: -1 }] }), null);
   assert.equal(parseQuoteInput({ ...base, gstRate: 40 }), null);
   assert.equal(parseQuoteInput({ ...base, placeOfSupply: '99-Unknown State' }), null);
+});
+
+test('completed bookings always resolve to 100 percent progress', () => {
+  assert.equal(resolveBookingProgress('Completed'), 100);
+  assert.equal(resolveBookingProgress('Completed', 35), 100);
+  assert.equal(resolveBookingProgress('In Progress', 35), 35);
+  assert.equal(resolveBookingProgress('Scheduled'), undefined);
 });
 
 test('booking status parser rejects oversized notes instead of silently truncating them', () => {
