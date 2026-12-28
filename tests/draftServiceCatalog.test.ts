@@ -155,3 +155,13 @@ test('browser back from a service category restores the services overview', asyn
   assert.ok(contextSource.includes("activeNav.startsWith('service:') || activeNav.startsWith('services-category:')"));
   assert.ok(contextSource.includes("window.addEventListener('popstate', syncHashRoute)"));
 });
+
+
+test('service detail back navigation restores its parent category listing', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const detailSource = await readFile(new URL('../src/components/public/ServiceDetailView.tsx', import.meta.url), 'utf8');
+
+  assert.ok(detailSource.includes("const categoryRoute = `#services-category/${encodeURIComponent(service.category)}`;"));
+  assert.ok(detailSource.includes("setActiveNav(`services-category:${service.category}`);"));
+  assert.ok(detailSource.includes("setActiveNav('services');"));
+});
