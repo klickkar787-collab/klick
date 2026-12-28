@@ -304,7 +304,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const hashRoute = resolveNavFromHash(window.location.hash);
       if (hashRoute) {
         setActiveNav(hashRoute);
-      } else if (activeNav.startsWith('service:')) {
+      } else if (activeNav.startsWith('service:') || activeNav.startsWith('services-category:')) {
         setActiveNav('services');
       }
     };
