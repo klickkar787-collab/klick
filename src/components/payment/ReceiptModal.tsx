@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { PaymentRecord } from '../../types';
 import { formatINR, formatDateIN, numberToIndianWords } from '../../utils/gstHelper';
 import { ASSETS } from '../../data/companyDetails';
+import { shouldShowCorporateBankDestination } from '../../utils/paymentDisplay';
 import {
   X,
   Printer,
@@ -24,6 +25,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
   const { settings } = useApp();
 
   if (!receipt) return null;
+
+  const showBankDestination = shouldShowCorporateBankDestination(receipt.paymentMode);
 
   const handlePrint = () => {
     window.print();
@@ -164,36 +167,36 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
             </div>
           )}
 
-          {/* Banking Destination */}
-          <div className="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-              <Landmark className="w-4 h-4 text-blue-600" />
-              <span>Remittance Credited To Corporate Account</span>
+          {/* Show corporate bank destination only for bank-settled payment modes. */}
+          {showBankDestination && (
+            <div className="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                <Landmark className="w-4 h-4 text-blue-600" />
+                <span>Corporate Bank Account</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-600 pt-1">
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Bank</span>
+                  <span className="font-semibold text-slate-800">{settings.bankAccount.bankName}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Account No</span>
+                  <span className="font-mono font-bold text-slate-800">{settings.bankAccount.accountNumber}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px]">IFSC</span>
+                  <span className="font-mono font-bold text-slate-800">{settings.bankAccount.ifsc}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Branch</span>
+                  <span className="text-slate-800">{settings.bankAccount.branch}</span>
+                </div>
+              </div>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-600 pt-1">
-              <div>
-                <span className="text-slate-400 block text-[10px]">Bank</span>
-                <span className="font-semibold text-slate-800">{settings.bankAccount.bankName}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block text-[10px]">Account No</span>
-                <span className="font-mono font-bold text-slate-800">{settings.bankAccount.accountNumber}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block text-[10px]">IFSC</span>
-                <span className="font-mono font-bold text-slate-800">{settings.bankAccount.ifsc}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block text-[10px]">Branch</span>
-                <span className="text-slate-800">{settings.bankAccount.branch}</span>
-              </div>
-            </div>
-            {receipt.notes && (
-              <p className="text-[11px] text-slate-500 pt-1 border-t border-slate-200 mt-2 italic">
-                Notes: {receipt.notes}
-              </p>
-            )}
-          </div>
+          )}
+          {receipt.notes && (
+            <p className="text-[11px] text-slate-500 pt-1 italic">Notes: {receipt.notes}</p>
+          )}
 
           {/* Statutory Sign-off */}
           <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-200 text-[11px] text-slate-500">
