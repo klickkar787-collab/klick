@@ -145,6 +145,13 @@ export const PaymentModal: React.FC = () => {
       setPaymentError('Enter the actual bank / UPI transaction reference. Do not use a generated placeholder.');
       return;
     }
+    if (paymentMode === 'Cash on Site') {
+      const cashLimit = settings.paymentTerms?.cashOnSiteMaxLimit ?? 20000;
+      if (Math.round(effectiveAmount * 100) > Math.round(cashLimit * 100)) {
+        setPaymentError(`Cash on Site collection is limited to ${formatINR(cashLimit)} per job. Enter a smaller amount or use another payment method.`);
+        return;
+      }
+    }
     setIsProcessing(true);
     try {
       const newReceipt = await recordPayment({
@@ -317,7 +324,7 @@ export const PaymentModal: React.FC = () => {
               ].map((m) => {
                 const Icon = m.icon;
                 const isSelected = paymentMode === m.id;
-                const isDisabled = Boolean(m.disabled) || (m.id === 'Cash on Site' && !settings.paymentTerms?.allowCashOnSite);
+                const isDisabled = Boolean(m.disabled) || (m.id === 'Cash on Site' && !(!settings.paymentTerms?.allowCashOnSite || (settings.paymentTerms?.cashOnSiteMaxLimit ?? 20000) <= 0));
 
                 return (
                   <button
@@ -502,7 +509,7 @@ export const PaymentModal: React.FC = () => {
                 <span>Cash on Site Terms & Maximum Limit</span>
               </div>
               <p className="text-[11px] text-amber-800 leading-relaxed">
-                As per KlickKar company policy, cash collection is permitted up to <strong>{formatINR(settings.paymentTerms?.cashOnSiteMaxLimit || 20000)}</strong> per job. Cash must be handed over strictly to the designated certified KlickKar technician against an immediate SMS / portal acknowledgment.
+                As per KlickKar company policy, cash collection is permitted up to <strong>{formatINR(settings.paymentTerms?.cashOnSiteMaxLimit ?? 20000)}</strong> per job. Cash must be handed over strictly to the designated certified KlickKar technician against an immediate SMS / portal acknowledgment.
               </p>
               <div className="text-[11px] text-amber-900 font-mono">
                 Order advance: {formatINR(effectiveAmount)} will be collected on site visit.

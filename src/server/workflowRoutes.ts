@@ -4,6 +4,8 @@ import type { Pool, PoolClient } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
 import { isValidDateOnly } from '../utils/dateOnly.ts';
 import { GST_STATE_CODES, isValidGstPlaceOfSupply } from '../utils/gstStateCodes.ts';
+import { OFFICIAL_COMPANY_DETAILS } from '../data/companyDetails.ts';
+import { validatePersistedAppSettings } from './settingsValidation.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Cash on Site', 'Bank Transfer (NEFT/RTGS)'];
@@ -11,6 +13,28 @@ const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand D
 /** Serialize booking-level paid/billed totals across payments on different invoices. */
 export async function lockBookingForPaymentReconciliation(client: PoolClient, bookingId: string): Promise<void> {
   await client.query('SELECT id FROM bookings WHERE id=$1 FOR UPDATE', [bookingId]);
+}
+
+/** Resolve the Cash on Site policy from the admin settings row, using the shipped policy only before an admin saves settings. */
+export function resolveCashOnSitePolicy(persistedSettings: unknown | undefined): { enabled: boolean; maxAmount: number } | null {
+  const settings = persistedSettings === undefined
+    ? OFFICIAL_COMPANY_DETAILS
+    : validatePersistedAppSettings(persistedSettings);
+  if (!settings) return null;
+  return {
+    enabled: settings.paymentTerms.allowCashOnSite,
+    maxAmount: settings.paymentTerms.cashOnSiteMaxLimit,
+  };
+}
+
+/** Compare cash totals in integer paise so decimal rounding cannot bypass the configured job limit. */
+export function exceedsCashOnSiteJobLimit(paymentAmount: number, alreadyCollected: number, maxAmount: number): boolean {
+  if (![paymentAmount, alreadyCollected, maxAmount].every(Number.isFinite)
+    || paymentAmount <= 0 || alreadyCollected < 0 || maxAmount < 0) return true;
+  const paymentPaise = Math.round(paymentAmount * 100);
+  const collectedPaise = Math.round(alreadyCollected * 100);
+  const limitPaise = Math.round(maxAmount * 100);
+  return paymentPaise <= 0 || paymentPaise + collectedPaise > limitPaise;
 }
 
 function sameOrigin(req: Request): boolean {
@@ -881,6 +905,49 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         await client.query('ROLLBACK');
         return res.status(409).json({ error: 'An online checkout is still pending for this invoice. Wait for it to expire or have the customer complete/refresh checkout before recording a manual payment.' });
       }
+      let bookingLockedForCashLimit = false;
+      if (mode === 'Cash on Site') {
+        const settingsResult = await client.query<{ setting_value: unknown }>(
+          `SELECT setting_value FROM app_settings
+           WHERE setting_key=$1 AND visibility='admin'
+           LIMIT 1 FOR SHARE`,
+          ['admin.company_settings'],
+        );
+        const cashPolicy = resolveCashOnSitePolicy(settingsResult.rows[0]?.setting_value);
+        if (!cashPolicy) {
+          await client.query('ROLLBACK');
+          return res.status(503).json({ error: 'Cash collection policy could not be verified. Review the company payment settings.' });
+        }
+        if (!cashPolicy.enabled || cashPolicy.maxAmount <= 0) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: 'Cash on Site collection is currently disabled by company payment policy.' });
+        }
+        if (invoice.booking_id) {
+          // Serialize Cash on Site totals across every invoice belonging to this job.
+          await lockBookingForPaymentReconciliation(client, invoice.booking_id);
+          bookingLockedForCashLimit = true;
+        }
+        const cashCollectedResult = invoice.booking_id
+          ? await client.query(
+            `SELECT COALESCE(SUM(amount),0) AS collected FROM payment_records
+             WHERE booking_id=$1 AND payment_mode='Cash on Site'
+               AND status IN ('Paid','Partially Paid')`,
+            [invoice.booking_id],
+          )
+          : await client.query(
+            `SELECT COALESCE(SUM(amount),0) AS collected FROM payment_records
+             WHERE invoice_id=$1 AND payment_mode='Cash on Site'
+               AND status IN ('Paid','Partially Paid')`,
+            [invoiceId],
+          );
+        const alreadyCollected = Number(cashCollectedResult.rows[0]?.collected ?? 0);
+        if (exceedsCashOnSiteJobLimit(paid, alreadyCollected, cashPolicy.maxAmount)) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({
+            error: `Cash on Site payments cannot exceed the configured per-job limit of ₹${cashPolicy.maxAmount.toLocaleString('en-IN')} including earlier cash collections.`,
+          });
+        }
+      }
       const sum=await client.query(`SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records WHERE invoice_id=$1 AND status IN ('Paid','Partially Paid')`,[invoiceId]);
       const already=Number(sum.rows[0].paid), total=Number(invoice.total);
       if(!Number.isFinite(total)||total<=0||paid>total-already+0.01){await client.query('ROLLBACK');return res.status(409).json({error:'Payment exceeds the outstanding invoice balance.'});}
@@ -900,7 +967,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       let bookingPaidAmount = 0;
       let bookingPaymentStatus = status;
       if(invoice.booking_id){
-        await lockBookingForPaymentReconciliation(client, invoice.booking_id);
+        if (!bookingLockedForCashLimit) await lockBookingForPaymentReconciliation(client, invoice.booking_id);
         const totals=await client.query(
           `SELECT
             (SELECT COALESCE(SUM(amount),0) FROM payment_records WHERE booking_id=$1 AND status IN ('Paid','Partially Paid')) AS paid,

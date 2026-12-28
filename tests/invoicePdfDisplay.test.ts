@@ -95,3 +95,13 @@ test('payment and receipt views do not invent a customer name when it is missing
   assert.ok(!paymentSource.includes("'Valued Customer'"));
   assert.ok(receiptSource.includes("{receipt.customerName || 'Not provided'}"));
 });
+
+
+test('Cash on Site payment UI displays and pre-checks the configured collection limit', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/components/payment/PaymentModal.tsx', import.meta.url), 'utf8');
+
+  assert.ok(source.includes('cashOnSiteMaxLimit ?? 20000'));
+  assert.ok(source.includes('Math.round(effectiveAmount * 100) > Math.round(cashLimit * 100)'));
+  assert.ok(source.includes('Cash on Site collection is limited to'));
+});

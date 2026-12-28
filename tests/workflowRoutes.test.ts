@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, resolveBookingProgress, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasMatchingGstStateOfSupply, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, exceedsCashOnSiteJobLimit, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasMatchingGstStateOfSupply, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
+import { OFFICIAL_COMPANY_DETAILS } from '../src/data/companyDetails.ts';
 import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
 
 
@@ -196,6 +197,27 @@ test('payment idempotency replay must match invoice, amount, payment mode and tr
   assert.equal(isSamePaymentRequest(existing, { ...input, transactionReference: 'UTR-OTHER' }), false);
   assert.equal(isSamePaymentRequest(existing, { ...input, invoiceId: '223e4567-e89b-42d3-a456-426614174000' }), false);
   assert.equal(isSamePaymentRequest({ ...existing, transaction_reference: null }, { ...input, transactionReference: '' }), true);
+});
+
+test('Cash on Site policy uses persisted admin settings and safe defaults', () => {
+  assert.deepEqual(resolveCashOnSitePolicy(undefined), {
+    enabled: OFFICIAL_COMPANY_DETAILS.paymentTerms.allowCashOnSite,
+    maxAmount: OFFICIAL_COMPANY_DETAILS.paymentTerms.cashOnSiteMaxLimit,
+  });
+  const configured = {
+    ...OFFICIAL_COMPANY_DETAILS,
+    paymentTerms: { ...OFFICIAL_COMPANY_DETAILS.paymentTerms, allowCashOnSite: false, cashOnSiteMaxLimit: 7500 },
+  };
+  assert.deepEqual(resolveCashOnSitePolicy(configured), { enabled: false, maxAmount: 7500 });
+  assert.equal(resolveCashOnSitePolicy({ paymentTerms: { allowCashOnSite: true, cashOnSiteMaxLimit: 1 } }), null);
+});
+
+test('Cash on Site job limit includes earlier collections and compares exact paise', () => {
+  assert.equal(exceedsCashOnSiteJobLimit(500, 19500, 20000), false);
+  assert.equal(exceedsCashOnSiteJobLimit(500.01, 19500, 20000), true);
+  assert.equal(exceedsCashOnSiteJobLimit(100, 20000, 20000), true);
+  assert.equal(exceedsCashOnSiteJobLimit(1, 0, 0), true);
+  assert.equal(exceedsCashOnSiteJobLimit(Number.NaN, 0, 20000), true);
 });
 
 test('payment parser accepts only confirmed invoice payments with idempotency keys', () => {
@@ -718,6 +740,84 @@ test('custom invoice creation rolls back invoice records when audit logging fail
     assert.ok(statements.some((sql) => sql.startsWith('INSERT INTO invoice_items')));
     assert.ok(statements.some((sql) => sql === 'ROLLBACK'));
     assert.equal(statements.some((sql) => sql === 'COMMIT'), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('manual Cash on Site payments enforce the aggregate per-job policy before inserting a payment', async () => {
+  const adminRow = {
+    id: '523e4567-e89b-42d3-a456-426614174004',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: '+919876543212',
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const invoiceId = '123e4567-e89b-42d3-a456-426614174000';
+  const bookingId = '223e4567-e89b-42d3-a456-426614174000';
+  const statements: Array<{ sql: string; values?: unknown[] }> = [];
+  const persistedSettings = {
+    ...OFFICIAL_COMPANY_DETAILS,
+    paymentTerms: { ...OFFICIAL_COMPANY_DETAILS.paymentTerms, allowCashOnSite: true, cashOnSiteMaxLimit: 20000 },
+  };
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('FROM payment_records p JOIN invoices i')) return { rows: [], rowCount: 0 };
+      if (sql.includes('FROM invoices WHERE id=$1 FOR UPDATE')) return {
+        rows: [{ id: invoiceId, invoice_number: 'KK-INV-TEST', booking_id: bookingId, total: 50000, payment_status: 'Unpaid', metadata: {} }],
+        rowCount: 1,
+      };
+      if (sql.includes("payment_mode='Cashfree'")) return { rows: [], rowCount: 0 };
+      if (sql.includes('FROM app_settings')) return { rows: [{ setting_value: persistedSettings }], rowCount: 1 };
+      if (sql.includes('FROM bookings WHERE id=$1 FOR UPDATE')) return { rows: [{ id: bookingId }], rowCount: 1 };
+      if (sql.includes("FROM payment_records WHERE booking_id=$1 AND payment_mode='Cash on Site'")) {
+        return { rows: [{ collected: '19000' }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 } : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cash on Site policy test server');
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await fetch(`${origin}/api/workflows/payments`, {
+      method: 'POST',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        invoiceId, amount: 1001, paymentMode: 'Cash on Site',
+        idempotencyKey: '323e4567-e89b-42d3-a456-426614174002', status: 'Paid',
+      }),
+    });
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).error, /configured per-job limit/i);
+    assert.ok(statements.some((entry) => entry.sql.includes('FROM app_settings')));
+    assert.ok(statements.some((entry) => entry.sql.includes('FROM bookings WHERE id=$1 FOR UPDATE')));
+    assert.ok(statements.some((entry) => entry.sql.includes("payment_mode='Cash on Site'") && entry.sql.includes('booking_id=$1')));
+    assert.equal(statements.some((entry) => entry.sql.includes('INSERT INTO payment_records')), false);
+    assert.equal(statements.some((entry) => entry.sql === 'ROLLBACK'), true);
+    assert.equal(statements.some((entry) => entry.sql === 'COMMIT'), false);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
