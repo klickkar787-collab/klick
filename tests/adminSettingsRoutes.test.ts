@@ -132,6 +132,17 @@ test('admin settings PUT rejects invalid payloads before opening a database tran
     assert.equal(response.status, 400);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(connectionAttempts, 0);
+
+    const invalidWhatsAppSettings = structuredClone(OFFICIAL_COMPANY_DETAILS);
+    invalidWhatsAppSettings.whatsapp.phoneNumber = 'not-a-number';
+    const whatsappResponse = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: authHeaders(baseUrl),
+      body: JSON.stringify({ settings: invalidWhatsAppSettings }),
+    });
+    assert.equal(whatsappResponse.status, 400);
+    assert.equal(whatsappResponse.headers.get('cache-control'), 'no-store');
+    assert.equal(connectionAttempts, 0);
   });
 });
 
