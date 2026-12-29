@@ -26,6 +26,7 @@ export const ContactSection: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const normalizedPhone = normalizeIndianMobile(phone);
     if (!normalizedPhone) {
       setSubmitError('Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.');
@@ -186,6 +187,7 @@ export const ContactSection: React.FC = () => {
                       type="text"
                       required
                       placeholder="e.g. Sunil Narang"
+                      maxLength={120}
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       className="w-full text-xs sm:text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-hidden focus:border-blue-600"
@@ -263,6 +265,7 @@ export const ContactSection: React.FC = () => {
                   </label>
                   <textarea
                     rows={4}
+                    maxLength={2000}
                     placeholder="Enter site location, dimensions, timeline..."
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}

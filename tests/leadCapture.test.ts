@@ -81,6 +81,16 @@ test('lead capture treats non-string optional budget as empty and requires descr
 
 
 
+
+test('public contact form applies the same field limits as server lead validation', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const contactSection = await readFile(new URL('../src/components/public/ContactSection.tsx', import.meta.url), 'utf8');
+
+  assert.match(contactSection, /placeholder="e\.g\. Sunil Narang"\s+maxLength={120}/);
+  assert.match(contactSection, /<textarea[\s\S]*?maxLength={2000}/);
+  assert.ok(contactSection.includes('if (submitting) return;'));
+});
+
 test('AI lead submission deduplication is scoped to a chat session, not permanently to a phone', async () => {
   const { readFile } = await import('node:fs/promises');
   const appContext = await readFile(new URL('../src/context/AppContext.tsx', import.meta.url), 'utf8');
