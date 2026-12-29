@@ -29,11 +29,13 @@ export const QuotationModal: React.FC = () => {
   const [invoiceError, setInvoiceError] = React.useState('');
   const [placeOfSupply, setPlaceOfSupply] = React.useState('');
   const [isSaving, setIsSaving] = React.useState(false);
+  const savingRef = React.useRef(false);
 
   if (!selectedQuotation) return null;
 
   const handleApprove = async () => {
-    if (isSaving) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     setIsSaving(true);
     setInvoiceError('');
     try {
@@ -42,12 +44,14 @@ export const QuotationModal: React.FC = () => {
     } catch (error) {
       setInvoiceError(error instanceof Error ? error.message : 'Unable to approve quotation.');
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
 
   const handleReject = async () => {
-    if (isSaving) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     setIsSaving(true);
     setInvoiceError('');
     try {
@@ -56,17 +60,19 @@ export const QuotationModal: React.FC = () => {
     } catch (error) {
       setInvoiceError(error instanceof Error ? error.message : 'Unable to reject quotation.');
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
 
   const handleConvertToInvoice = async () => {
-    if (isSaving) return;
+    if (savingRef.current) return;
     setInvoiceError('');
     if (!placeOfSupply) {
       setInvoiceError('Select the actual GST place of supply before creating the invoice.');
       return;
     }
+    savingRef.current = true;
     setIsSaving(true);
     try {
       const newInv = await createInvoiceFromBookingOrQuote(
@@ -79,6 +85,7 @@ export const QuotationModal: React.FC = () => {
     } catch (error) {
       setInvoiceError(error instanceof Error ? error.message : 'Invoice could not be created. Check customer and item details.');
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
