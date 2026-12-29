@@ -150,18 +150,18 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
           </div>
 
           {/* Balance Remaining (if partial/advance) */}
-          {receipt.totalBillAmount && receipt.totalBillAmount > receipt.amount && (
+          {receipt.totalBillAmount && receipt.totalBillAmount > 0 && (
             <div className="bg-amber-50 border border-amber-200 p-3.5 rounded-2xl flex items-center justify-between text-xs">
               <div>
-                <span className="text-amber-800 font-bold block">Milestone / Advance Payment Summary:</span>
+                <span className="text-amber-800 font-bold block">Payment Summary:</span>
                 <span className="text-slate-600 text-[11px]">
-                  Total Order Value: {formatINR(receipt.totalBillAmount)} • Paid: {formatINR(receipt.amount)}
+                  Total Order Value: {formatINR(receipt.totalBillAmount)} • Paid: {formatINR(Math.max(0, receipt.totalBillAmount - (receipt.balanceRemaining ?? Math.max(0, receipt.totalBillAmount - receipt.amount))))}
                 </span>
               </div>
               <div className="text-right">
                 <span className="text-[10px] text-amber-700 block uppercase font-mono">Balance Due</span>
                 <span className="font-mono font-bold text-amber-900 text-sm">
-                  {formatINR(receipt.balanceRemaining ?? (receipt.totalBillAmount - receipt.amount))}
+                  {formatINR(receipt.balanceRemaining ?? Math.max(0, receipt.totalBillAmount - receipt.amount))}
                 </span>
               </div>
             </div>

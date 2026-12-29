@@ -671,7 +671,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           status: mapPaymentStatus(row.status), transactionRef: row.transaction_reference || undefined,
           date: row.paid_at ? new Date(row.paid_at).toISOString().slice(0,10) : '',
           notes: String(row.metadata?.notes || ''), recordedBy: row.recorded_by || 'Admin',
-          totalBillAmount: undefined, balanceRemaining: undefined,
+          totalBillAmount: row.invoice_total !== null && row.invoice_total !== undefined && Number.isFinite(Number(row.invoice_total))
+            ? Number(row.invoice_total) : undefined,
+          balanceRemaining: row.invoice_total !== null && row.invoice_total !== undefined
+            ? Math.max(0, Number(row.invoice_total) - Number(row.invoice_paid_amount ?? 0)) : undefined,
         }));
         const dbProviders: ServiceProvider[] = Array.isArray(payload.providers) ? payload.providers.map((row: any) => ({
           id: String(row.id), userId: row.user_id ? String(row.user_id) : undefined, name: String(row.display_name || ''),

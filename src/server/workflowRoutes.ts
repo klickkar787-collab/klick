@@ -473,7 +473,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
             COALESCE((SELECT SUM(pr.amount) FROM payment_records pr
               WHERE pr.invoice_id=i.id AND pr.status IN ('Paid','Partially Paid')),0) AS paid_amount
             FROM invoices i WHERE i.customer_user_id=$1 ORDER BY i.created_at DESC LIMIT 300`, [customerId]),
-          pool.query(`SELECT p.*, i.invoice_number, b.booking_number,
+          pool.query(`SELECT p.*, i.invoice_number, b.booking_number, i.total AS invoice_total,
+            COALESCE((SELECT SUM(pr.amount) FROM payment_records pr
+              WHERE pr.invoice_id=i.id AND pr.status IN ('Paid','Partially Paid')),0) AS invoice_paid_amount,
             COALESCE(i.metadata->>'customerName',b.customer_name,'') AS customer_name,
             COALESCE(i.metadata->>'customerPhone',b.customer_phone,'') AS customer_phone,
             COALESCE(i.metadata->>'customerEmail',b.customer_email,'') AS customer_email
@@ -500,7 +502,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
           FROM invoices i ORDER BY i.created_at DESC LIMIT 500`),
         pool.query(`SELECT id,user_id,display_name,phone,email,specialties,service_areas,status,profile
           FROM service_providers ORDER BY display_name LIMIT 500`),
-        pool.query(`SELECT p.*, i.invoice_number, b.booking_number,
+        pool.query(`SELECT p.*, i.invoice_number, b.booking_number, i.total AS invoice_total,
+          COALESCE((SELECT SUM(pr.amount) FROM payment_records pr
+            WHERE pr.invoice_id=i.id AND pr.status IN ('Paid','Partially Paid')),0) AS invoice_paid_amount,
           COALESCE(i.metadata->>'customerName',b.customer_name,'') AS customer_name,
           COALESCE(i.metadata->>'customerPhone',b.customer_phone,'') AS customer_phone,
           COALESCE(i.metadata->>'customerEmail',b.customer_email,'') AS customer_email

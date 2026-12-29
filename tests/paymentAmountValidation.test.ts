@@ -78,3 +78,20 @@ test('Cash on Site is available only when enabled with a positive finite collect
   assert.equal(isCashOnSiteAvailable(true, Number.NaN), false);
   assert.equal(isCashOnSiteAvailable(true, Number.POSITIVE_INFINITY), false);
 });
+
+
+test('database-backed receipts include the invoice total and cumulative paid balance', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const [workflow, context, receipt] = await Promise.all([
+    readFile(new URL('../src/server/workflowRoutes.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/context/AppContext.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/payment/ReceiptModal.tsx', import.meta.url), 'utf8'),
+  ]);
+  assert.equal(workflow.split('i.total AS invoice_total').length - 1, 2, 'Admin and customer snapshots should both return invoice totals');
+  assert.equal(workflow.split('AS invoice_paid_amount').length - 1, 2, 'Admin and customer snapshots should both return cumulative successful payments');
+  assert.match(context, /totalBillAmount: row\.invoice_total !== null/);
+  assert.match(context, /Number\(row\.invoice_total\) - Number\(row\.invoice_paid_amount/);
+  assert.match(receipt, /receipt\.totalBillAmount > 0/);
+  assert.match(receipt, /Total Order Value:/);
+  assert.match(receipt, /Balance Due/);
+});
