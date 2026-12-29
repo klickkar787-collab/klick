@@ -39,7 +39,7 @@ import { OFFICIAL_COMPANY_DETAILS } from '../data/companyDetails';
 import { calculateGSTBreakdown, numberToIndianWords } from '../utils/gstHelper';
 import { sanitizeLocalPreviewLeads } from '../utils/leadPreview';
 import { resolveAssignableProvider } from '../utils/providerAssignment';
-import { acquireLeadConversionLock, assertLeadCanConvert } from '../utils/leadConversion';
+import { acquireLeadConversionLock, assertLeadCanConvert, parseLeadBudgetAmount } from '../utils/leadConversion';
 import { addServiceWithinLimit, createUniqueServiceId, importServiceDraftsWithinLimit } from '../utils/serviceCatalogLimit';
 import { addOfferWithinLimit } from '../utils/offerCatalogLimit.ts';
 
@@ -2120,8 +2120,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     assertLeadCanConvert(lead);
 
-    const budgetMatch = lead.budget.trim().match(/^(?:₹|rs\\.?\\s*)?([\\d,]+(?:\\.\\d+)?)$/i);
-    const parsedBudget = budgetMatch ? Number(budgetMatch[1].replace(/,/g, '')) : Number.NaN;
+    const parsedBudget = parseLeadBudgetAmount(lead.budget);
     const serviceRequirement = lead.serviceRequired.trim().toLowerCase();
     if (!serviceRequirement) {
       throw new Error('Add the required service to this lead before converting it.');
@@ -2176,7 +2175,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           preferredDate: '',
           preferredTimeSlot: '',
           description: String(row.description || ''),
-          ...(Number.isSafeInteger(parsedBudget) && parsedBudget > 0 ? { budgetEstimate: parsedBudget } : {}),
+          ...(parsedBudget !== null && parsedBudget > 0 ? { budgetEstimate: parsedBudget } : {}),
           urgency: 'Standard',
           status: 'Requested',
           createdAt: new Date(row.created_at || Date.now()).toISOString(),

@@ -1,3 +1,17 @@
+/**
+ * Parse a plain INR lead budget into a safe whole-rupee estimate.
+ * Supports standard ₹ / Rs prefixes and correctly grouped comma separators.
+ */
+export function parseLeadBudgetAmount(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim();
+  if (!normalized) return null;
+  const match = normalized.match(/^(?:₹\s*|rs\.?\s*)?((?:\d+|\d{1,3}(?:,\d{3})+))$/i);
+  if (!match) return null;
+  const parsed = Number(match[1].replace(/,/g, ''));
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
 export interface ConvertibleLead {
   status: string;
   linkedBookingId?: string;
