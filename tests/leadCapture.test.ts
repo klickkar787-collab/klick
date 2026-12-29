@@ -231,3 +231,17 @@ test('closing a service-specific booking clears its preselected service for the 
   assert.ok(appContext.includes('        closeBookingModal,'));
   assert.match(bookingModal, /const handleClose = \(\) => \{\s*closeBookingModal\(\);/);
 });
+
+test('admin property save, publish and delete share a synchronous mutation lock', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const propertyAdmin = await readFile(new URL('../src/components/admin/PropertyAdminPanel.tsx', import.meta.url), 'utf8');
+
+  assert.match(propertyAdmin, /const mutationInFlightRef = useRef\(false\);/);
+  assert.match(propertyAdmin, /if \(mutationInFlightRef\.current \|\| saving \|\| deletingId \|\| visibilityChangeId\) return;/);
+  assert.match(propertyAdmin, /mutationInFlightRef\.current = true;\s*savingRef\.current = true;\s*setSaving\(true\);/);
+  assert.match(propertyAdmin, /finally \{\s*mutationInFlightRef\.current = false;\s*savingRef\.current = false;\s*setSaving\(false\);/);
+  assert.match(propertyAdmin, /mutationInFlightRef\.current = true;\s*setDeletingId\(property\.id\);/);
+  assert.match(propertyAdmin, /finally \{\s*mutationInFlightRef\.current = false;\s*setDeletingId\(null\);/);
+  assert.match(propertyAdmin, /mutationInFlightRef\.current = true;\s*setVisibilityChangeId\(property\.id\);/);
+  assert.match(propertyAdmin, /finally \{\s*mutationInFlightRef\.current = false;\s*setVisibilityChangeId\(null\);/);
+});

@@ -57,6 +57,7 @@ export const PropertyAdminPanel: React.FC = () => {
   const dialogRef = useRef<HTMLFormElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const savingRef = useRef(saving);
+  const mutationInFlightRef = useRef(false);
   savingRef.current = saving;
 
   useEffect(() => {
@@ -104,7 +105,7 @@ export const PropertyAdminPanel: React.FC = () => {
   }, [showForm]);
 
   const openNew = () => {
-    if (saving || deletingId || visibilityChangeId) return;
+    if (mutationInFlightRef.current || saving || deletingId || visibilityChangeId) return;
     setEditing(null);
     setForm(EMPTY_FORM);
     setError('');
@@ -135,7 +136,7 @@ export const PropertyAdminPanel: React.FC = () => {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (saving || deletingId || visibilityChangeId) return;
+    if (mutationInFlightRef.current || saving || deletingId || visibilityChangeId) return;
     if (!form.title.trim() || !form.location.trim()) {
       setError('Title aur location required hain.');
       return;
@@ -161,6 +162,8 @@ export const PropertyAdminPanel: React.FC = () => {
       setError('Asking price 0 se 999,999,999,999 ke beech aur maximum 2 decimal places tak honi chahiye; blank ya 0 = Price on Request.');
       return;
     }
+    mutationInFlightRef.current = true;
+    savingRef.current = true;
     setSaving(true);
     setError('');
     try {
@@ -179,13 +182,16 @@ export const PropertyAdminPanel: React.FC = () => {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Property save nahi ho payi.');
     } finally {
+      mutationInFlightRef.current = false;
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   const remove = async (property: PropertyListing) => {
-    if (saving || deletingId || visibilityChangeId) return;
+    if (mutationInFlightRef.current || saving || deletingId || visibilityChangeId) return;
     if (!window.confirm(`“${property.title}” ko permanently delete karna hai?`)) return;
+    mutationInFlightRef.current = true;
     setDeletingId(property.id);
     setError('');
     try {
@@ -193,12 +199,14 @@ export const PropertyAdminPanel: React.FC = () => {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Property delete nahi ho payi.');
     } finally {
+      mutationInFlightRef.current = false;
       setDeletingId(null);
     }
   };
 
   const togglePublished = async (property: PropertyListing) => {
-    if (saving || visibilityChangeId || deletingId) return;
+    if (mutationInFlightRef.current || saving || visibilityChangeId || deletingId) return;
+    mutationInFlightRef.current = true;
     setVisibilityChangeId(property.id);
     setError('');
     try {
@@ -206,6 +214,7 @@ export const PropertyAdminPanel: React.FC = () => {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Property visibility update nahi ho payi.');
     } finally {
+      mutationInFlightRef.current = false;
       setVisibilityChangeId(null);
     }
   };
