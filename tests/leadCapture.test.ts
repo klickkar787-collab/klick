@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getProviderQuotationTerms } from '../src/utils/providerQuotationTerms.ts';
+import { isValidProviderQuotationAmount, MAX_PROVIDER_QUOTATION_AMOUNT } from '../src/utils/providerQuotationLimits.ts';
 import { normalizeCapturedLead } from '../src/server/leadCapture.ts';
 import { getPublicBookableServices, resolveBookableServiceId } from '../src/utils/publicServices.ts';
 
@@ -145,4 +146,15 @@ test('provider quotations use neutral written-confirmation terms instead of unap
   assert.ok(terms.some((term) => /payment schedule.*confirmed in writing/i.test(term)));
   assert.ok(terms.some((term) => /scope.*follow this quotation/i.test(term)));
   assert.ok(terms.every((term) => !/50%|40%|20%|100% genuine/i.test(term)));
+});
+
+
+test('provider quotation quantity and rate follow the server maximum', () => {
+  assert.equal(isValidProviderQuotationAmount(0.01), true);
+  assert.equal(isValidProviderQuotationAmount(MAX_PROVIDER_QUOTATION_AMOUNT), true);
+  assert.equal(isValidProviderQuotationAmount(0), false);
+  assert.equal(isValidProviderQuotationAmount(-1), false);
+  assert.equal(isValidProviderQuotationAmount(MAX_PROVIDER_QUOTATION_AMOUNT + 0.01), false);
+  assert.equal(isValidProviderQuotationAmount(Number.POSITIVE_INFINITY), false);
+  assert.equal(isValidProviderQuotationAmount(Number.NaN), false);
 });

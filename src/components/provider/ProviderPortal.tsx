@@ -4,6 +4,7 @@ import { Booking, BookingStatus, QuotationItem } from '../../types';
 import { GST_STATE_CODES } from '../../data/companyDetails';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
 import { getProviderQuotationTerms } from '../../utils/providerQuotationTerms.ts';
+import { isValidProviderQuotationAmount, MAX_PROVIDER_QUOTATION_AMOUNT } from '../../utils/providerQuotationLimits.ts';
 import {
   Wrench,
   CheckCircle,
@@ -210,10 +211,8 @@ export const ProviderPortal: React.FC = () => {
     }
     const hasInvalidLineItem = quoteItems.length === 0 || quoteItems.some((item) =>
       !item.description.trim() ||
-      !Number.isFinite(Number(item.quantity)) ||
-      Number(item.quantity) <= 0 ||
-      !Number.isFinite(Number(item.unitPrice)) ||
-      Number(item.unitPrice) <= 0 ||
+      !isValidProviderQuotationAmount(item.quantity) ||
+      !isValidProviderQuotationAmount(item.unitPrice) ||
       !Number.isFinite(Number(item.amount)) ||
       Number(item.amount) <= 0
     );
@@ -639,6 +638,7 @@ export const ProviderPortal: React.FC = () => {
                         <input
                           type="number"
                           min="0.01"
+                          max={MAX_PROVIDER_QUOTATION_AMOUNT}
                           step="0.01"
                           value={item.quantity}
                           onChange={(e) => handleItemChange(item.id, 'quantity', Number(e.target.value))}
@@ -651,6 +651,7 @@ export const ProviderPortal: React.FC = () => {
                         <input
                           type="number"
                           min="0.01"
+                          max={MAX_PROVIDER_QUOTATION_AMOUNT}
                           step="0.01"
                           value={item.unitPrice}
                           onChange={(e) => handleItemChange(item.id, 'unitPrice', Number(e.target.value))}
