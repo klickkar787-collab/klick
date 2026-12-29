@@ -1045,7 +1045,7 @@ test('admin provider creation commits the account, provider profile, and audit r
         name: 'New Provider',
         email: 'provider@example.test',
         password: 'a-long-provider-password',
-        phone: '9999999999',
+        phone: '+91 99999 99999',
         role: 'provider',
       }),
     });
@@ -1120,6 +1120,7 @@ test('admin duplicate account creation rolls back cleanly without writing an aud
         name: 'Existing Customer',
         email: 'EXISTING@example.test',
         password: 'a-long-test-password',
+        phone: '+91 ',
         role: 'customer',
       }),
     });
@@ -1245,6 +1246,10 @@ test('admin user creation rejects overlong profile fields before opening a trans
     };
     const payloads = [
       { ...valid, phone: '1'.repeat(41) },
+      { ...valid, phone: '1234567890' },
+      { ...valid, phone: '987654321' },
+      { ...valid, phone: '+1 9876543210' },
+      { ...valid, phone: '+91 5123456789' },
       { ...valid, companyName: 'C'.repeat(161) },
       { ...valid, name: 'N'.repeat(161) },
     ];
@@ -1258,7 +1263,7 @@ test('admin user creation rejects overlong profile fields before opening a trans
       body: JSON.stringify(payload),
     })));
 
-    assert.deepEqual(responses.map((response) => response.status), [400, 400, 400]);
+    assert.deepEqual(responses.map((response) => response.status), [400, 400, 400, 400, 400, 400, 400]);
     assert.ok(responses.every((response) => response.headers.get('cache-control') === 'no-store'));
     assert.equal(connectionAttempts, 0);
   } finally {

@@ -4,6 +4,7 @@ import { hashPassword } from './authCrypto.ts';
 import { requireAuthenticated } from './authRoutes.ts';
 import { getRuntimeDatabaseTargetStatus } from './runtimeDatabaseTarget.ts';
 import { validatePersistedAppSettings } from './settingsValidation.ts';
+import { normalizeIndianMobile } from '../utils/indianMobile.ts';
 
 type DbUser = {
   id: string;
@@ -167,12 +168,17 @@ export function createAdminRouter(pool: Pool | null): Router {
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body?.password === 'string' ? body.password : '';
-    const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+    const submittedPhone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+    // The admin form keeps a bare +91 prefix as its empty optional-field placeholder.
+    const phone = submittedPhone === '+91' ? '' : submittedPhone;
     const companyName = typeof body?.companyName === 'string' ? body.companyName.trim() : null;
     const role = body?.role === 'provider' || body?.role === 'customer' ? body.role : null;
 
     if (!name || name.length > 160 || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length > 40 || (companyName !== null && companyName.length > 160) || !role) {
       return res.status(400).json({ error: 'Enter a valid name, email, and account role.' });
+    }
+    if (phone && !normalizeIndianMobile(phone)) {
+      return res.status(400).json({ error: 'Enter a valid Indian mobile number or leave the phone field blank.' });
     }
     if (password.length < 12 || password.length > 256) {
       return res.status(400).json({ error: 'Password must be between 12 and 256 characters.' });
