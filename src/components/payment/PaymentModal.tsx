@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 type CashfreeClient = { checkout: (options: { paymentSessionId: string; redirectTarget: '_self' }) => Promise<unknown> };
 declare global {
@@ -80,6 +80,20 @@ export const PaymentModal: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const processingRef = useRef(false);
   const [paymentError, setPaymentError] = useState('');
+
+  // Each opened payment session gets a fresh form; never carry an amount or transaction reference to another invoice.
+  useEffect(() => {
+    if (!activePaymentModal?.isOpen) return;
+    setPaymentPlan('Advance Payment');
+    setPaymentMode(currentUser?.role === 'customer' ? 'Pay Now (Online)' : 'Bank Transfer');
+    setCustomAmount('');
+    setTransactionRef('');
+    setBankName('Kotak Mahindra Bank');
+    setPaymentNotes('');
+    setCopiedField(null);
+    setPaymentError('');
+  }, [activePaymentModal?.idempotencyKey, activePaymentModal?.isOpen, currentUser?.role]);
+
   if (!activePaymentModal || !activePaymentModal.isOpen) return null;
 
   const { booking, invoice, quotation } = activePaymentModal;
@@ -239,8 +253,11 @@ export const PaymentModal: React.FC = () => {
             </div>
           </div>
           <button
+            type="button"
             onClick={closePaymentModal}
-            className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+            disabled={isProcessing}
+            aria-label="Close payment"
+            className="text-slate-400 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-6 h-6" />
           </button>

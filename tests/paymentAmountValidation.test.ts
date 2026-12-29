@@ -30,3 +30,27 @@ test('manual payment compares amounts at paise precision', () => {
   assert.equal(validateManualPaymentAmount(500.01, 500.01, 'Advance Payment'), null);
   assert.match(validateManualPaymentAmount(500.02, 500.01, 'Advance Payment') || '', /cannot exceed/);
 });
+
+test('payment modal resets invoice-specific form state for each new payment session', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/components/payment/PaymentModal.tsx', import.meta.url), 'utf8');
+
+  assert.match(source, /useEffect\(\(\) => \{\s*if \(!activePaymentModal\?\.isOpen\) return;/);
+  assert.match(source, /setPaymentPlan\('Advance Payment'\);/);
+  assert.match(source, /setPaymentMode\(currentUser\?\.role === 'customer' \? 'Pay Now \(Online\)' : 'Bank Transfer'\);/);
+  for (const reset of [
+    "setCustomAmount('');",
+    "setTransactionRef('');",
+    "setBankName('Kotak Mahindra Bank');",
+    "setPaymentNotes('');",
+    "setCopiedField(null);",
+    "setPaymentError('');",
+  ]) assert.ok(source.includes(reset), `Expected new payment sessions to reset ${reset}`);
+  assert.match(source, /\}, \[activePaymentModal\?\.idempotencyKey, activePaymentModal\?\.isOpen, currentUser\?\.role\]\);/);
+});
+
+test('payment modal cannot be dismissed while a payment request is processing', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/components/payment/PaymentModal.tsx', import.meta.url), 'utf8');
+  assert.match(source, /onClick=\{closePaymentModal\}\s+disabled=\{isProcessing\}\s+aria-label="Close payment"/);
+});
