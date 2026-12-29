@@ -52,6 +52,17 @@ export const BookingModal: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submissionInFlightRef.current || isSubmitting) return;
+    const normalizedName = customerName.trim();
+    const normalizedAddress = customerAddress.trim();
+    if (!normalizedName) {
+      setSubmitError('Enter your full name or company name.');
+      return;
+    }
+    if (!normalizedAddress) {
+      setSubmitError('Enter a valid site or delivery address.');
+      return;
+    }
+
     const normalizedPhone = normalizeIndianMobile(customerPhone);
     if (!normalizedPhone) {
       setSubmitError('Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.');
@@ -76,10 +87,10 @@ export const BookingModal: React.FC = () => {
       ].filter(Boolean).join('\n');
 
       const lead = await addTelegramLead({
-        name: customerName.trim(),
+        name: normalizedName,
         phone: normalizedPhone,
         serviceRequired: selectedSrv?.name || 'General Project Enquiry',
-        location: `${customerAddress.trim()}, ${serviceArea}`,
+        location: `${normalizedAddress}, ${serviceArea}`,
         budget: '',
         initialMessage: requestDetails,
       });

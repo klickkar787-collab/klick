@@ -178,3 +178,15 @@ test('duplicate public contact submissions do not overwrite the canonical lead i
     /if \(payload\.duplicate !== true\) \{\s*setLeads\(\(previous\) => \[newLead, \.\.\.previous\.filter\(\(lead\) => lead\.id !== newLead\.id\)\]\);\s*\}/,
   );
 });
+
+test('booking enquiry rejects whitespace-only name and site address before creating a lead', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const bookingModal = await readFile(new URL('../src/components/public/BookingModal.tsx', import.meta.url), 'utf8');
+
+  assert.ok(bookingModal.includes('const normalizedName = customerName.trim();'));
+  assert.ok(bookingModal.includes('const normalizedAddress = customerAddress.trim();'));
+  assert.match(bookingModal, /if \(!normalizedName\) \{\s*setSubmitError\('Enter your full name or company name\.'\);\s*return;\s*\}/);
+  assert.match(bookingModal, /if \(!normalizedAddress\) \{\s*setSubmitError\('Enter a valid site or delivery address\.'\);\s*return;\s*\}/);
+  assert.ok(bookingModal.includes('name: normalizedName,'));
+  assert.ok(bookingModal.includes('location: `${normalizedAddress}, ${serviceArea}`,'));
+});
