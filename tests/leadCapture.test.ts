@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getProviderQuotationTerms } from '../src/utils/providerQuotationTerms.ts';
-import { isValidProviderQuotationAmount, MAX_PROVIDER_QUOTATION_AMOUNT } from '../src/utils/providerQuotationLimits.ts';
+import { isValidProviderQuotationAmount, MAX_PROVIDER_QUOTATION_AMOUNT } from '../src/utils/quotationLimits.ts';
 import { normalizeCapturedLead } from '../src/server/leadCapture.ts';
 import { getPublicBookableServices, resolveBookableServiceId } from '../src/utils/publicServices.ts';
 

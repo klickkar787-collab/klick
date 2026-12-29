@@ -111,7 +111,7 @@ export function parseQuoteInput(value: unknown) {
     const unit = text(raw.unit, 40);
     const quantity = amount(raw.quantity);
     const unitPrice = amount(raw.unitPrice);
-    if (!description || !unit || quantity === null || quantity <= 0 || !isValidProviderQuotationAmount(unitPrice)
+    if (!description || !unit || quantity === null || quantity <= 0 || unitPrice === null || !isValidProviderQuotationAmount(unitPrice)
       || !['material', 'labour', 'equipment'].includes(String(raw.type))) return null;
     items.push({ description, hsnSac, quantity, unit, unitPrice, type: String(raw.type) });
   }
