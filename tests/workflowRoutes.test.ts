@@ -1933,8 +1933,8 @@ test('Cashfree SDK loader removes failed or unusable script tags so checkout can
 test('quotation modal synchronously locks approve, reject and invoice conversion actions', async () => {
   const { readFile } = await import('node:fs/promises');
   const modal = await readFile(new URL('../src/components/invoicing/QuotationModal.tsx', import.meta.url), 'utf8');
-  assert.match(modal, /const savingRef = React\\.useRef\\(false\\)/);
-  assert.equal((modal.match(/if \\(savingRef\\.current\\) return;/g) || []).length, 3);
-  assert.equal((modal.match(/savingRef\\.current = true;/g) || []).length, 3);
-  assert.equal((modal.match(/savingRef\\.current = false;/g) || []).length, 3);
+  assert.ok(modal.includes('const savingRef = React.useRef(false);'));
+  assert.equal(modal.split('if (savingRef.current) return;').length - 1, 3);
+  assert.equal(modal.split('savingRef.current = true;').length - 1, 3);
+  assert.equal(modal.split('savingRef.current = false;').length - 1, 3);
 });
