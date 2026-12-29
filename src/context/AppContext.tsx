@@ -2120,7 +2120,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     assertLeadCanConvert(lead);
 
-    const parsedBudget = parseLeadBudgetAmount(lead.budget);
+    const parsedBudget = parseLeadBudgetAmount(lead.budget) ?? Number.NaN;
     const serviceRequirement = lead.serviceRequired.trim().toLowerCase();
     if (!serviceRequirement) {
       throw new Error('Add the required service to this lead before converting it.');
@@ -2175,7 +2175,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           preferredDate: '',
           preferredTimeSlot: '',
           description: String(row.description || ''),
-          ...(parsedBudget !== null && parsedBudget > 0 ? { budgetEstimate: parsedBudget } : {}),
+          ...(Number.isSafeInteger(parsedBudget) && parsedBudget > 0 ? { budgetEstimate: parsedBudget } : {}),
           urgency: 'Standard',
           status: 'Requested',
           createdAt: new Date(row.created_at || Date.now()).toISOString(),
