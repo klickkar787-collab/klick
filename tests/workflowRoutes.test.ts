@@ -7,7 +7,7 @@ import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 import { OFFICIAL_COMPANY_DETAILS } from '../src/data/companyDetails.ts';
 import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
 import { MAX_PROVIDER_QUOTATION_AMOUNT } from '../src/utils/quotationLimits.ts';
-import { exceedsOutstandingBalance, isFullyPaid, toPaise } from '../src/utils/money.ts';
+import { exceedsOutstandingBalance, getFullPaymentInputMinimum, isFullyPaid, toPaise } from '../src/utils/money.ts';
 
 
 test('GST place of supply must match a configured state code and exact state name', () => {
@@ -333,6 +333,16 @@ test('invoice reconciliation compares exact paise and never forgives a one-paise
   assert.equal(isFullyPaid(100, 100), true);
   assert.equal(isFullyPaid(100.01, 100), true);
   assert.equal(isFullyPaid(1, 0), false, 'a zero-value invoice is not treated as settled');
+});
+
+test('full payment input allows a sub-₹500 exact remaining invoice balance', () => {
+  assert.equal(getFullPaymentInputMinimum(499), 499);
+  assert.equal(getFullPaymentInputMinimum(0.01), 0.01);
+  assert.equal(getFullPaymentInputMinimum(500), 500);
+  assert.equal(getFullPaymentInputMinimum(1200), 500);
+  assert.equal(getFullPaymentInputMinimum(0), 0);
+  assert.equal(getFullPaymentInputMinimum(-1), 0);
+  assert.equal(getFullPaymentInputMinimum(Number.NaN), 0);
 });
 
 test('payment parser accepts only confirmed invoice payments with idempotency keys', () => {

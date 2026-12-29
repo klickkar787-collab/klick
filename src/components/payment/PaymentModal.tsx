@@ -28,6 +28,7 @@ import {
   PaymentRecord,
 } from '../../types';
 import { formatINR } from '../../utils/gstHelper';
+import { getFullPaymentInputMinimum } from '../../utils/money.ts';
 import confetti from 'canvas-confetti';
 import {
   X,
@@ -103,6 +104,10 @@ export const PaymentModal: React.FC = () => {
     setPaymentError('');
     if (!invoice) {
       setPaymentError('Create an official invoice before starting payment. Booking budgets and quotations are not payable totals.');
+      return;
+    }
+    if (!Number.isFinite(balanceDue) || balanceDue <= 0) {
+      setPaymentError('This invoice has no outstanding balance.');
       return;
     }
     if (paymentMode === 'Pay Now (Online)') {
@@ -303,7 +308,7 @@ export const PaymentModal: React.FC = () => {
                 value={paymentMode === 'Pay Now (Online)' ? String(balanceDue) : customAmount || effectiveAmount}
                 onChange={(e) => setCustomAmount(e.target.value)}
                 disabled={paymentMode === 'Pay Now (Online)'}
-                min="500"
+                min={paymentPlan === 'Full Payment' ? getFullPaymentInputMinimum(balanceDue) : 500}
                 max={balanceDue || 5000000}
                 className="w-full pl-8 pr-4 py-2.5 rounded-xl border border-slate-300 font-mono font-bold text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
                 required

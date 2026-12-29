@@ -20,6 +20,14 @@ export function exceedsOutstandingBalance(paymentAmount: unknown, invoiceTotal: 
   return paymentPaise > totalPaise - paidPaise;
 }
 
+/** For final settlement, allow a balance below the usual ₹500 input minimum. */
+export function getFullPaymentInputMinimum(balanceDue: unknown, minimumAmount = 500): number {
+  const balancePaise = toPaise(balanceDue);
+  const minimumPaise = toPaise(minimumAmount);
+  if (balancePaise === null || minimumPaise === null) return 0;
+  return Math.min(balancePaise, minimumPaise) / 100;
+}
+
 /** Mark an invoice/job Paid only when collected paise meet or exceed billed paise. */
 export function isFullyPaid(paidAmount: unknown, billedAmount: unknown): boolean {
   const paidPaise = toPaise(paidAmount);
