@@ -267,12 +267,12 @@ export const PropertyPage: React.FC = () => {
       </section>
 
       {selected && (
-        <div role="dialog" aria-modal="true" aria-labelledby="property-details-title" className="fixed inset-0 z-[90] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center" onClick={() => setSelected(null)}>
+        <div role="dialog" aria-modal="true" aria-labelledby="property-details-title" aria-describedby="property-details-description" className="fixed inset-0 z-[90] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center" onClick={() => setSelected(null)}>
           <div ref={detailsDialogRef} tabIndex={-1} className="bg-white rounded-2xl w-full max-w-3xl p-5 sm:p-7 space-y-4" onClick={(event) => event.stopPropagation()}>
             <div className="flex justify-between gap-3"><h2 id="property-details-title" className="text-xl font-black">{selected.title}</h2><button type="button" aria-label="Close property details" onClick={() => setSelected(null)} className="text-slate-500 font-bold">Close</button></div>
             {selected.imageUrl && <img src={selected.imageUrl} alt={selected.title} className="w-full max-h-80 object-cover rounded-xl" />}
             {selected.additionalImages?.length > 0 && <div className="grid grid-cols-3 gap-2">{selected.additionalImages.map((url, index) => <img key={`${url}-${index}`} src={url} alt={`${selected.title} — additional photo ${index + 1}`} className="w-full h-24 object-cover rounded-lg" loading="lazy" />)}</div>}
-            <p className="text-sm text-slate-600">{selected.description}</p>
+            <p id="property-details-description" className="text-sm text-slate-600">{selected.description}</p>
             <p className="font-bold">{formatPropertyPrice(selected.askingPrice)}</p>
             <div className="grid grid-cols-2 gap-3 text-xs text-slate-600"><p>Category: {selected.category}</p><p>Location: {selected.location}</p><p>Plot area: {selected.plotArea || 'Not specified'}</p><p>Built-up area: {selected.builtUpArea || 'Not specified'}</p></div>
             {selected.features.length > 0 && <ul className="list-disc pl-5 text-sm text-slate-600">{selected.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>}
@@ -283,12 +283,12 @@ export const PropertyPage: React.FC = () => {
       )}
 
       {enquiry && (
-        <div role="dialog" aria-modal="true" aria-labelledby="property-enquiry-title" className="fixed inset-0 z-[95] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center">
+        <div role="dialog" aria-modal="true" aria-labelledby="property-enquiry-title" aria-describedby="property-enquiry-description" className="fixed inset-0 z-[95] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center">
           <div ref={enquiryDialogRef} tabIndex={-1} className="bg-white rounded-2xl w-full max-w-lg p-5 sm:p-7">
             <div className="flex justify-between items-center gap-3 mb-4"><h2 id="property-enquiry-title" className="text-lg font-black">Property Enquiry</h2><button type="button" aria-label="Close property enquiry" onClick={() => !submitting && setEnquiry(null)} disabled={submitting} className="text-slate-500 font-bold disabled:opacity-50">Close</button></div>
-            {success ? <div className="p-5 bg-emerald-50 text-emerald-800 rounded-xl text-sm font-semibold">Thank you. Aapki enquiry website par record ho gayi hai. KlickKar team ise Admin enquiry panel mein review kar sakti hai.</div> : (
+            {success ? <div role="status" aria-live="polite" className="p-5 bg-emerald-50 text-emerald-800 rounded-xl text-sm font-semibold">Thank you. Aapki enquiry website par record ho gayi hai. KlickKar team ise Admin enquiry panel mein review kar sakti hai.</div> : (
               <form onSubmit={submitEnquiry} className="space-y-3">
-                <p className="text-xs text-slate-500">{enquiry.title} · {enquiry.location}</p>
+                <p id="property-enquiry-description" className="text-xs text-slate-500">{enquiry.title} · {enquiry.location}</p>
                 <label className="block text-xs font-bold">Name *
                   <input required autoComplete="name" maxLength={120} value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
                 </label>
