@@ -144,7 +144,12 @@ export const PropertyPage: React.FC = () => {
 
   const submitEnquiry = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!enquiry || !name.trim() || !phone.trim() || enquirySubmissionInFlightRef.current || submitting) return;
+    if (!enquiry || enquirySubmissionInFlightRef.current || submitting) return;
+    const normalizedName = name.trim();
+    if (!normalizedName) {
+      setError('Name enter karein.');
+      return;
+    }
     const normalizedPhone = phone.replace(/[\s()-]/g, '');
     if (!/^(?:\+91)?[6-9]\d{9}$/.test(normalizedPhone)) {
       setError('Valid Indian mobile number enter karein.');
@@ -170,7 +175,7 @@ export const PropertyPage: React.FC = () => {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enquiry: { name: name.trim(), phone: normalizedPhone, serviceRequired, location: enquiry.location, budget, message: initialMessage } }),
+        body: JSON.stringify({ enquiry: { name: normalizedName, phone: normalizedPhone, serviceRequired, location: enquiry.location, budget, message: initialMessage } }),
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.error || 'Enquiry submit nahi ho payi.');

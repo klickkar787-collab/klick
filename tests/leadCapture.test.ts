@@ -214,7 +214,10 @@ test('property enquiry synchronously locks duplicate submissions before React re
   const propertyPage = await readFile(new URL('../src/components/public/PropertyPage.tsx', import.meta.url), 'utf8');
 
   assert.match(propertyPage, /const enquirySubmissionInFlightRef = useRef\(false\);/);
-  assert.match(propertyPage, /if \(!enquiry \|\| !name\.trim\(\) \|\| !phone\.trim\(\) \|\| enquirySubmissionInFlightRef\.current \|\| submitting\) return;/);
+  assert.match(propertyPage, /if \(!enquiry \|\| enquirySubmissionInFlightRef\.current \|\| submitting\) return;/);
+  assert.ok(propertyPage.includes('const normalizedName = name.trim();'));
+  assert.match(propertyPage, /if \(!normalizedName\) \{\s*setError\('Name enter karein\.'\);\s*return;\s*\}/);
+  assert.ok(propertyPage.includes('name: normalizedName,'));
   assert.match(propertyPage, /enquirySubmissionInFlightRef\.current = true;\s*setSubmitting\(true\);/);
   assert.match(propertyPage, /finally \{\s*enquirySubmissionInFlightRef\.current = false;\s*setSubmitting\(false\);/);
 });
