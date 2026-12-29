@@ -156,6 +156,23 @@ export function parseQuoteInput(value: unknown) {
   };
 }
 
+export function hasValidQuotationInvoiceTotals(
+  approvedTotal: unknown,
+  approvedTax: unknown,
+  computedTotal: number,
+  subtotal: number,
+  discount: number,
+): boolean {
+  if (typeof approvedTotal !== 'number' || !Number.isFinite(approvedTotal) || approvedTotal <= 0
+    || typeof approvedTax !== 'number' || !Number.isFinite(approvedTax) || approvedTax < 0
+    || !Number.isFinite(computedTotal) || computedTotal <= 0
+    || !Number.isFinite(subtotal) || subtotal <= 0
+    || !Number.isFinite(discount) || discount < 0 || discount > subtotal) return false;
+  const computedTax = Math.round((computedTotal - (subtotal - discount)) * 100) / 100;
+  return computedTax >= 0 && Math.abs(approvedTotal - computedTotal) <= 0.02
+    && Math.abs(approvedTax - computedTax) <= 0.02;
+}
+
 export function hasValidQuotationInvoiceItems(items: unknown, storedSubtotal: unknown): boolean {
   if (!Array.isArray(items) || items.length < 1 || items.length > 100
     || typeof storedSubtotal !== 'number' || !isValidProviderQuotationAmount(storedSubtotal)) return false;
@@ -782,9 +799,11 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         };
       });
       const computedTotal = Math.round(invoiceItems.reduce((sum, item) => sum + item.total, 0) * 100) / 100;
-      const roundingDelta = Math.round((Number(quote.total) - computedTotal) * 100) / 100;
-      if (Math.abs(roundingDelta) > 0.02) {
-        await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation line items do not reconcile to the approved total.'});
+      const approvedTotal = Number(quote.total);
+      const approvedTax = Number(quote.tax_amount);
+      const roundingDelta = Math.round((approvedTotal - computedTotal) * 100) / 100;
+      if (!hasValidQuotationInvoiceTotals(approvedTotal, approvedTax, computedTotal, subtotal, discount)) {
+        await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation line items and tax do not reconcile to the approved total.'});
       }
       if (roundingDelta !== 0 && invoiceItems.length) {
         const last = invoiceItems[invoiceItems.length - 1];
