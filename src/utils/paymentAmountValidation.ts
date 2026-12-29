@@ -1,4 +1,4 @@
-export type ManualPaymentPlan = 'Advance Payment' | 'Full Payment';
+export type ManualPaymentPlan = 'Advance Payment' | 'Part Payment' | 'Full Payment';
 
 /** Validate admin-entered offline collection amounts before recording a payment. */
 export function validateManualPaymentAmount(
@@ -21,8 +21,8 @@ export function validateManualPaymentAmount(
   if (paymentPlan === 'Full Payment' && amountPaise !== balancePaise) {
     return 'Full Payment must match the exact outstanding invoice balance.';
   }
-  if (paymentPlan === 'Advance Payment' && amountPaise < 50_000) {
-    return 'Advance Payment must be at least ₹500. Select Full Payment when the remaining balance is below ₹500.';
+  if (paymentPlan !== 'Full Payment' && amountPaise < 50_000) {
+    return 'Advance and Part Payments must be at least ₹500. Select Full Payment when the remaining balance is below ₹500.';
   }
   return null;
 }
