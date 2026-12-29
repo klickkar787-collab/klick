@@ -6,6 +6,7 @@ import { isValidDateOnly } from '../utils/dateOnly.ts';
 import { GST_STATE_CODES, isValidGstPlaceOfSupply } from '../utils/gstStateCodes.ts';
 import { OFFICIAL_COMPANY_DETAILS } from '../data/companyDetails.ts';
 import { validatePersistedAppSettings } from './settingsValidation.ts';
+import { exceedsOutstandingBalance, isFullyPaid } from '../utils/money.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Cash on Site', 'Bank Transfer (NEFT/RTGS)'];
@@ -886,7 +887,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
           await client.query('ROLLBACK');
           return res.status(409).json({ error: 'Idempotency key was already used for a different payment.' });
         }
-        const bookingPaymentStatus = Number(existing.booking_paid_amount) + 0.01 >= Number(existing.booking_billed_amount)
+        const bookingPaymentStatus = isFullyPaid(existing.booking_paid_amount, existing.booking_billed_amount)
           ? 'Paid' : Number(existing.booking_paid_amount) > 0 ? 'Partially Paid' : 'Unpaid';
         await client.query('COMMIT');
         return res.status(200).json({
@@ -950,13 +951,13 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       }
       const sum=await client.query(`SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records WHERE invoice_id=$1 AND status IN ('Paid','Partially Paid')`,[invoiceId]);
       const already=Number(sum.rows[0].paid), total=Number(invoice.total);
-      if(!Number.isFinite(total)||total<=0||paid>total-already+0.01){await client.query('ROLLBACK');return res.status(409).json({error:'Payment exceeds the outstanding invoice balance.'});}
+      if (exceedsOutstandingBalance(paid, total, already)) { await client.query('ROLLBACK'); return res.status(409).json({error:'Payment exceeds the outstanding invoice balance.'}); }
       if(transactionRef){
         const dup=await client.query(`SELECT id FROM payment_records WHERE lower(transaction_reference)=lower($1) AND status IN ('Paid','Partially Paid') LIMIT 1`,[transactionRef]);
         if(dup.rows[0]){await client.query('ROLLBACK');return res.status(409).json({error:'This transaction reference is already recorded.'});}
       }
       const id=randomUUID(), receiptNumber=`KK-REC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
-      const newPaid=Math.round((already+paid)*100)/100, status=newPaid+0.01>=total?'Paid':'Partially Paid';
+      const newPaid=Math.round((already+paid)*100)/100, status=isFullyPaid(newPaid,total)?'Paid':'Partially Paid';
       const metadata={paymentMode:mode,transactionReference:transactionRef,recordedBy:res.locals.authUser.id};
       const payment=await client.query(
         `INSERT INTO payment_records (id,receipt_number,booking_id,invoice_id,amount,currency,payment_mode,status,transaction_reference,idempotency_key,recorded_by,paid_at,metadata)
@@ -975,7 +976,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
           [invoice.booking_id]);
         bookingPaidAmount = Number(totals.rows[0].paid);
         const bookingBilled = Number(totals.rows[0].billed);
-        bookingPaymentStatus = bookingBilled > 0 && bookingPaidAmount + 0.01 >= bookingBilled
+        bookingPaymentStatus = isFullyPaid(bookingPaidAmount, bookingBilled)
           ? 'Paid' : bookingPaidAmount > 0 ? 'Partially Paid' : 'Unpaid';
         await client.query(`UPDATE bookings SET payment_status=$2,updated_at=now() WHERE id=$1`,
           [invoice.booking_id,bookingPaymentStatus]);

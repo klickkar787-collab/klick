@@ -6,6 +6,7 @@ import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, 
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 import { OFFICIAL_COMPANY_DETAILS } from '../src/data/companyDetails.ts';
 import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
+import { exceedsOutstandingBalance, isFullyPaid, toPaise } from '../src/utils/money.ts';
 
 
 test('GST place of supply must match a configured state code and exact state name', () => {
@@ -218,6 +219,21 @@ test('Cash on Site job limit includes earlier collections and compares exact pai
   assert.equal(exceedsCashOnSiteJobLimit(100, 20000, 20000), true);
   assert.equal(exceedsCashOnSiteJobLimit(1, 0, 0), true);
   assert.equal(exceedsCashOnSiteJobLimit(Number.NaN, 0, 20000), true);
+});
+
+
+test('invoice reconciliation compares exact paise and never forgives a one-paise shortfall or overpayment', () => {
+  assert.equal(toPaise('100.00'), 10000);
+  assert.equal(toPaise(99.99), 9999);
+  assert.equal(exceedsOutstandingBalance(0.01, 100, 99.99), false, 'the exact outstanding paisa is accepted');
+  assert.equal(exceedsOutstandingBalance(0.02, 100, 99.99), true, 'one paisa above the outstanding balance is rejected');
+  assert.equal(exceedsOutstandingBalance(100.01, 100, 0), true, 'a one-paisa invoice overpayment is rejected');
+  assert.equal(exceedsOutstandingBalance(1, 100, 100.01), true, 'an already-overpaid invoice cannot accept another payment');
+  assert.equal(exceedsOutstandingBalance(Number.NaN, 100, 0), true, 'invalid amounts fail closed');
+  assert.equal(isFullyPaid(99.99, 100), false, 'one paisa outstanding is not Paid');
+  assert.equal(isFullyPaid(100, 100), true);
+  assert.equal(isFullyPaid(100.01, 100), true);
+  assert.equal(isFullyPaid(1, 0), false, 'a zero-value invoice is not treated as settled');
 });
 
 test('payment parser accepts only confirmed invoice payments with idempotency keys', () => {

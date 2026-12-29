@@ -3,6 +3,7 @@ import { Router, Request, Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
 import { isSharedRateLimited } from './sharedRateLimit.ts';
+import { exceedsOutstandingBalance, isFullyPaid } from '../utils/money.ts';
 
 const API_VERSION = '2025-01-01';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -129,12 +130,11 @@ async function settleVerifiedCashfreePayment(pool: Pool, orderId: string, verifi
       [payment.invoice_id, payment.id]);
     const alreadyPaid = Number(paidResult.rows[0].paid);
     const invoiceTotal = Number(payment.total);
-    if (!Number.isFinite(invoiceTotal) || invoiceTotal <= 0
-      || verifiedAmount > invoiceTotal - alreadyPaid + 0.01) {
+    if (exceedsOutstandingBalance(verifiedAmount, invoiceTotal, alreadyPaid)) {
       await client.query('ROLLBACK'); return { kind: 'balance_mismatch' as const };
     }
     const newPaid = Math.round((alreadyPaid + verifiedAmount) * 100) / 100;
-    const invoiceStatus = newPaid + 0.01 >= invoiceTotal ? 'Paid' : 'Partially Paid';
+    const invoiceStatus = isFullyPaid(newPaid, invoiceTotal) ? 'Paid' : 'Partially Paid';
     const metadata = {
       ...(payment.metadata || {}),
       cashfreeVerifiedAt: new Date().toISOString(),
@@ -159,7 +159,7 @@ async function settleVerifiedCashfreePayment(pool: Pool, orderId: string, verifi
         [payment.booking_id]);
       bookingPaidAmount = Number(totals.rows[0].paid);
       const billed = Number(totals.rows[0].billed);
-      bookingPaymentStatus = billed > 0 && bookingPaidAmount + 0.01 >= billed
+      bookingPaymentStatus = isFullyPaid(bookingPaidAmount, billed)
         ? 'Paid' : bookingPaidAmount > 0 ? 'Partially Paid' : 'Unpaid';
       await client.query(`UPDATE bookings SET payment_status=$2,updated_at=now() WHERE id=$1`,
         [payment.booking_id, bookingPaymentStatus]);
