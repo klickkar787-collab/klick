@@ -23,6 +23,9 @@ test('GST place of supply must match a configured state code and exact state nam
 test('invoice conversion rejects malformed, non-finite and mismatched approved quotation line items', () => {
   const valid = [{ description: 'Fabrication work', unit: 'job', quantity: 2, unitPrice: 500 }];
   assert.equal(hasValidQuotationInvoiceItems(valid, 1000), true);
+  assert.equal(hasValidQuotationInvoiceItems(valid, '1000.00'), true,
+    'PostgreSQL NUMERIC subtotal values may be returned as decimal strings');
+  assert.equal(hasValidQuotationInvoiceItems(valid, ''), false);
   assert.equal(hasValidQuotationInvoiceItems([], 0), false);
   assert.equal(hasValidQuotationInvoiceItems([{ ...valid[0], quantity: Number.NaN }], 1000), false);
   assert.equal(hasValidQuotationInvoiceItems([{ ...valid[0], unitPrice: Number.POSITIVE_INFINITY }], 1000), false);
@@ -33,6 +36,9 @@ test('invoice conversion rejects malformed, non-finite and mismatched approved q
 
 test('invoice conversion rejects non-finite or inconsistent approved totals and tax', () => {
   assert.equal(hasValidQuotationInvoiceTotals(1180, 180, 1180, 1000, 0), true);
+  assert.equal(hasValidQuotationInvoiceTotals('1180.00', '180.00', 1180, 1000, 0), true,
+    'PostgreSQL NUMERIC totals and tax may be returned as decimal strings');
+  assert.equal(hasValidQuotationInvoiceTotals(' ', 180, 1180, 1000, 0), false);
   assert.equal(hasValidQuotationInvoiceTotals(Number.NaN, 180, 1180, 1000, 0), false);
   assert.equal(hasValidQuotationInvoiceTotals(1180, Number.POSITIVE_INFINITY, 1180, 1000, 0), false);
   assert.equal(hasValidQuotationInvoiceTotals(1180, 170, 1180, 1000, 0), false);

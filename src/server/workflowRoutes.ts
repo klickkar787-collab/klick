@@ -156,6 +156,13 @@ export function parseQuoteInput(value: unknown) {
   };
 }
 
+function finiteDatabaseNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function hasValidQuotationInvoiceTotals(
   approvedTotal: unknown,
   approvedTax: unknown,
@@ -163,14 +170,16 @@ export function hasValidQuotationInvoiceTotals(
   subtotal: number,
   discount: number,
 ): boolean {
-  if (typeof approvedTotal !== 'number' || !Number.isFinite(approvedTotal) || approvedTotal <= 0
-    || typeof approvedTax !== 'number' || !Number.isFinite(approvedTax) || approvedTax < 0
+  const parsedApprovedTotal = finiteDatabaseNumber(approvedTotal);
+  const parsedApprovedTax = finiteDatabaseNumber(approvedTax);
+  if (parsedApprovedTotal === null || parsedApprovedTotal <= 0
+    || parsedApprovedTax === null || parsedApprovedTax < 0
     || !Number.isFinite(computedTotal) || computedTotal <= 0
     || !Number.isFinite(subtotal) || subtotal <= 0
     || !Number.isFinite(discount) || discount < 0 || discount > subtotal) return false;
   const computedTax = Math.round((computedTotal - (subtotal - discount)) * 100) / 100;
-  return computedTax >= 0 && Math.abs(approvedTotal - computedTotal) <= 0.02
-    && Math.abs(approvedTax - computedTax) <= 0.02;
+  return computedTax >= 0 && Math.abs(parsedApprovedTotal - computedTotal) <= 0.02
+    && Math.abs(parsedApprovedTax - computedTax) <= 0.02;
 }
 
 export function hasValidInvoiceAggregateTotals(subtotal: number, taxAmount: number, grandTotal: number): boolean {
@@ -183,8 +192,9 @@ export function hasValidInvoiceAggregateTotals(subtotal: number, taxAmount: numb
 }
 
 export function hasValidQuotationInvoiceItems(items: unknown, storedSubtotal: unknown): boolean {
+  const parsedStoredSubtotal = finiteDatabaseNumber(storedSubtotal);
   if (!Array.isArray(items) || items.length < 1 || items.length > 100
-    || typeof storedSubtotal !== 'number' || !isValidProviderQuotationAmount(storedSubtotal)) return false;
+    || parsedStoredSubtotal === null || !isValidProviderQuotationAmount(parsedStoredSubtotal)) return false;
   const lineBases: number[] = [];
   for (const item of items) {
     if (!record(item) || !text(item.description, 500) || !text(item.unit, 40)) return false;
@@ -197,7 +207,7 @@ export function hasValidQuotationInvoiceItems(items: unknown, storedSubtotal: un
   }
   const computedSubtotal = Math.round(lineBases.reduce((sum, lineBase) => sum + lineBase, 0) * 100) / 100;
   return isValidProviderQuotationAmount(computedSubtotal)
-    && Math.abs(computedSubtotal - storedSubtotal) <= 0.01;
+    && Math.abs(computedSubtotal - parsedStoredSubtotal) <= 0.01;
 }
 
 export function hasMatchingGstTypeForPlaceOfSupply(gstType: unknown, placeOfSupply: unknown): boolean {
