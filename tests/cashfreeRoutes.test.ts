@@ -140,7 +140,10 @@ test('invoice checkout lock returns null and releases session when another check
 
 test('pending Cashfree checkout metadata never silently starts a duplicate order', () => {
   assert.equal(resolvePendingCashfreeOrderAction('', 'session-1', 'ACTIVE'), 'missing_order');
-  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'PAID'), 'settle');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'PAID', 'order-1', 'INR', 125.50, 125.50), 'settle');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'PAID', 'order-other', 'INR', 125.50, 125.50), 'reconcile');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'PAID', 'order-1', 'USD', 125.50, 125.50), 'reconcile');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'PAID', 'order-1', 'INR', 125.51, 125.50), 'reconcile');
   assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'ACTIVE', 'order-1', 'INR', 125.50, 125.50), 'reuse');
   assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'ACTIVE', 'order-other', 'INR', 125.50, 125.50), 'reconcile');
   assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'ACTIVE', 'order-1', 'USD', 125.50, 125.50), 'reconcile');
