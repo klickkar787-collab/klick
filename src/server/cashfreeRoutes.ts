@@ -60,6 +60,19 @@ export function cashfreeWebhookShouldRetrySettlement(kind: string): boolean {
   return kind !== 'paid' && kind !== 'already_paid';
 }
 
+export function resolvePendingCashfreeOrderAction(
+  orderId: unknown,
+  paymentSessionId: unknown,
+  orderStatus: unknown,
+): 'missing_order' | 'settle' | 'reuse' | 'reconcile' | 'expired' {
+  if (typeof orderId !== 'string' || !orderId.trim()) return 'missing_order';
+  if (orderStatus === 'PAID') return 'settle';
+  if (orderStatus === 'ACTIVE') {
+    return typeof paymentSessionId === 'string' && paymentSessionId.trim() ? 'reuse' : 'reconcile';
+  }
+  return 'expired';
+}
+
 export function isCashfreeWebhookTimestampFresh(timestamp: string, nowMs = Date.now(), toleranceMs = 5 * 60 * 1000): boolean {
   if (!/^\d{10,16}$/.test(timestamp) || !Number.isFinite(nowMs) || !Number.isFinite(toleranceMs) || toleranceMs < 0) return false;
   const numericTimestamp = Number(timestamp);
@@ -278,23 +291,33 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       if (pendingPayment) {
         const pendingOrderId = String(pendingPayment.metadata?.cashfreeOrderId || '');
         const pendingSessionId = String(pendingPayment.metadata?.cashfreePaymentSessionId || '');
-        if (pendingOrderId && pendingSessionId) {
-          const existingOrder = await cashfreeFetch(config, `/orders/${encodeURIComponent(pendingOrderId)}`, { method: 'GET' });
-          if (existingOrder.order_status === 'PAID') {
-            await db.query('COMMIT');
-            transactionOpen = false;
-            await settleVerifiedCashfreePayment(pool, pendingOrderId, existingOrder, undefined, db);
-            return await respond(409, { error: 'This invoice payment has already completed. Refresh your invoice to see the verified status.' }, true);
-          }
-          if (existingOrder.order_status === 'ACTIVE') {
-            return await respond(200, {
-              orderId: pendingOrderId, paymentSessionId: pendingSessionId,
-              environment: config.environment, reused: true,
-            }, true);
-          }
-          await db.query(`UPDATE payment_records SET status='Failed',updated_at=now() WHERE id=$1 AND status='Pending'`,
-            [pendingPayment.id]);
+        const pendingAction = resolvePendingCashfreeOrderAction(pendingOrderId, pendingSessionId, null);
+        if (pendingAction === 'missing_order') {
+          return await respond(409, {
+            error: 'An earlier payment attempt needs verification before another checkout can start. Please contact support.',
+          });
         }
+        const existingOrder = await cashfreeFetch(config, `/orders/${encodeURIComponent(pendingOrderId)}`, { method: 'GET' });
+        const action = resolvePendingCashfreeOrderAction(pendingOrderId, pendingSessionId, existingOrder.order_status);
+        if (action === 'settle') {
+          await db.query('COMMIT');
+          transactionOpen = false;
+          await settleVerifiedCashfreePayment(pool, pendingOrderId, existingOrder, undefined, db);
+          return await respond(409, { error: 'This invoice payment has already completed. Refresh your invoice to see the verified status.' }, true);
+        }
+        if (action === 'reuse') {
+          return await respond(200, {
+            orderId: pendingOrderId, paymentSessionId: pendingSessionId,
+            environment: config.environment, reused: true,
+          }, true);
+        }
+        if (action === 'reconcile') {
+          return await respond(409, {
+            error: 'An earlier checkout is still active but its session cannot be resumed. Please contact support before retrying.',
+          });
+        }
+        await db.query(`UPDATE payment_records SET status='Failed',updated_at=now() WHERE id=$1 AND status='Pending'`,
+          [pendingPayment.id]);
       }
       const paidResult = await db.query(
         `SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records
