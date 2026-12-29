@@ -109,3 +109,18 @@ test('provider dashboard labels completed booking budgets as estimates', async (
   assert.ok(source.includes('sum of booking budget estimates for completed jobs'));
   assert.ok(source.includes('not verified project revenue, commission or payable earnings'));
 });
+
+test('provider booking status submission uses a synchronous lock against rapid duplicate saves', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/components/provider/ProviderPortal.tsx', import.meta.url), 'utf8');
+
+  assert.match(source, /const statusSubmissionInFlightRef = useRef\(false\);/);
+  assert.match(source, /if \(!editingBooking \|\| statusSubmissionInFlightRef\.current \|\| statusSaving\) return;/);
+  assert.match(source, /statusSubmissionInFlightRef\.current = true;\s*setStatusSaving\(true\);/);
+  assert.match(source, /finally \{\s*statusSubmissionInFlightRef\.current = false;\s*setStatusSaving\(false\);/);
+
+  const lockIndex = source.indexOf('statusSubmissionInFlightRef.current = true;');
+  assert.ok(lockIndex > 0);
+  assert.ok(source.indexOf('try {', lockIndex) > lockIndex,
+    'the status lock must be released in finally for successful and failed updates');
+});

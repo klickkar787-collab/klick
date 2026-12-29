@@ -102,6 +102,7 @@ export const ProviderPortal: React.FC = () => {
   const [progressVal, setProgressVal] = useState(50);
   const [statusSaveError, setStatusSaveError] = useState('');
   const [statusSaving, setStatusSaving] = useState(false);
+  const statusSubmissionInFlightRef = useRef(false);
 
   // Quote builder form
   // Start every quotation with an empty line item; never prefill unapproved sample prices.
@@ -271,7 +272,8 @@ export const ProviderPortal: React.FC = () => {
 
   const handleSaveStatus = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingBooking || statusSaving) return;
+    if (!editingBooking || statusSubmissionInFlightRef.current || statusSaving) return;
+    statusSubmissionInFlightRef.current = true;
     setStatusSaving(true);
     setStatusSaveError('');
     try {
@@ -287,6 +289,7 @@ export const ProviderPortal: React.FC = () => {
     } catch (error) {
       setStatusSaveError(error instanceof Error ? error.message : 'Unable to save booking progress.');
     } finally {
+      statusSubmissionInFlightRef.current = false;
       setStatusSaving(false);
     }
   };
