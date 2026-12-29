@@ -9,6 +9,7 @@ import { validatePersistedAppSettings } from './settingsValidation.ts';
 import { exceedsOutstandingBalance, isFullyPaid } from '../utils/money.ts';
 import { createLeadBudgetMetadata } from '../utils/leadConversion.ts';
 import { isValidProviderQuotationAmount, MAX_PROVIDER_QUOTATION_AMOUNT } from '../utils/quotationLimits.ts';
+import { canManuallySetInvoiceStatus } from '../utils/invoicePaymentStatus.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Cash on Site', 'Bank Transfer (NEFT/RTGS)'];
@@ -945,6 +946,60 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       console.error('Manual invoice creation failed:',error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({error:'Unable to save manual invoice.'});
     } finally {client?.release();}
+  });
+
+  router.patch('/invoices/:id/payment-status', admin, async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (!UUID.test(req.params.id)) return res.status(400).json({ error: 'Invalid invoice ID.' });
+    const nextStatus = text(req.body?.status, 30);
+    if (nextStatus !== 'Unpaid' && nextStatus !== 'Cancelled') {
+      return res.status(400).json({ error: 'Only Unpaid or Cancelled can be set manually.' });
+    }
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const invoiceResult = await client.query(
+        'SELECT id, payment_status FROM invoices WHERE id=$1 FOR UPDATE',
+        [req.params.id],
+      );
+      const invoice = invoiceResult.rows[0];
+      if (!invoice) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Invoice not found.' });
+      }
+      if (await hasPendingCashfreeCheckout(client, req.params.id)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'A pending online checkout must be resolved before changing invoice payment status.' });
+      }
+      const payments = await client.query(
+        "SELECT COALESCE(SUM(amount),0) AS paid_amount FROM payment_records WHERE invoice_id=$1 AND status IN ('Paid','Partially Paid')",
+        [req.params.id],
+      );
+      const paidAmount = Number(payments.rows[0]?.paid_amount ?? 0);
+      if (!Number.isFinite(paidAmount)
+        || !canManuallySetInvoiceStatus(invoice.payment_status, paidAmount, nextStatus)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Invoices with recorded payments cannot be reset or cancelled. Payment status is calculated from successful payment records.' });
+      }
+      await client.query(
+        'UPDATE invoices SET payment_status=$2, updated_at=now() WHERE id=$1',
+        [req.params.id, nextStatus],
+      );
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+         VALUES ($1,'invoice.payment_status_updated','invoice',$2,$3::jsonb)`,
+        [res.locals.authUser.id, req.params.id, JSON.stringify({ previousStatus: invoice.payment_status, paymentStatus: nextStatus })],
+      );
+      await client.query('COMMIT');
+      return res.json({ invoiceId: req.params.id, paymentStatus: nextStatus });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Invoice payment status update failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to update invoice payment status.' });
+    } finally {
+      client?.release();
+    }
   });
 
   router.post('/payments', admin, async (req: Request, res: Response) => {

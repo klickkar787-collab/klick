@@ -1938,3 +1938,82 @@ test('quotation modal synchronously locks approve, reject and invoice conversion
   assert.equal(modal.split('savingRef.current = true;').length - 1, 3);
   assert.equal(modal.split('savingRef.current = false;').length - 1, 3);
 });
+
+
+test('admin invoice payment-status changes persist, audit, and reject invoices with successful payments', async () => {
+  const adminRow = {
+    id: '523e4567-e89b-42d3-a456-426614174004',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: '+919876543212',
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const invoiceId = '123e4567-e89b-42d3-a456-426614174000';
+  const statements: string[] = [];
+  let paidAmount = '0';
+  let updatedStatus = '';
+  const client = {
+    query: async (sql: string, values: unknown[] = []) => {
+      const normalized = sql.trim();
+      statements.push(normalized);
+      if (normalized.startsWith('SELECT id, payment_status FROM invoices')) {
+        return { rows: [{ id: invoiceId, payment_status: 'Unpaid' }], rowCount: 1 };
+      }
+      if (normalized.includes('SUM(amount) AS paid_amount')) return { rows: [{ paid_amount: paidAmount }], rowCount: 1 };
+      if (normalized.includes("payment_mode='Cashfree'")) return { rows: [], rowCount: 0 };
+      if (normalized.startsWith('UPDATE invoices SET payment_status')) {
+        updatedStatus = String(values[1]);
+        return { rows: [], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const request = () => fetch(`${origin}/api/workflows/invoices/${invoiceId}/payment-status`, {
+      method: 'PATCH',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ status: 'Cancelled' }),
+    });
+    const success = await request();
+    assert.equal(success.status, 200);
+    assert.deepEqual(await success.json(), { invoiceId, paymentStatus: 'Cancelled' });
+    assert.equal(updatedStatus, 'Cancelled');
+    assert.ok(statements.includes('BEGIN'));
+    assert.ok(statements.some((sql) => sql.startsWith('INSERT INTO audit_log')));
+    assert.ok(statements.includes('COMMIT'));
+
+    paidAmount = '0.01';
+    const blocked = await request();
+    assert.equal(blocked.status, 409);
+    assert.match((await blocked.json()).error, /recorded payments/i);
+    assert.equal(updatedStatus, 'Cancelled');
+    assert.equal(statements.filter((sql) => sql === 'ROLLBACK').length, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});

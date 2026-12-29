@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { GSTInvoice } from '../../types';
 import { canManuallySetInvoiceStatus } from '../../utils/invoicePaymentStatus.ts';
@@ -20,8 +20,22 @@ import {
 export const GSTInvoiceModal: React.FC = () => {
   const { selectedInvoice, setSelectedInvoice, updateInvoicePayment, role } = useApp();
   const printRef = useRef<HTMLDivElement>(null);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [statusError, setStatusError] = useState('');
 
   if (!selectedInvoice) return null;
+
+  const handlePaymentStatusChange = async (status: GSTInvoice['paymentStatus']) => {
+    setStatusError('');
+    setIsUpdatingStatus(true);
+    try {
+      await updateInvoicePayment(selectedInvoice.id, status);
+    } catch (error) {
+      setStatusError(error instanceof Error ? error.message : 'Unable to update invoice payment status.');
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
 
   const handlePrint = () => {
     window.print();
@@ -69,13 +83,9 @@ export const GSTInvoiceModal: React.FC = () => {
             {role === 'admin' && (
               <select
                 value={selectedInvoice.paymentStatus}
-                onChange={(e) =>
-                  updateInvoicePayment(
-                    selectedInvoice.id,
-                    e.target.value as GSTInvoice['paymentStatus']
-                  )
-                }
-                className="bg-slate-800 text-xs border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-hidden"
+                disabled={isUpdatingStatus}
+                onChange={(e) => void handlePaymentStatusChange(e.target.value as GSTInvoice['paymentStatus'])}
+                className="bg-slate-800 text-xs border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-hidden disabled:opacity-50"
               >
                 <option value="Unpaid" disabled={!canManuallySetInvoiceStatus(selectedInvoice.paymentStatus, selectedInvoice.paidAmount, 'Unpaid')}>Mark Unpaid</option>
                 <option value="Partially Paid" disabled>Partially Paid (from recorded payments)</option>
@@ -83,6 +93,7 @@ export const GSTInvoiceModal: React.FC = () => {
                 <option value="Cancelled" disabled={!canManuallySetInvoiceStatus(selectedInvoice.paymentStatus, selectedInvoice.paidAmount, 'Cancelled')}>Cancel Invoice</option>
               </select>
             )}
+            {statusError && <span role="alert" className="text-xs text-rose-200">{statusError}</span>}
             {role === 'admin' && (
               <span className="sr-only">Paid and partially paid statuses are calculated from recorded successful payments.</span>
             )}

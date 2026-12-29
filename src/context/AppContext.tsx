@@ -1949,16 +1949,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newInvoice;
   };
 
-  const updateInvoicePayment = (
+  const updateInvoicePayment = async (
     invoiceId: string,
     status: GSTInvoice['paymentStatus'],
     mode?: GSTInvoice['paymentMode'],
     notes?: string
-  ) => {
+  ): Promise<void> => {
     const invoice = invoices.find((item) => item.id === invoiceId);
-    if (!invoice) return;
+    if (!invoice) throw new Error('Invoice not found. Refresh the invoice list and try again.');
     if (!canManuallySetInvoiceStatus(invoice.paymentStatus, invoice.paidAmount, status)) {
       throw new Error('Invoices with recorded payments cannot be reset to unpaid or cancelled. Payment status is calculated from recorded successful payments.');
+    }
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(invoiceId)) {
+      if (currentUser?.role !== 'admin') throw new Error('Only admins can update invoice payment status.');
+      const response = await fetch(`/api/workflows/invoices/${encodeURIComponent(invoiceId)}/payment-status`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.paymentStatus !== status) {
+        throw new Error(payload?.error || 'Unable to update invoice payment status.');
+      }
     }
     setInvoices((prev) =>
       prev.map((inv) => {
