@@ -125,6 +125,16 @@ test('public booking excludes unpublished CMS drafts and resolves only bookable 
   assert.equal(resolveBookableServiceId([{ id: 'only-draft', published: false }], null, 'only-draft'), 'general');
 });
 
+test('booking modal synchronously locks duplicate enquiry submissions before React rerenders', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const bookingModal = await readFile(new URL('../src/components/public/BookingModal.tsx', import.meta.url), 'utf8');
+
+  assert.match(bookingModal, /const submissionInFlightRef = useRef\(false\);/);
+  assert.match(bookingModal, /if \(submissionInFlightRef\.current \|\| isSubmitting\) return;/);
+  assert.match(bookingModal, /submissionInFlightRef\.current = true;\s*setIsSubmitting\(true\);/);
+  assert.match(bookingModal, /finally \{\s*submissionInFlightRef\.current = false;\s*setIsSubmitting\(false\);/);
+});
+
 test('booking modal preserves manual service changes and uses only public service entries', async () => {
   const { readFile } = await import('node:fs/promises');
   const bookingModal = await readFile(new URL('../src/components/public/BookingModal.tsx', import.meta.url), 'utf8');

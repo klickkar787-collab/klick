@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { normalizeIndianMobile } from '../../utils/indianMobile.ts';
 import { SERVICE_AREAS } from '../../data/companyDetails';
@@ -37,6 +37,7 @@ export const BookingModal: React.FC = () => {
   const [urgency, setUrgency] = useState<'Standard' | 'Urgent (Within 24 Hrs)' | 'Emergency'>('Standard');
   const [description, setDescription] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionInFlightRef = useRef(false);
   const [submitError, setSubmitError] = useState('');
   const [submittedRequestReference, setSubmittedRequestReference] = useState<string | null>(null);
   const today = new Date();
@@ -50,7 +51,7 @@ export const BookingModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (submissionInFlightRef.current || isSubmitting) return;
     const normalizedPhone = normalizeIndianMobile(customerPhone);
     if (!normalizedPhone) {
       setSubmitError('Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.');
@@ -62,6 +63,7 @@ export const BookingModal: React.FC = () => {
       return;
     }
 
+    submissionInFlightRef.current = true;
     setIsSubmitting(true);
     setSubmitError('');
     try {
@@ -87,6 +89,7 @@ export const BookingModal: React.FC = () => {
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Unable to submit your request. Please try again.');
     } finally {
+      submissionInFlightRef.current = false;
       setIsSubmitting(false);
     }
   };
