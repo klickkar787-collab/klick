@@ -216,7 +216,7 @@ interface AppContextType {
     status: GSTInvoice['paymentStatus'],
     mode?: GSTInvoice['paymentMode'],
     notes?: string
-  ) => void;
+  ) => Promise<void>;
 
   addTelegramLead: (data: { name: string; phone: string; serviceRequired: string; location: string; budget: string; initialMessage?: string }) => Promise<TelegramLead>;
   replyToTelegramLead: (leadId: string, message: string, sender?: 'admin' | 'bot') => void;
@@ -1984,6 +1984,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       })
     );
+    setSelectedInvoice((previous) => previous?.id === invoiceId
+      ? { ...previous, paymentStatus: status, paymentMode: mode || previous.paymentMode,
+        notes: notes !== undefined ? notes : previous.notes }
+      : previous);
   };
 
   // Telegram Leads
