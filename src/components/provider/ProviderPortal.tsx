@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Booking, BookingStatus, QuotationItem } from '../../types';
 import { GST_STATE_CODES } from '../../data/companyDetails';
@@ -119,6 +119,7 @@ export const ProviderPortal: React.FC = () => {
   ]);
   const [discountVal, setDiscountVal] = useState(0);
   const [quoteSaving, setQuoteSaving] = useState(false);
+  const quoteSubmissionInFlightRef = useRef(false);
   const [quoteSaveError, setQuoteSaveError] = useState('');
   const [placeOfSupply, setPlaceOfSupply] = useState('');
   const [gstRateInput, setGstRateInput] = useState('');
@@ -198,7 +199,9 @@ export const ProviderPortal: React.FC = () => {
 
   const handleSaveQuotation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedBookingForQuote || quoteSaving) return;
+    if (!selectedBookingForQuote || quoteSubmissionInFlightRef.current || quoteSaving) return;
+    quoteSubmissionInFlightRef.current = true;
+    setQuoteSaving(true);
     setQuoteSaveError('');
     if (!placeOfSupply) {
       setQuoteSaveError('Select the actual GST place of supply before sending this quotation.');
@@ -219,7 +222,6 @@ export const ProviderPortal: React.FC = () => {
       setQuoteSaveError('Complete every line item with a description, positive quantity, and positive rate before sending.');
       return;
     }
-    setQuoteSaving(true);
     try {
       const subtotal = Math.round(
         (quoteItems.reduce((acc, it) => acc + Number(it.amount || 0), 0) + Number.EPSILON) * 100
@@ -262,6 +264,7 @@ export const ProviderPortal: React.FC = () => {
     } catch (error) {
       setQuoteSaveError(error instanceof Error ? error.message : 'Unable to save quotation.');
     } finally {
+      quoteSubmissionInFlightRef.current = false;
       setQuoteSaving(false);
     }
   };

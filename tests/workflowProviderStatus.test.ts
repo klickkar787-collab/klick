@@ -77,3 +77,12 @@ test('provider cannot update a booking assigned to another provider account', as
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test('provider quotation submission uses a synchronous lock against same-tick duplicate submits', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/components/provider/ProviderPortal.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const quoteSubmissionInFlightRef = useRef\(false\)/);
+  assert.match(source, /quoteSubmissionInFlightRef\.current \|\| quoteSaving/);
+  assert.match(source, /quoteSubmissionInFlightRef\.current = true;\s*setQuoteSaving\(true\)/);
+  assert.match(source, /finally \{\s*quoteSubmissionInFlightRef\.current = false;\s*setQuoteSaving\(false\)/);
+});
