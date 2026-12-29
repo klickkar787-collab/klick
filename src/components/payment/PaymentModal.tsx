@@ -307,7 +307,7 @@ export const PaymentModal: React.FC = () => {
                 type="number"
                 value={paymentMode === 'Pay Now (Online)' ? String(balanceDue) : customAmount || effectiveAmount}
                 onChange={(e) => setCustomAmount(e.target.value)}
-                disabled={paymentMode === 'Pay Now (Online)'}
+                disabled={paymentMode === 'Pay Now (Online)' || paymentPlan === 'Full Payment'}
                 min={paymentPlan === 'Full Payment' ? getFullPaymentInputMinimum(balanceDue) : 500}
                 max={balanceDue || 5000000}
                 className="w-full pl-8 pr-4 py-2.5 rounded-xl border border-slate-300 font-mono font-bold text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
