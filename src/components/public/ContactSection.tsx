@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { OFFICIAL_COMPANY_DETAILS, ASSETS } from '../../data/companyDetails';
 import { normalizeIndianMobile } from '../../utils/indianMobile.ts';
@@ -22,11 +22,12 @@ export const ContactSection: React.FC = () => {
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submissionInFlightRef = useRef(false);
   const [submitError, setSubmitError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || submissionInFlightRef.current) return;
     const normalizedName = name.trim();
     const normalizedLocation = location.trim();
     if (!normalizedName) {
@@ -43,6 +44,7 @@ export const ContactSection: React.FC = () => {
       setSubmitError('Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.');
       return;
     }
+    submissionInFlightRef.current = true;
     setSubmitting(true);
     setSubmitError('');
     try {
@@ -58,8 +60,19 @@ export const ContactSection: React.FC = () => {
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Unable to submit your enquiry. Please try again.');
     } finally {
+      submissionInFlightRef.current = false;
       setSubmitting(false);
     }
+  };
+
+  const resetContactForm = () => {
+    setName('');
+    setPhone('+91 ');
+    setLocation('');
+    setService('Prefabrication (Porta Cabin / Container Office)');
+    setMessage('');
+    setSubmitError('');
+    setSubmitted(false);
   };
 
   return (
@@ -181,7 +194,7 @@ export const ContactSection: React.FC = () => {
                   Your enquiry has been saved to the website enquiry database. The team can review it in Admin → Real Estate Enquiries / Leads.
                 </p>
                 <button
-                  onClick={() => setSubmitted(false)}
+                  onClick={resetContactForm}
                   className="text-xs text-emerald-800 underline font-semibold cursor-pointer pt-2"
                 >
                   Send another inquiry

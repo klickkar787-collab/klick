@@ -100,6 +100,18 @@ test('public contact form applies the same field limits as server lead validatio
   assert.ok(contactSection.includes('location: normalizedLocation,'));
 });
 
+
+test('contact form locks repeat submissions and clears previous contact details for a new enquiry', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const contactSection = await readFile(new URL('../src/components/public/ContactSection.tsx', import.meta.url), 'utf8');
+
+  assert.match(contactSection, /const submissionInFlightRef = useRef\(false\);/);
+  assert.match(contactSection, /if \(submitting \|\| submissionInFlightRef\.current\) return;/);
+  assert.match(contactSection, /submissionInFlightRef\.current = true;\s*setSubmitting\(true\);/);
+  assert.match(contactSection, /finally \{\s*submissionInFlightRef\.current = false;\s*setSubmitting\(false\);/);
+  assert.match(contactSection, /const resetContactForm = \(\) => \{[\s\S]*?setName\(''\);[\s\S]*?setPhone\('\+91 '\);[\s\S]*?setLocation\(''\);[\s\S]*?setMessage\(''\);[\s\S]*?setSubmitted\(false\);[\s\S]*?\};/);
+  assert.ok(contactSection.includes('onClick={resetContactForm}'));
+});
 test('AI lead submission deduplication is scoped to a chat session, not permanently to a phone', async () => {
   const { readFile } = await import('node:fs/promises');
   const appContext = await readFile(new URL('../src/context/AppContext.tsx', import.meta.url), 'utf8');
