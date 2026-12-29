@@ -168,3 +168,13 @@ test('provider quotation quantity and rate follow the server maximum', () => {
   assert.equal(isValidProviderQuotationAmount(Number.POSITIVE_INFINITY), false);
   assert.equal(isValidProviderQuotationAmount(Number.NaN), false);
 });
+
+test('duplicate public contact submissions do not overwrite the canonical lead in client state', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const appContext = await readFile(new URL('../src/context/AppContext.tsx', import.meta.url), 'utf8');
+
+  assert.match(
+    appContext,
+    /if \(payload\.duplicate !== true\) \{\s*setLeads\(\(previous\) => \[newLead, \.\.\.previous\.filter\(\(lead\) => lead\.id !== newLead\.id\)\]\);\s*\}/,
+  );
+});

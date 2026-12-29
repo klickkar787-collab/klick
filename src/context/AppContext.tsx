@@ -2015,7 +2015,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       }],
     };
-    setLeads((previous) => [newLead, ...previous.filter((lead) => lead.id !== newLead.id)]);
+    // A deduplicated response points to the original server record. Do not replace its
+    // canonical details with the latest retry payload in the local lead snapshot.
+    if (payload.duplicate !== true) {
+      setLeads((previous) => [newLead, ...previous.filter((lead) => lead.id !== newLead.id)]);
+    }
     return newLead;
   };
 
