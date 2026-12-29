@@ -37,11 +37,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
     Unpaid: 'Not Paid',
     Cancelled: 'Cancelled',
   };
-  const statusTone = isConfirmedPayment
-    ? 'emerald'
-    : receipt.status === 'Pending'
-      ? 'amber'
-      : 'slate';
 
   const handlePrint = () => {
     window.print();
