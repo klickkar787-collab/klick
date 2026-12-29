@@ -3,9 +3,9 @@ import test from 'node:test';
 test('GST invoice UI prevents manual Paid statuses that must come from recorded payments', async () => {
   const { readFile } = await import('node:fs/promises');
   const modal = await readFile(new URL('../src/components/invoicing/GSTInvoiceModal.tsx', import.meta.url), 'utf8');
-  assert.match(modal, /<option value="Partially Paid" disabled>Partially Paid \\(from recorded payments\\)<\\/option>/);
-  assert.match(modal, /<option value="Paid" disabled>Paid \\(from recorded payments\\)<\\/option>/);
-  assert.match(modal, /Paid and partially paid statuses are calculated from recorded successful payments/);
+  assert.ok(modal.includes('<option value="Partially Paid" disabled>Partially Paid (from recorded payments)</option>'));
+  assert.ok(modal.includes('<option value="Paid" disabled>Paid (from recorded payments)</option>'));
+  assert.ok(modal.includes('Paid and partially paid statuses are calculated from recorded successful payments.'));
 });
 
 import express from 'express';
