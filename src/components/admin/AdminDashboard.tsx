@@ -21,6 +21,7 @@ import {
   SiteGalleryCategory,
 } from '../../types';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
+import { isValidGstPlaceOfSupply } from '../../utils/gstStateCodes';
 import { isValidDateOnly } from '../../utils/dateOnly';
 import { MAX_OFFER_CATALOG_ITEMS } from '../../utils/offerCatalogLimit';
 import { getServiceDraftImportCount } from '../../utils/serviceCatalogLimit';
@@ -792,7 +793,7 @@ export const AdminDashboard: React.FC = () => {
 
   const handleCreateCustomInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{2}-.+/.test(newInvPlaceOfSupply)) {
+    if (!isValidGstPlaceOfSupply(newInvPlaceOfSupply)) {
       window.alert('Please select the actual place of supply before calculating GST. No state will be assumed.');
       return;
     }
@@ -3173,7 +3174,7 @@ export const AdminDashboard: React.FC = () => {
 
               <div className="p-3 bg-blue-50 rounded-xl text-blue-900 border border-blue-200">
                 <div className="flex justify-between font-bold gap-3">
-                  {newInvGstRate !== '' && Number.isFinite(newInvAmount) && newInvAmount > 0 && /^\d{2}-.+/.test(newInvPlaceOfSupply) ? (
+                  {newInvGstRate !== '' && Number.isFinite(newInvAmount) && newInvAmount > 0 && isValidGstPlaceOfSupply(newInvPlaceOfSupply) ? (
                     <>
                       <span>Grand Total (including {newInvGstRate}% GST):</span>
                       <span>{formatINR(calculateGSTBreakdown(newInvAmount, newInvPlaceOfSupply.slice(0, 2), newInvGstRate).grandTotal)}</span>
