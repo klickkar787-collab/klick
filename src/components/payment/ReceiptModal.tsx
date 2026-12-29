@@ -141,7 +141,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
           <div className={`rounded-2xl p-5 shadow-inner text-white ${isConfirmedPayment ? 'bg-emerald-600' : receipt.status === 'Pending' ? 'bg-amber-600' : 'bg-slate-700'}`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <span className="text-xs uppercase font-bold text-emerald-100 tracking-wider">Total Amount Received</span>
+                <span className="text-xs uppercase font-bold text-white/80 tracking-wider">{isConfirmedPayment ? 'Total Amount Received' : 'Amount Recorded'}</span>
                 <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-white mt-0.5">
                   {formatINR(receipt.amount)}
                 </div>
@@ -149,8 +149,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
               <div className="text-left sm:text-right">
                 <span className="text-[10px] text-emerald-200 uppercase font-mono block">Payment Status</span>
                 <span className="inline-flex items-center gap-1 bg-white/20 px-2.5 py-1 rounded-lg text-xs font-bold font-mono">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-white" />
-                  <span>Verified & Credited</span>
+                  {isConfirmedPayment && <CheckCircle2 className="w-3.5 h-3.5 text-white" />}
+                  <span>{paymentStatusLabel[receipt.status]}</span>
                 </span>
               </div>
             </div>
