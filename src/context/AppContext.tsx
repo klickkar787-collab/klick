@@ -712,21 +712,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const orderId = new URLSearchParams(window.location.search).get('cashfree_order_id');
     if (!orderId) return;
     let active = true;
-    void fetch(`/api/cashfree/verify/${encodeURIComponent(orderId)}`, {
-      method: 'POST', credentials: 'same-origin', cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
-    }).then(async (response) => {
-      const payload = await response.json().catch(() => null);
-      if (!response.ok || !payload || payload.status !== 'Paid' || !active) return;
-      const url = new URL(window.location.href);
-      url.searchParams.delete('cashfree_order_id');
-      window.history.replaceState({}, '', url.toString());
-      // Reload once after server verification so the portal rehydrates authoritative invoice/payment records.
-      window.location.reload();
-    }).catch((error) => {
-      if (active) console.error('Cashfree return verification failed:', error instanceof Error ? error.message : 'Unknown error');
-    });
-    return () => { active = false; };
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const verifyReturnedOrder = async () => {
+      // Gateway settlement can lag behind the browser redirect. Retry only an explicitly
+      // Pending order; never treat an unverified result or an HTTP error as a payment.
+      for (let attempt = 0; attempt < 5 && active; attempt += 1) {
+        try {
+          const response = await fetch(`/api/cashfree/verify/${encodeURIComponent(orderId)}`, {
+            method: 'POST', credentials: 'same-origin', cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+          });
+          const payload = await response.json().catch(() => null);
+          if (!active || !response.ok || !payload) return;
+          if (payload.status === 'Paid') {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('cashfree_order_id');
+            window.history.replaceState({}, '', url.toString());
+            // Reload once after server verification so the portal rehydrates authoritative invoice/payment records.
+            window.location.reload();
+            return;
+          }
+          if (payload.status !== 'Pending' || attempt === 4) return;
+        } catch (error) {
+          if (active) console.error('Cashfree return verification failed:', error instanceof Error ? error.message : 'Unknown error');
+          return;
+        }
+
+        await new Promise<void>((resolve) => {
+          retryTimer = window.setTimeout(resolve, 2000);
+        });
+      }
+    };
+
+    void verifyReturnedOrder();
+    return () => {
+      active = false;
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+    };
   }, [currentUser?.id, currentUser?.role]);
 
   const [settings, setSettings] = useState<AppSettings>(() => {
