@@ -294,6 +294,7 @@ export const PaymentModal: React.FC = () => {
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
+                disabled={isProcessing}
                 onClick={() => {
                   setPaymentPlan('Advance Payment');
                   setCustomAmount(String(defaultAdvance));
@@ -316,6 +317,7 @@ export const PaymentModal: React.FC = () => {
 
               <button
                 type="button"
+                disabled={isProcessing}
                 onClick={() => {
                   setPaymentPlan('Full Payment');
                   setCustomAmount(String(balanceDue));
@@ -350,7 +352,7 @@ export const PaymentModal: React.FC = () => {
                 type="number"
                 value={paymentMode === 'Pay Now (Online)' ? String(balanceDue) : customAmount || effectiveAmount}
                 onChange={(e) => setCustomAmount(e.target.value)}
-                disabled={paymentMode === 'Pay Now (Online)' || paymentPlan === 'Full Payment'}
+                disabled={isProcessing || paymentMode === 'Pay Now (Online)' || paymentPlan === 'Full Payment'}
                 min={paymentPlan === 'Full Payment' ? getFullPaymentInputMinimum(balanceDue) : 500}
                 max={balanceDue || 5000000}
                 className="w-full pl-8 pr-4 py-2.5 rounded-xl border border-slate-300 font-mono font-bold text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
@@ -377,7 +379,7 @@ export const PaymentModal: React.FC = () => {
                   <button
                     key={m.id}
                     type="button"
-                    disabled={isDisabled || Boolean(m.disabled)}
+                    disabled={isProcessing || isDisabled || Boolean(m.disabled)}
                     onClick={() => !m.disabled && setPaymentMode(m.id)}
                     className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all ${
                       isSelected
@@ -435,6 +437,7 @@ export const PaymentModal: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => copyToClipboard('mitakshinfra@kotak', 'upi')}
+                        disabled={isProcessing}
                         className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600 cursor-pointer"
                         title="Copy UPI ID"
                       >
@@ -460,6 +463,7 @@ export const PaymentModal: React.FC = () => {
                   type="text"
                   value={transactionRef}
                   onChange={(e) => setTransactionRef(e.target.value)}
+                  disabled={isProcessing}
                   placeholder="e.g. 62918402910"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:border-blue-500 outline-none"
                   required
@@ -500,6 +504,7 @@ export const PaymentModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => copyToClipboard(settings.bankAccount.accountNumber, 'ac')}
+                            disabled={isProcessing}
                     className="p-1 rounded text-slate-500 hover:text-slate-900 cursor-pointer"
                   >
                     {copiedField === 'ac' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
@@ -514,6 +519,7 @@ export const PaymentModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => copyToClipboard(settings.bankAccount.ifsc, 'ifsc')}
+                            disabled={isProcessing}
                     className="p-1 rounded text-slate-500 hover:text-slate-900 cursor-pointer"
                   >
                     {copiedField === 'ifsc' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
@@ -539,6 +545,7 @@ export const PaymentModal: React.FC = () => {
                     type="text"
                     value={bankName}
                     onChange={(e) => setBankName(e.target.value)}
+                    disabled={isProcessing}
                     placeholder="e.g. HDFC Bank, SBI, ICICI"
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:border-blue-500 outline-none"
                     required
@@ -590,6 +597,7 @@ export const PaymentModal: React.FC = () => {
               type="text"
               value={paymentNotes}
               onChange={(e) => setPaymentNotes(e.target.value)}
+              disabled={isProcessing}
               placeholder="e.g. 40% Advance for automatic sliding gate motor"
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:border-blue-500 outline-none"
             />
