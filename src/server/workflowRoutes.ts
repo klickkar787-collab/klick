@@ -191,6 +191,13 @@ export function hasValidQuotationInvoiceItems(items: unknown, storedSubtotal: un
     && Math.abs(computedSubtotal - storedSubtotal) <= 0.01;
 }
 
+export function hasMatchingGstTypeForPlaceOfSupply(gstType: unknown, placeOfSupply: unknown): boolean {
+  if (typeof gstType !== 'string' || typeof placeOfSupply !== 'string'
+    || !isValidGstPlaceOfSupply(placeOfSupply)) return false;
+  const expectedType = placeOfSupply.slice(0, 2) === '09' ? 'CGST_SGST' : 'IGST';
+  return gstType === expectedType;
+}
+
 export function hasMatchingGstStateOfSupply(quotationPlace: unknown, invoicePlace: unknown): boolean {
   if (typeof quotationPlace !== 'string' || typeof invoicePlace !== 'string'
     || !isValidGstPlaceOfSupply(quotationPlace) || !isValidGstPlaceOfSupply(invoicePlace)) return false;
@@ -763,6 +770,11 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       if (!hasMatchingGstStateOfSupply(meta.placeOfSupply, placeOfSupply)) {
         await client.query('ROLLBACK');
         return res.status(409).json({error:'Invoice place of supply must match the approved quotation.'});
+      }
+
+      if (!hasMatchingGstTypeForPlaceOfSupply(meta.gstType, placeOfSupply)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({error:'Approved quotation GST type does not match its place of supply.'});
       }
       const id=randomUUID();
       const invoiceNumber=`KK-INV-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;

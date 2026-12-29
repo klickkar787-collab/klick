@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, exceedsCashOnSiteJobLimit, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasMatchingGstStateOfSupply, hasValidQuotationInvoiceItems, hasValidQuotationInvoiceTotals, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, exceedsCashOnSiteJobLimit, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasMatchingGstStateOfSupply, hasMatchingGstTypeForPlaceOfSupply, hasValidQuotationInvoiceItems, hasValidQuotationInvoiceTotals, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 import { OFFICIAL_COMPANY_DETAILS } from '../src/data/companyDetails.ts';
 import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
@@ -37,6 +37,15 @@ test('invoice conversion rejects non-finite or inconsistent approved totals and 
   assert.equal(hasValidQuotationInvoiceTotals(1180, Number.POSITIVE_INFINITY, 1180, 1000, 0), false);
   assert.equal(hasValidQuotationInvoiceTotals(1180, 170, 1180, 1000, 0), false);
   assert.equal(hasValidQuotationInvoiceTotals(1180, 180, Number.NaN, 1000, 0), false);
+});
+
+test('invoice GST type must match the approved place-of-supply state', () => {
+  assert.equal(hasMatchingGstTypeForPlaceOfSupply('CGST_SGST', '09-Uttar Pradesh'), true);
+  assert.equal(hasMatchingGstTypeForPlaceOfSupply('IGST', '07-Delhi'), true);
+  assert.equal(hasMatchingGstTypeForPlaceOfSupply('IGST', '09-Uttar Pradesh'), false);
+  assert.equal(hasMatchingGstTypeForPlaceOfSupply('CGST_SGST', '07-Delhi'), false);
+  assert.equal(hasMatchingGstTypeForPlaceOfSupply('CGST_SGST', 'invalid'), false);
+  assert.equal(hasMatchingGstTypeForPlaceOfSupply(null, '09-Uttar Pradesh'), false);
 });
 
 test('invoice place of supply must preserve the approved quotation GST state', () => {
