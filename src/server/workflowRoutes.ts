@@ -173,6 +173,15 @@ export function hasValidQuotationInvoiceTotals(
     && Math.abs(approvedTax - computedTax) <= 0.02;
 }
 
+export function hasValidInvoiceAggregateTotals(subtotal: number, taxAmount: number, grandTotal: number): boolean {
+  return [subtotal, taxAmount, grandTotal].every(Number.isFinite)
+    && subtotal > 0 && taxAmount >= 0 && grandTotal > 0
+    && subtotal <= MAX_PROVIDER_QUOTATION_AMOUNT
+    && taxAmount <= MAX_PROVIDER_QUOTATION_AMOUNT
+    && grandTotal <= MAX_PROVIDER_QUOTATION_AMOUNT
+    && Math.abs(subtotal + taxAmount - grandTotal) <= 0.02;
+}
+
 export function hasValidQuotationInvoiceItems(items: unknown, storedSubtotal: unknown): boolean {
   if (!Array.isArray(items) || items.length < 1 || items.length > 100
     || typeof storedSubtotal !== 'number' || !isValidProviderQuotationAmount(storedSubtotal)) return false;
@@ -886,7 +895,10 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     const totalSgst = Math.round(items.reduce((sum,item)=>sum+Number(item.sgstAmount),0)*100)/100;
     const totalIgst = Math.round(items.reduce((sum,item)=>sum+Number(item.igstAmount),0)*100)/100;
     const grandTotal = Math.round(items.reduce((sum,item)=>sum+Number(item.total),0)*100)/100;
-    if (grandTotal <= 0) return res.status(400).json({error:'Invoice total must be positive.'});
+    const totalTax = Math.round((totalCgst + totalSgst + totalIgst) * 100) / 100;
+    if (!hasValidInvoiceAggregateTotals(subtotal, totalTax, grandTotal)) {
+      return res.status(400).json({error:'Invoice subtotal, tax and grand total must be consistent and within the supported amount limit.'});
+    }
     let client:PoolClient|undefined;
     try {
       client=await pool.connect(); await client.query('BEGIN');
@@ -899,7 +911,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         `INSERT INTO invoices (id,invoice_number,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,notes,created_by,metadata)
          VALUES ($1,$2,'Issued','Unpaid',$3,$4,$5,now(),now()+interval '15 days',$6,$7,$8::jsonb)
          RETURNING id,invoice_number,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,notes,metadata`,
-        [id,invoiceNumber,subtotal,totalCgst+totalSgst+totalIgst,grandTotal,text(body.notes,2000),res.locals.authUser.id,JSON.stringify(metadata)]);
+        [id,invoiceNumber,subtotal,totalTax,grandTotal,text(body.notes,2000),res.locals.authUser.id,JSON.stringify(metadata)]);
       for(let i=0;i<items.length;i++){
         const item=items[i];
         await client.query(`INSERT INTO invoice_items (invoice_id,description,quantity,unit_price,line_total,sort_order)

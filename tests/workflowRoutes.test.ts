@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, exceedsCashOnSiteJobLimit, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasMatchingGstStateOfSupply, hasMatchingGstTypeForPlaceOfSupply, hasValidQuotationInvoiceItems, hasValidQuotationInvoiceTotals, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, exceedsCashOnSiteJobLimit, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasValidInvoiceAggregateTotals, hasMatchingGstStateOfSupply, hasMatchingGstTypeForPlaceOfSupply, hasValidQuotationInvoiceItems, hasValidQuotationInvoiceTotals, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 import { OFFICIAL_COMPANY_DETAILS } from '../src/data/companyDetails.ts';
 import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
@@ -201,6 +201,15 @@ test('booking status parser rejects oversized notes instead of silently truncati
   });
   assert.equal(parseBookingStatusInput({ status: 'In Progress', notes: 'x'.repeat(2000) })?.notes?.length, 2000);
   assert.equal(parseBookingStatusInput({ status: 'In Progress', progress: 101 }), null);
+});
+
+test('custom invoice aggregate totals stay bounded and reconcile', () => {
+  assert.equal(hasValidInvoiceAggregateTotals(1000, 180, 1180), true);
+  assert.equal(hasValidInvoiceAggregateTotals(MAX_PROVIDER_QUOTATION_AMOUNT + 0.01, 0, MAX_PROVIDER_QUOTATION_AMOUNT + 0.01), false);
+  assert.equal(hasValidInvoiceAggregateTotals(1000, MAX_PROVIDER_QUOTATION_AMOUNT + 1, MAX_PROVIDER_QUOTATION_AMOUNT + 1000), false);
+  assert.equal(hasValidInvoiceAggregateTotals(1000, 180, 1179.97), false);
+  assert.equal(hasValidInvoiceAggregateTotals(Number.POSITIVE_INFINITY, 0, 1), false);
+  assert.equal(hasValidInvoiceAggregateTotals(0, 0, 0), false);
 });
 
 test('custom invoice GST breakdown validates component rates and calculated amounts', () => {
