@@ -159,6 +159,7 @@ interface AppContextType {
   setSelectedQuotation: (quote: Quotation | null) => void;
   isBookingModalOpen: boolean;
   setIsBookingModalOpen: (open: boolean) => void;
+  closeBookingModal: () => void;
   preselectedServiceId: string | null;
   openBookingForService: (serviceId: string) => void;
   isTelegramModalOpen: boolean;
@@ -828,6 +829,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedQuotation, setSelectedQuotation] = useState<Quotation | null>(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState<boolean>(false);
   const [preselectedServiceId, setPreselectedServiceId] = useState<string | null>(null);
+  const closeBookingModal = () => {
+    setIsBookingModalOpen(false);
+    setPreselectedServiceId(null);
+  };
   const [isTelegramModalOpen, setIsTelegramModalOpen] = useState<boolean>(false);
 
   // Payment & Receipt States
@@ -2418,6 +2423,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSelectedQuotation,
         isBookingModalOpen,
         setIsBookingModalOpen,
+        closeBookingModal,
         preselectedServiceId,
         openBookingForService,
         isTelegramModalOpen,

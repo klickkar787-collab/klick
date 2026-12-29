@@ -221,3 +221,13 @@ test('property enquiry synchronously locks duplicate submissions before React re
   assert.match(propertyPage, /enquirySubmissionInFlightRef\.current = true;\s*setSubmitting\(true\);/);
   assert.match(propertyPage, /finally \{\s*enquirySubmissionInFlightRef\.current = false;\s*setSubmitting\(false\);/);
 });
+
+test('closing a service-specific booking clears its preselected service for the next general booking', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const appContext = await readFile(new URL('../src/context/AppContext.tsx', import.meta.url), 'utf8');
+  const bookingModal = await readFile(new URL('../src/components/public/BookingModal.tsx', import.meta.url), 'utf8');
+
+  assert.match(appContext, /const closeBookingModal = \(\) => \{\s*setIsBookingModalOpen\(false\);\s*setPreselectedServiceId\(null\);\s*\};/);
+  assert.ok(appContext.includes('        closeBookingModal,'));
+  assert.match(bookingModal, /const handleClose = \(\) => \{\s*closeBookingModal\(\);/);
+});

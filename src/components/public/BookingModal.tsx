@@ -20,6 +20,7 @@ export const BookingModal: React.FC = () => {
   const {
     isBookingModalOpen,
     setIsBookingModalOpen,
+    closeBookingModal,
     preselectedServiceId,
     services,
     addTelegramLead,
@@ -106,7 +107,7 @@ export const BookingModal: React.FC = () => {
   };
 
   const handleClose = () => {
-    setIsBookingModalOpen(false);
+    closeBookingModal();
     setSubmittedRequestReference(null);
     setSubmitError('');
   };
