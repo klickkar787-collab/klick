@@ -50,7 +50,8 @@ test('customer Cashfree return verifies payment server-side before refreshing au
   assert.ok(source.includes("new URLSearchParams(window.location.search).get('cashfree_order_id')"));
   assert.ok(source.includes("fetch(`/api/cashfree/verify/${encodeURIComponent(orderId)}`"));
   assert.ok(source.includes("method: 'POST', credentials: 'same-origin', cache: 'no-store'"));
-  assert.ok(source.includes("payload.status !== 'Paid'"));
+  assert.ok(source.includes("payload.status === 'Paid'"));
+  assert.ok(source.includes("payload.status !== 'Pending'"), 'only explicitly pending orders are retried');
   assert.ok(source.includes("url.searchParams.delete('cashfree_order_id')"));
   assert.ok(source.includes("window.history.replaceState({}, '', url.toString())"));
   assert.ok(source.includes('window.location.reload()'));
