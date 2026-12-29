@@ -42,6 +42,7 @@ import { resolveAssignableProvider } from '../utils/providerAssignment';
 import { acquireLeadConversionLock, assertLeadCanConvert, parseLeadBudgetAmount } from '../utils/leadConversion';
 import { addServiceWithinLimit, createUniqueServiceId, importServiceDraftsWithinLimit } from '../utils/serviceCatalogLimit';
 import { addOfferWithinLimit } from '../utils/offerCatalogLimit.ts';
+import { canManuallySetInvoiceStatus } from '../utils/invoicePaymentStatus.ts';
 
 const INITIAL_AI_SESSIONS: AIChatSession[] = [
   {
@@ -1949,8 +1950,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     mode?: GSTInvoice['paymentMode'],
     notes?: string
   ) => {
-    if (status === 'Paid' || status === 'Partially Paid') {
-      throw new Error('Invoice payment status is calculated from recorded successful payments. Record the payment first.');
+    const invoice = invoices.find((item) => item.id === invoiceId);
+    if (!invoice) return;
+    if (!canManuallySetInvoiceStatus(invoice.paymentStatus, invoice.paidAmount, status)) {
+      throw new Error('Invoices with recorded payments cannot be reset to unpaid or cancelled. Payment status is calculated from recorded successful payments.');
     }
     setInvoices((prev) =>
       prev.map((inv) => {

@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { GSTInvoice } from '../../types';
+import { canManuallySetInvoiceStatus } from '../../utils/invoicePaymentStatus.ts';
 import { ASSETS, OFFICIAL_COMPANY_DETAILS } from '../../data/companyDetails';
 import { formatINR, formatDateIN, getInvoiceGstDisplayType } from '../../utils/gstHelper';
 import {
@@ -76,10 +77,10 @@ export const GSTInvoiceModal: React.FC = () => {
                 }
                 className="bg-slate-800 text-xs border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-hidden"
               >
-                <option value="Unpaid">Mark Unpaid</option>
+                <option value="Unpaid" disabled={!canManuallySetInvoiceStatus(selectedInvoice.paymentStatus, selectedInvoice.paidAmount, 'Unpaid')}>Mark Unpaid</option>
                 <option value="Partially Paid" disabled>Partially Paid (from recorded payments)</option>
                 <option value="Paid" disabled>Paid (from recorded payments)</option>
-                <option value="Cancelled">Cancel Invoice</option>
+                <option value="Cancelled" disabled={!canManuallySetInvoiceStatus(selectedInvoice.paymentStatus, selectedInvoice.paidAmount, 'Cancelled')}>Cancel Invoice</option>
               </select>
             )}
             {role === 'admin' && (

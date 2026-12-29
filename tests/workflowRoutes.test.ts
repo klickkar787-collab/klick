@@ -1,5 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { canManuallySetInvoiceStatus } from '../src/utils/invoicePaymentStatus.ts';
+
+test('invoices with successful payments cannot be reset or cancelled manually', () => {
+  for (const currentStatus of ['Paid', 'Partially Paid'] as const) {
+    assert.equal(canManuallySetInvoiceStatus(currentStatus, 1, 'Unpaid'), false);
+    assert.equal(canManuallySetInvoiceStatus(currentStatus, 1, 'Cancelled'), false);
+  }
+  assert.equal(canManuallySetInvoiceStatus('Unpaid', 0, 'Unpaid'), true);
+  assert.equal(canManuallySetInvoiceStatus('Unpaid', 0, 'Cancelled'), true);
+  assert.equal(canManuallySetInvoiceStatus('Unpaid', 0.01, 'Unpaid'), false);
+  assert.equal(canManuallySetInvoiceStatus('Unpaid', 0.01, 'Cancelled'), false);
+  assert.equal(canManuallySetInvoiceStatus('Unpaid', Number.NaN, 'Cancelled'), false);
+  assert.equal(canManuallySetInvoiceStatus('Unpaid', 0, 'Paid'), false);
+  assert.equal(canManuallySetInvoiceStatus('Unpaid', 0, 'Partially Paid'), false);
+});
+
 test('GST invoice UI prevents manual Paid statuses that must come from recorded payments', async () => {
   const { readFile } = await import('node:fs/promises');
   const modal = await readFile(new URL('../src/components/invoicing/GSTInvoiceModal.tsx', import.meta.url), 'utf8');
