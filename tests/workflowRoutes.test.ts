@@ -43,6 +43,12 @@ test('invoice conversion rejects non-finite or inconsistent approved totals and 
   assert.equal(hasValidQuotationInvoiceTotals(1180, Number.POSITIVE_INFINITY, 1180, 1000, 0), false);
   assert.equal(hasValidQuotationInvoiceTotals(1180, 170, 1180, 1000, 0), false);
   assert.equal(hasValidQuotationInvoiceTotals(1180, 180, Number.NaN, 1000, 0), false);
+  assert.equal(hasValidQuotationInvoiceTotals(
+    MAX_PROVIDER_QUOTATION_AMOUNT + 1, 0, MAX_PROVIDER_QUOTATION_AMOUNT + 1, 100, 0,
+  ), false, 'approved grand totals cannot exceed the invoice amount cap');
+  assert.equal(hasValidQuotationInvoiceTotals(
+    MAX_PROVIDER_QUOTATION_AMOUNT, MAX_PROVIDER_QUOTATION_AMOUNT, MAX_PROVIDER_QUOTATION_AMOUNT, 100, 0,
+  ), true, 'grand totals exactly at the configured cap remain valid');
 });
 
 test('invoice GST type must match the approved place-of-supply state', () => {
@@ -126,8 +132,21 @@ test('quotation parser rejects oversized line totals and aggregate subtotals', (
     { ...item, unitPrice: MAX_PROVIDER_QUOTATION_AMOUNT / 2 + 1 },
     { ...item, unitPrice: MAX_PROVIDER_QUOTATION_AMOUNT / 2 + 1 },
   ] }), null, 'the aggregate subtotal cannot exceed the amount limit');
-  const atLimit = parseQuoteInput({ ...base, items: [{ ...item, unitPrice: MAX_PROVIDER_QUOTATION_AMOUNT }] });
+  const atLimit = parseQuoteInput({ ...base, items: [{ ...item, unitPrice: MAX_PROVIDER_QUOTATION_AMOUNT }], gstRate: 0 });
   assert.equal(atLimit?.subtotal, MAX_PROVIDER_QUOTATION_AMOUNT);
+  assert.equal(atLimit?.grandTotal, MAX_PROVIDER_QUOTATION_AMOUNT);
+
+  const reachesGrandTotalCap = parseQuoteInput({
+    ...base, items: [{ ...item, unitPrice: 78_125_000 }], gstRate: 28,
+  });
+  assert.equal(reachesGrandTotalCap?.grandTotal, MAX_PROVIDER_QUOTATION_AMOUNT,
+    'the final amount including 28% GST may equal the configured cap');
+
+  const exceedsGrandTotalCap = parseQuoteInput({
+    ...base, items: [{ ...item, unitPrice: MAX_PROVIDER_QUOTATION_AMOUNT }], gstRate: 28,
+  });
+  assert.equal(exceedsGrandTotalCap, null,
+    'a quotation whose GST pushes the grand total above the cap is rejected before persistence');
 });
 
 test('quotation parser uses the explicitly confirmed GST rate, including zero-rated supplies', () => {
