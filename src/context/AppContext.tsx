@@ -713,6 +713,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!orderId) return;
     let active = true;
     let retryTimer: number | undefined;
+    let resolveRetry: (() => void) | undefined;
 
     const verifyReturnedOrder = async () => {
       // Gateway settlement can lag behind the browser redirect. Retry only an explicitly
@@ -740,7 +741,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         await new Promise<void>((resolve) => {
-          retryTimer = window.setTimeout(resolve, 2000);
+          resolveRetry = resolve;
+          retryTimer = window.setTimeout(() => {
+            retryTimer = undefined;
+            resolveRetry = undefined;
+            resolve();
+          }, 2000);
         });
       }
     };
@@ -748,7 +754,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     void verifyReturnedOrder();
     return () => {
       active = false;
-      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+      if (retryTimer !== undefined) {
+        window.clearTimeout(retryTimer);
+        retryTimer = undefined;
+        resolveRetry?.();
+        resolveRetry = undefined;
+      }
     };
   }, [currentUser?.id, currentUser?.role]);
 
