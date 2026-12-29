@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import express from 'express';
-import { acquireInvoiceCheckoutLock, cashfreeFetch, cashfreeWebhookShouldRetrySettlement, isCashfreeSettlementConfirmed, resolvePendingCashfreeOrderAction, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl } from '../src/server/cashfreeRoutes.ts';
+import { acquireInvoiceCheckoutLock, cashfreeFetch, cashfreeWebhookShouldRetrySettlement, isCashfreeSettlementConfirmed, cashfreeVerificationStatus, resolvePendingCashfreeOrderAction, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl } from '../src/server/cashfreeRoutes.ts';
 import { createSessionToken, hashSessionToken } from '../src/server/authCrypto.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
@@ -162,6 +162,16 @@ test('Cashfree checkout is only reported complete after verified settlement', ()
   assert.equal(isCashfreeSettlementConfirmed('not_found'), false);
   assert.equal(isCashfreeSettlementConfirmed('amount_mismatch'), false);
   assert.equal(isCashfreeSettlementConfirmed('balance_mismatch'), false);
+});
+
+test('Cashfree verification only reports pending for an active unpaid order', () => {
+  assert.equal(cashfreeVerificationStatus('paid', 'PAID'), 'Paid');
+  assert.equal(cashfreeVerificationStatus('already_paid', 'ACTIVE'), 'Paid');
+  assert.equal(cashfreeVerificationStatus('not_paid', 'ACTIVE'), 'Pending');
+  assert.equal(cashfreeVerificationStatus('amount_mismatch', 'ACTIVE'), 'Unverified');
+  assert.equal(cashfreeVerificationStatus('balance_mismatch', 'ACTIVE'), 'Unverified');
+  assert.equal(cashfreeVerificationStatus('not_found', 'ACTIVE'), 'Unverified');
+  assert.equal(cashfreeVerificationStatus('not_paid', 'EXPIRED'), 'Unverified');
 });
 
 test('Cashfree webhook settlement retries every non-settled or invalid gateway result', () => {
