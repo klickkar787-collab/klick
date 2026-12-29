@@ -712,7 +712,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const orderId = new URLSearchParams(window.location.search).get('cashfree_order_id');
     if (!orderId) return;
     let active = true;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let retryTimer: number | undefined;
 
     const verifyReturnedOrder = async () => {
       // Gateway settlement can lag behind the browser redirect. Retry only an explicitly
