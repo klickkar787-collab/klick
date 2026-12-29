@@ -139,7 +139,7 @@ export const ProviderPortal: React.FC = () => {
       ? myAssignedJobs.filter((b) => !['Completed', 'Cancelled', 'Rejected'].includes(b.status))
       : myAssignedJobs;
 
-  const completedProjectValue = myAssignedJobs
+  const completedJobBudgetEstimate = myAssignedJobs
     .filter((b) => b.status === 'Completed')
     .reduce((acc, curr) => acc + (curr.budgetEstimate || 0), 0);
 
@@ -330,9 +330,9 @@ export const ProviderPortal: React.FC = () => {
             </div>
           </div>
           <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
-            <div className="text-xs text-slate-400">Completed Project Value</div>
+            <div className="text-xs text-slate-400">Completed Job Budget (Estimate)</div>
             <div className="text-sm font-bold font-mono text-blue-400">
-              {formatINR(completedProjectValue)}
+              {formatINR(completedJobBudgetEstimate)}
             </div>
           </div>
         </div>

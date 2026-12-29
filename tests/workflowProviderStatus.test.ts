@@ -98,3 +98,12 @@ test('provider quotation submission uses a synchronous lock and keeps validation
   assert.ok(source.indexOf('try {', lockIndex) > lockIndex,
     'the lock must be followed by try/finally so later validation failures release it');
 });
+
+
+test('provider dashboard labels completed booking budgets as estimates', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/components/provider/ProviderPortal.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const completedJobBudgetEstimate = myAssignedJobs/);
+  assert.match(source, /Completed Job Budget \\(Estimate\\)/);
+  assert.match(source, /formatINR\\(completedJobBudgetEstimate\\)/);
+});
