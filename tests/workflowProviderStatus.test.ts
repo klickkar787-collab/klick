@@ -104,6 +104,6 @@ test('provider dashboard labels completed booking budgets as estimates', async (
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../src/components/provider/ProviderPortal.tsx', import.meta.url), 'utf8');
   assert.match(source, /const completedJobBudgetEstimate = myAssignedJobs/);
-  assert.match(source, /Completed Job Budget \\(Estimate\\)/);
-  assert.match(source, /formatINR\\(completedJobBudgetEstimate\\)/);
+  assert.ok(source.includes('Completed Job Budget (Estimate)'));
+  assert.ok(source.includes('formatINR(completedJobBudgetEstimate)'));
 });
