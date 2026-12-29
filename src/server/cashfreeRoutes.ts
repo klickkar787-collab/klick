@@ -70,16 +70,14 @@ export function resolvePendingCashfreeOrderAction(
   expectedAmount?: unknown,
 ): 'missing_order' | 'settle' | 'reuse' | 'reconcile' | 'expired' {
   if (typeof orderId !== 'string' || !orderId.trim()) return 'missing_order';
-  if (orderStatus === 'PAID') return 'settle';
+  const expected = Number(expectedAmount);
+  const actual = Number(gatewayAmount);
+  const gatewayMatches = gatewayOrderId === orderId && gatewayCurrency === 'INR'
+    && Number.isFinite(expected) && expected > 0
+    && Number.isFinite(actual) && Math.round(actual * 100) === Math.round(expected * 100);
+  if (orderStatus === 'PAID') return gatewayMatches ? 'settle' : 'reconcile';
   if (orderStatus === 'ACTIVE') {
-    if (typeof paymentSessionId !== 'string' || !paymentSessionId.trim()) return 'reconcile';
-    const expected = Number(expectedAmount);
-    const actual = Number(gatewayAmount);
-    if (gatewayOrderId !== orderId || gatewayCurrency !== 'INR'
-      || !Number.isFinite(expected) || expected <= 0
-      || !Number.isFinite(actual) || Math.round(actual * 100) !== Math.round(expected * 100)) {
-      return 'reconcile';
-    }
+    if (typeof paymentSessionId !== 'string' || !paymentSessionId.trim() || !gatewayMatches) return 'reconcile';
     return 'reuse';
   }
   return 'expired';
