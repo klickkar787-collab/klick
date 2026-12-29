@@ -326,7 +326,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
         }
         if (action === 'reconcile') {
           return await respond(409, {
-            error: 'An earlier checkout is still active but its session cannot be resumed. Please contact support before retrying.',
+            error: 'An earlier checkout could not be safely verified. Please contact support before starting another payment attempt.',
           });
         }
         await db.query(`UPDATE payment_records SET status='Failed',updated_at=now() WHERE id=$1 AND status='Pending'`,
