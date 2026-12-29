@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import express from 'express';
-import { acquireInvoiceCheckoutLock, cashfreeFetch, cashfreeWebhookShouldRetrySettlement, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl } from '../src/server/cashfreeRoutes.ts';
+import { acquireInvoiceCheckoutLock, cashfreeFetch, cashfreeWebhookShouldRetrySettlement, resolvePendingCashfreeOrderAction, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl } from '../src/server/cashfreeRoutes.ts';
 import { createSessionToken, hashSessionToken } from '../src/server/authCrypto.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
@@ -136,6 +136,15 @@ test('invoice checkout lock returns null and releases session when another check
   const lock = await acquireInvoiceCheckoutLock(pool, 'invoice-456');
   assert.equal(lock, null);
   assert.equal(released, true);
+});
+
+test('pending Cashfree checkout metadata never silently starts a duplicate order', () => {
+  assert.equal(resolvePendingCashfreeOrderAction('', 'session-1', 'ACTIVE'), 'missing_order');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'PAID'), 'settle');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'ACTIVE'), 'reuse');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', '', 'ACTIVE'), 'reconcile');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'EXPIRED'), 'expired');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', null, 'FAILED'), 'expired');
 });
 
 test('Cashfree webhook settlement retries every non-settled or invalid gateway result', () => {
