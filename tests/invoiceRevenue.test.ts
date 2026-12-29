@@ -23,7 +23,7 @@ test('paid invoices remain fully collected for legacy records without paidAmount
   });
 });
 
-test('failed, pending, refunded and cancelled invoices do not inflate collected revenue', () => {
+test('failed and pending invoices remain receivables, while refunded and cancelled invoices are excluded', () => {
   assert.deepEqual(calculateInvoiceRevenueTotals([
     { grandTotal: 100, paidAmount: 100, paymentStatus: 'Pending' },
     { grandTotal: 200, paidAmount: 200, paymentStatus: 'Failed' },
@@ -31,7 +31,7 @@ test('failed, pending, refunded and cancelled invoices do not inflate collected 
     { grandTotal: 400, paidAmount: 0, paymentStatus: 'Cancelled' },
   ]), {
     paidRevenue: 0,
-    outstandingReceivables: 600,
+    outstandingReceivables: 300,
   });
 });
 
