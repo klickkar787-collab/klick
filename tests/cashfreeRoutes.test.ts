@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import express from 'express';
-import { acquireInvoiceCheckoutLock, cashfreeFetch, cashfreeWebhookShouldRetrySettlement, resolvePendingCashfreeOrderAction, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl } from '../src/server/cashfreeRoutes.ts';
+import { acquireInvoiceCheckoutLock, cashfreeFetch, cashfreeWebhookShouldRetrySettlement, isCashfreeSettlementConfirmed, resolvePendingCashfreeOrderAction, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl } from '../src/server/cashfreeRoutes.ts';
 import { createSessionToken, hashSessionToken } from '../src/server/authCrypto.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
@@ -152,6 +152,16 @@ test('pending Cashfree checkout metadata never silently starts a duplicate order
   assert.equal(resolvePendingCashfreeOrderAction('order-1', '', 'ACTIVE', 'order-1', 'INR', 125.50, 125.50), 'reconcile');
   assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'EXPIRED'), 'expired');
   assert.equal(resolvePendingCashfreeOrderAction('order-1', null, 'FAILED'), 'expired');
+});
+
+test('Cashfree checkout is only reported complete after verified settlement', () => {
+  assert.equal(isCashfreeSettlementConfirmed('paid'), true);
+  assert.equal(isCashfreeSettlementConfirmed('already_paid'), true);
+  assert.equal(isCashfreeSettlementConfirmed('not_paid'), false);
+  assert.equal(isCashfreeSettlementConfirmed('invalid_amount'), false);
+  assert.equal(isCashfreeSettlementConfirmed('not_found'), false);
+  assert.equal(isCashfreeSettlementConfirmed('amount_mismatch'), false);
+  assert.equal(isCashfreeSettlementConfirmed('balance_mismatch'), false);
 });
 
 test('Cashfree webhook settlement retries every non-settled or invalid gateway result', () => {
