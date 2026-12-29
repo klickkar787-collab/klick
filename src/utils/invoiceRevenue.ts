@@ -21,7 +21,8 @@ export function calculateInvoiceRevenueTotals(
     if (!Number.isFinite(grandTotal) || grandTotal <= 0) continue;
 
     const totalPaise = Math.round(grandTotal * 100);
-    if (!Number.isSafeInteger(totalPaise) || totalPaise <= 0 || invoice.paymentStatus === 'Cancelled') continue;
+    if (!Number.isSafeInteger(totalPaise) || totalPaise <= 0
+      || invoice.paymentStatus === 'Cancelled' || invoice.paymentStatus === 'Refunded') continue;
 
     let collectedPaise = 0;
     if (invoice.paymentStatus === 'Paid') {
