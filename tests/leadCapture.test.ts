@@ -86,8 +86,8 @@ test('public contact form applies the same field limits as server lead validatio
   const { readFile } = await import('node:fs/promises');
   const contactSection = await readFile(new URL('../src/components/public/ContactSection.tsx', import.meta.url), 'utf8');
 
-  assert.match(contactSection, /placeholder="e\.g\. Sunil Narang"\s+maxLength={120}/);
-  assert.match(contactSection, /<textarea[\s\S]*?maxLength={2000}/);
+  assert.match(contactSection, /placeholder="e\.g\. Sunil Narang"\s+maxLength=\{120\}/);
+  assert.match(contactSection, /<textarea[\s\S]*?maxLength=\{2000\}/);
   assert.ok(contactSection.includes('if (submitting) return;'));
 });
 
