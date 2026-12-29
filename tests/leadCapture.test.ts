@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { normalizeCapturedLead } from '../src/server/leadCapture.ts';
+import { getPublicBookableServices, resolveBookableServiceId } from '../src/utils/publicServices.ts';
 
 test('lead capture rejects a phone number without verified customer details', () => {
   assert.equal(normalizeCapturedLead({ phone: '9876543210' }), null);
@@ -100,4 +101,37 @@ test('AI lead submission deduplication is scoped to a chat session, not permanen
   assert.ok(appContext.includes('aiLeadSubmissionRef.current.add(submissionKey)'));
   assert.ok(appContext.includes('aiLeadSubmissionRef.current.delete(submissionKey)'));
   assert.ok(!appContext.includes('aiLeadSubmissionRef.current.has(normalizedLeadPhone)'));
+});
+
+
+test('public booking excludes unpublished CMS drafts and resolves only bookable service selections', () => {
+  const serviceCatalog = [
+    { id: 'draft-first', published: false },
+    { id: 'published-first', published: true },
+    { id: 'legacy-published' },
+    { id: 'draft-second', published: false },
+  ];
+
+  assert.deepEqual(
+    getPublicBookableServices(serviceCatalog).map((service) => service.id),
+    ['published-first', 'legacy-published'],
+  );
+  assert.equal(resolveBookableServiceId(serviceCatalog, 'draft-first', 'general'), 'published-first');
+  assert.equal(resolveBookableServiceId(serviceCatalog, 'published-first', 'legacy-published'), 'published-first');
+  assert.equal(resolveBookableServiceId(serviceCatalog, 'unknown-service', 'legacy-published'), 'legacy-published');
+  assert.equal(resolveBookableServiceId(serviceCatalog, null, 'draft-first'), 'published-first');
+  assert.equal(resolveBookableServiceId([{ id: 'only-draft', published: false }], null, 'only-draft'), 'general');
+});
+
+test('booking modal preserves manual service changes and uses only public service entries', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const bookingModal = await readFile(new URL('../src/components/public/BookingModal.tsx', import.meta.url), 'utf8');
+
+  assert.ok(bookingModal.includes('getPublicBookableServices(services)'));
+  assert.ok(bookingModal.includes('publicServices.map((s) => ('));
+  assert.ok(bookingModal.includes('publicServices.find((s) => s.id === serviceId)'));
+  assert.match(
+    bookingModal,
+    /setServiceId\(\(currentServiceId\) => resolveBookableServiceId\(services, preselectedServiceId, currentServiceId\)\);\s*\}, \[services, preselectedServiceId\]\);/,
+  );
 });

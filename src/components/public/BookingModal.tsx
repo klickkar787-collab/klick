@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { normalizeIndianMobile } from '../../utils/indianMobile.ts';
 import { SERVICE_AREAS } from '../../data/companyDetails';
+import { getPublicBookableServices, resolveBookableServiceId } from '../../utils/publicServices.ts';
 import confetti from 'canvas-confetti';
 import {
   X,
@@ -24,7 +25,8 @@ export const BookingModal: React.FC = () => {
     addTelegramLead,
   } = useApp();
 
-  const [serviceId, setServiceId] = useState<string>(services[0]?.id || 'general');
+  const publicServices = useMemo(() => getPublicBookableServices(services), [services]);
+  const [serviceId, setServiceId] = useState<string>(publicServices[0]?.id || 'general');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('+91 ');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -41,12 +43,8 @@ export const BookingModal: React.FC = () => {
   const minPreferredDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
   useEffect(() => {
-    if (preselectedServiceId && services.some((service) => service.id === preselectedServiceId)) {
-      setServiceId(preselectedServiceId);
-    } else if (services.length > 0 && (serviceId === 'general' || !services.some((service) => service.id === serviceId))) {
-      setServiceId(services[0].id);
-    }
-  }, [preselectedServiceId, services, serviceId]);
+    setServiceId((currentServiceId) => resolveBookableServiceId(services, preselectedServiceId, currentServiceId));
+  }, [services, preselectedServiceId]);
 
   if (!isBookingModalOpen) return null;
 
@@ -58,7 +56,7 @@ export const BookingModal: React.FC = () => {
       setSubmitError('Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.');
       return;
     }
-    const selectedSrv = services.find((s) => s.id === serviceId);
+    const selectedSrv = publicServices.find((s) => s.id === serviceId);
     if (serviceId !== 'general' && !selectedSrv) {
       setSubmitError('Selected service is no longer available. Please choose another option.');
       return;
@@ -171,7 +169,7 @@ export const BookingModal: React.FC = () => {
                   required
                 >
                   <option value="general">General project enquiry / service not listed</option>
-                  {services.filter((service) => service.published !== false).map((s) => (
+                  {publicServices.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.category}: {s.name}
                     </option>
@@ -195,7 +193,7 @@ export const BookingModal: React.FC = () => {
               </div>
             </div>
 
-            {services.find((service) => service.id === serviceId)?.priceOnRequest && (
+            {publicServices.find((service) => service.id === serviceId)?.priceOnRequest && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
                 <strong className="block">Price on Request</strong>
                 Final pricing will be shared after property details, location, and verification. No price is assumed in this enquiry.
