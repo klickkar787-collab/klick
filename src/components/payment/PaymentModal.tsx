@@ -534,6 +534,7 @@ export const PaymentModal: React.FC = () => {
                     type="text"
                     value={transactionRef}
                     onChange={(e) => setTransactionRef(e.target.value)}
+                    disabled={isProcessing}
                     placeholder="e.g. KKBKH2629410182"
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:border-blue-500 outline-none"
                     required

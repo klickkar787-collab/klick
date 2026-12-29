@@ -59,8 +59,10 @@ test('payment modal cannot be dismissed while a payment request is processing', 
 test('payment modal freezes payment details and method controls while a request is processing', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../src/components/payment/PaymentModal.tsx', import.meta.url), 'utf8');
-  assert.match(source, /disabled=\{isProcessing \|\| paymentMode === 'Pay Now \\(Online\\)' \|\| paymentPlan === 'Full Payment'\}/);
-  assert.match(source, /disabled=\{isProcessing \|\| isDisabled \|\| Boolean\(m\.disabled\)\}/);
+  assert.ok(source.includes("disabled={isProcessing || paymentMode === 'Pay Now (Online)' || paymentPlan === 'Full Payment'}"));
+  assert.ok(source.includes('disabled={isProcessing || isDisabled || Boolean(m.disabled)}'));
+  assert.equal(source.split('onChange={(e) => setTransactionRef(e.target.value)}').length - 1, 2);
+  assert.equal(source.split('onChange={(e) => setTransactionRef(e.target.value)}').filter((part) => part.startsWith('\n                  disabled={isProcessing}')).length - 1, 1);
   assert.ok(source.includes('disabled={isProcessing}'), 'Editable payment details and copy actions should be disabled during submission');
-  assert.match(source, /disabled=\{isProcessing \|\| !invoice/);
+  assert.ok(source.includes('disabled={isProcessing || !invoice'), 'Submit action should remain disabled during submission');
 });
