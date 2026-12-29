@@ -27,6 +27,21 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
   if (!receipt) return null;
 
   const showBankDestination = shouldShowCorporateBankDestination(receipt.paymentMode);
+  const isConfirmedPayment = receipt.status === 'Paid' || receipt.status === 'Partially Paid';
+  const paymentStatusLabel: Record<PaymentRecord['status'], string> = {
+    Paid: 'Verified & Credited',
+    'Partially Paid': 'Verified & Credited',
+    Pending: 'Awaiting Confirmation',
+    Failed: 'Payment Failed',
+    Refunded: 'Refunded',
+    Unpaid: 'Not Paid',
+    Cancelled: 'Cancelled',
+  };
+  const statusTone = isConfirmedPayment
+    ? 'emerald'
+    : receipt.status === 'Pending'
+      ? 'amber'
+      : 'slate';
 
   const handlePrint = () => {
     window.print();
@@ -85,9 +100,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
               </div>
             </div>
 
-            <div className="text-left sm:text-right bg-emerald-50 border border-emerald-200 p-3.5 rounded-2xl shrink-0">
-              <span className="text-[10px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded uppercase">
-                Payment Received
+            <div className={`text-left sm:text-right p-3.5 rounded-2xl shrink-0 border ${isConfirmedPayment ? 'bg-emerald-50 border-emerald-200' : receipt.status === 'Pending' ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'}`}>
+              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded uppercase ${isConfirmedPayment ? 'text-emerald-800 bg-emerald-100' : receipt.status === 'Pending' ? 'text-amber-800 bg-amber-100' : 'text-slate-700 bg-slate-200'}`}>
+                {isConfirmedPayment ? 'Payment Received' : paymentStatusLabel[receipt.status]}
               </span>
               <div className="text-sm font-black font-mono text-slate-900 mt-1">{receipt.receiptNumber}</div>
               <div className="text-[11px] text-slate-600 mt-0.5">Date: {formatDateIN(receipt.date)}</div>
@@ -128,7 +143,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
           </div>
 
           {/* Amount Box */}
-          <div className="bg-emerald-600 text-white rounded-2xl p-5 shadow-inner">
+          <div className={`rounded-2xl p-5 shadow-inner text-white ${isConfirmedPayment ? 'bg-emerald-600' : receipt.status === 'Pending' ? 'bg-amber-600' : 'bg-slate-700'}`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <span className="text-xs uppercase font-bold text-emerald-100 tracking-wider">Total Amount Received</span>

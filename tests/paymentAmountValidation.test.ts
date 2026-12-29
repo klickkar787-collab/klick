@@ -95,3 +95,16 @@ test('database-backed receipts include the invoice total and cumulative paid bal
   assert.match(receipt, /Total Order Value:/);
   assert.match(receipt, /Balance Due/);
 });
+
+
+test('receipt only claims funds were received for confirmed payment statuses', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/components/payment/ReceiptModal.tsx', import.meta.url), 'utf8');
+  assert.match(source, /receipt\.status === 'Paid' \|\| receipt\.status === 'Partially Paid'/);
+  assert.match(source, /Pending: 'Awaiting Confirmation'/);
+  assert.match(source, /Failed: 'Payment Failed'/);
+  assert.match(source, /Refunded: 'Refunded'/);
+  assert.match(source, /isConfirmedPayment \? 'Payment Received' : paymentStatusLabel\[receipt\.status\]/);
+  assert.match(source, /\{isConfirmedPayment && <CheckCircle2/);
+  assert.doesNotMatch(source, /<span>Verified & Credited<\/span>/);
+});
