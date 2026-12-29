@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validateChatRequest } from '../src/server/chatRequest.ts';
+import { MAX_CHAT_MESSAGE_LENGTH, validateChatRequest } from '../src/server/chatRequest.ts';
 
 test('chat request rejects non-object and malformed payloads', () => {
   for (const body of [undefined, null, [], 'hello', 42, true]) {
@@ -21,7 +21,7 @@ test('chat request rejects missing, non-string, blank, and oversized messages', 
     { message: [] },
     { message: '' },
     { message: '   \n\t' },
-    { message: 'x'.repeat(4001) },
+    { message: 'x'.repeat(MAX_CHAT_MESSAGE_LENGTH + 1) },
   ]) {
     const result = validateChatRequest(body);
     assert.equal(result.ok, false);
@@ -38,5 +38,5 @@ test('chat request accepts boundary-length messages and preserves message and hi
   const result = validateChatRequest({ message, history });
 
   assert.deepEqual(result, { ok: true, message, history });
-  assert.equal(validateChatRequest({ message: 'x'.repeat(4000) }).ok, true);
+  assert.equal(validateChatRequest({ message: 'x'.repeat(MAX_CHAT_MESSAGE_LENGTH) }).ok, true);
 });

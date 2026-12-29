@@ -1,4 +1,5 @@
 import { normalizeCapturedLead } from '../../server/leadCapture';
+import { MAX_CHAT_MESSAGE_LENGTH } from '../../server/chatRequest';
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ASSETS } from '../../data/companyDetails';
@@ -278,6 +279,7 @@ export const AIChatbotWidget: React.FC = () => {
             <input
               type="text"
               value={input}
+              maxLength={MAX_CHAT_MESSAGE_LENGTH}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleSendMessage();
