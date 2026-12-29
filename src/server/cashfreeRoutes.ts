@@ -64,6 +64,12 @@ export function isCashfreeSettlementConfirmed(kind: string): boolean {
   return kind === 'paid' || kind === 'already_paid';
 }
 
+export function cashfreeVerificationStatus(settlementKind: string, orderStatus: unknown): 'Paid' | 'Pending' | 'Unverified' {
+  if (isCashfreeSettlementConfirmed(settlementKind)) return 'Paid';
+  if (settlementKind === 'not_paid' && orderStatus === 'ACTIVE') return 'Pending';
+  return 'Unverified';
+}
+
 export function resolvePendingCashfreeOrderAction(
   orderId: unknown,
   paymentSessionId: unknown,
@@ -421,10 +427,11 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       if (!config) return res.status(503).json({ error: 'Online checkout is not enabled for this environment.' });
       const order = await cashfreeFetch(config, `/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
       const payment = await settleVerifiedCashfreePayment(pool, orderId, order);
-      const isVerifiedPaid = payment.kind === 'paid' || payment.kind === 'already_paid';
-      return res.json({ orderId, status: isVerifiedPaid ? 'Paid'
-        : order.order_status === 'ACTIVE' ? 'Pending' : 'Unverified',
-        verification: payment.kind });
+      return res.json({
+        orderId,
+        status: cashfreeVerificationStatus(payment.kind, order.order_status),
+        verification: payment.kind,
+      });
     } catch (error) {
       console.error('Cashfree order verification failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(502).json({ error: 'Payment status could not be verified yet. Please check again shortly.' });
