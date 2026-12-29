@@ -143,6 +143,6 @@ test('provider quotations use neutral written-confirmation terms instead of unap
   assert.ok(terms.length >= 3);
   assert.ok(terms.every((term) => typeof term === 'string' && term.trim().length > 0));
   assert.ok(terms.some((term) => /payment schedule.*confirmed in writing/i.test(term)));
-  assert.ok(terms.some((term) => /scope.*approved quotation/i.test(term)));
+  assert.ok(terms.some((term) => /scope.*follow this quotation/i.test(term)));
   assert.ok(terms.every((term) => !/50%|40%|20%|100% genuine/i.test(term)));
 });
