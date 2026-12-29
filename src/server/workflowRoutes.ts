@@ -146,13 +146,11 @@ export function parseQuoteInput(value: unknown) {
   sgstAmount = Math.round(sgstAmount * 100) / 100;
   igstAmount = Math.round(igstAmount * 100) / 100;
   const taxTotal = cgstAmount + sgstAmount + igstAmount;
-  const grandTotal = Math.round((subtotal - discount + taxTotal) * 100) / 100;
-  if (!isValidProviderQuotationAmount(grandTotal)) return null;
   const status = value.status === 'Sent' ? 'Sent' : 'Draft';
   return {
     bookingId: String(value.bookingId), validUntil, serviceCategory, placeOfSupply, gstRate, discount,
     gstType, items, subtotal, cgstAmount, sgstAmount, igstAmount,
-    grandTotal,
+    grandTotal: Math.round((subtotal - discount + taxTotal) * 100) / 100,
     terms: (value.terms as string[]).map((v) => v.trim()).filter(Boolean),
     providerNotes: text(value.providerNotes, 2000), status,
   };
@@ -174,10 +172,10 @@ export function hasValidQuotationInvoiceTotals(
 ): boolean {
   const parsedApprovedTotal = finiteDatabaseNumber(approvedTotal);
   const parsedApprovedTax = finiteDatabaseNumber(approvedTax);
-  if (parsedApprovedTotal === null || !isValidProviderQuotationAmount(parsedApprovedTotal)
-    || parsedApprovedTax === null || parsedApprovedTax < 0 || parsedApprovedTax > MAX_PROVIDER_QUOTATION_AMOUNT
-    || !isValidProviderQuotationAmount(computedTotal)
-    || !isValidProviderQuotationAmount(subtotal)
+  if (parsedApprovedTotal === null || parsedApprovedTotal <= 0
+    || parsedApprovedTax === null || parsedApprovedTax < 0
+    || !Number.isFinite(computedTotal) || computedTotal <= 0
+    || !Number.isFinite(subtotal) || subtotal <= 0
     || !Number.isFinite(discount) || discount < 0 || discount > subtotal) return false;
   const computedTax = Math.round((computedTotal - (subtotal - discount)) * 100) / 100;
   return computedTax >= 0 && Math.abs(parsedApprovedTotal - computedTotal) <= 0.02

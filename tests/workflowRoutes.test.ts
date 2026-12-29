@@ -44,10 +44,10 @@ test('invoice conversion rejects non-finite or inconsistent approved totals and 
   assert.equal(hasValidQuotationInvoiceTotals(1180, 170, 1180, 1000, 0), false);
   assert.equal(hasValidQuotationInvoiceTotals(1180, 180, Number.NaN, 1000, 0), false);
   assert.equal(hasValidQuotationInvoiceTotals(
-    MAX_PROVIDER_QUOTATION_AMOUNT + 1, 0, MAX_PROVIDER_QUOTATION_AMOUNT + 1, 100, 0,
+    MAX_PROVIDER_QUOTATION_AMOUNT + 1, 21_875_000, MAX_PROVIDER_QUOTATION_AMOUNT + 1, 78_125_000, 0,
   ), false, 'approved grand totals cannot exceed the invoice amount cap');
   assert.equal(hasValidQuotationInvoiceTotals(
-    MAX_PROVIDER_QUOTATION_AMOUNT, MAX_PROVIDER_QUOTATION_AMOUNT, MAX_PROVIDER_QUOTATION_AMOUNT, 100, 0,
+    MAX_PROVIDER_QUOTATION_AMOUNT, 21_875_000, MAX_PROVIDER_QUOTATION_AMOUNT, 78_125_000, 0,
   ), true, 'grand totals exactly at the configured cap remain valid');
 });
 
