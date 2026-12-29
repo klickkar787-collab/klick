@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { Booking, BookingStatus, QuotationItem } from '../../types';
 import { GST_STATE_CODES } from '../../data/companyDetails';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
+import { getProviderQuotationTerms } from '../../utils/providerQuotationTerms.ts';
 import {
   Wrench,
   CheckCircle,
@@ -250,11 +251,7 @@ export const ProviderPortal: React.FC = () => {
         sgstAmount: gstBreak.sgstAmount,
         igstAmount: gstBreak.igstAmount,
         grandTotal: gstBreak.grandTotal,
-        terms: [
-          '50% Advance with order confirmation, balance on delivery.',
-          '100% genuine factory grade materials.',
-          'Site inspection and measurements verified by vendor.',
-        ],
+        terms: getProviderQuotationTerms(),
         status: 'Sent',
         providerNotes: `Quotation prepared by ${currentUser.name}`,
       });

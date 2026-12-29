@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { getProviderQuotationTerms } from '../src/utils/providerQuotationTerms.ts';
 import { normalizeCapturedLead } from '../src/server/leadCapture.ts';
 import { getPublicBookableServices, resolveBookableServiceId } from '../src/utils/publicServices.ts';
 
@@ -134,4 +135,14 @@ test('booking modal preserves manual service changes and uses only public servic
     bookingModal,
     /setServiceId\(\(currentServiceId\) => resolveBookableServiceId\(services, preselectedServiceId, currentServiceId\)\);\s*\}, \[services, preselectedServiceId\]\);/,
   );
+});
+
+
+test('provider quotations use neutral written-confirmation terms instead of unapproved fixed payment promises', () => {
+  const terms = getProviderQuotationTerms();
+  assert.ok(terms.length >= 3);
+  assert.ok(terms.every((term) => typeof term === 'string' && term.trim().length > 0));
+  assert.ok(terms.some((term) => /payment schedule.*confirmed in writing/i.test(term)));
+  assert.ok(terms.some((term) => /scope.*approved quotation/i.test(term)));
+  assert.ok(terms.every((term) => !/50%|40%|20%|100% genuine/i.test(term)));
 });
