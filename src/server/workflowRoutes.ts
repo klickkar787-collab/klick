@@ -7,6 +7,7 @@ import { GST_STATE_CODES, isValidGstPlaceOfSupply } from '../utils/gstStateCodes
 import { OFFICIAL_COMPANY_DETAILS } from '../data/companyDetails.ts';
 import { validatePersistedAppSettings } from './settingsValidation.ts';
 import { exceedsOutstandingBalance, isFullyPaid } from '../utils/money.ts';
+import { isValidProviderQuotationAmount, MAX_PROVIDER_QUOTATION_AMOUNT } from '../utils/quotationLimits.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Cash on Site', 'Bank Transfer (NEFT/RTGS)'];
@@ -110,15 +111,16 @@ export function parseQuoteInput(value: unknown) {
     const unit = text(raw.unit, 40);
     const quantity = amount(raw.quantity);
     const unitPrice = amount(raw.unitPrice);
-    if (!description || !unit || quantity === null || quantity <= 0 || unitPrice === null
+    if (!description || !unit || quantity === null || quantity <= 0 || !isValidProviderQuotationAmount(unitPrice)
       || !['material', 'labour', 'equipment'].includes(String(raw.type))) return null;
     items.push({ description, hsnSac, quantity, unit, unitPrice, type: String(raw.type) });
   }
   // Use the same per-line rounding and proportional discount allocation as invoice creation.
   // This keeps the approved quotation total reconcilable with the invoice generated from it.
   const lineBases = items.map((item) => Math.round(item.quantity * item.unitPrice * 100) / 100);
+  if (lineBases.some((lineBase) => !isValidProviderQuotationAmount(lineBase))) return null;
   const subtotal = Math.round(lineBases.reduce((sum, lineBase) => sum + lineBase, 0) * 100) / 100;
-  if (!Number.isFinite(subtotal) || subtotal <= 0 || discount > subtotal) return null;
+  if (!Number.isFinite(subtotal) || subtotal <= 0 || subtotal > MAX_PROVIDER_QUOTATION_AMOUNT || discount > subtotal) return null;
   const gstType = placeOfSupply.slice(0, 2) === '09' ? 'CGST_SGST' : 'IGST';
   let discountAllocated = 0;
   let cgstAmount = 0;

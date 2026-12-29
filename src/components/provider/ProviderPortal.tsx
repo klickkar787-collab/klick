@@ -4,7 +4,7 @@ import { Booking, BookingStatus, QuotationItem } from '../../types';
 import { GST_STATE_CODES } from '../../data/companyDetails';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
 import { getProviderQuotationTerms } from '../../utils/providerQuotationTerms.ts';
-import { isValidProviderQuotationAmount, MAX_PROVIDER_QUOTATION_AMOUNT } from '../../utils/providerQuotationLimits.ts';
+import { isValidProviderQuotationAmount, MAX_PROVIDER_QUOTATION_AMOUNT } from '../../utils/quotationLimits.ts';
 import {
   Wrench,
   CheckCircle,
@@ -213,8 +213,7 @@ export const ProviderPortal: React.FC = () => {
       !item.description.trim() ||
       !isValidProviderQuotationAmount(item.quantity) ||
       !isValidProviderQuotationAmount(item.unitPrice) ||
-      !Number.isFinite(Number(item.amount)) ||
-      Number(item.amount) <= 0
+      !isValidProviderQuotationAmount(item.amount)
     );
     if (hasInvalidLineItem) {
       setQuoteSaveError('Complete every line item with a description, positive quantity, and positive rate before sending.');
@@ -226,6 +225,10 @@ export const ProviderPortal: React.FC = () => {
         (quoteItems.reduce((acc, it) => acc + Number(it.amount || 0), 0) + Number.EPSILON) * 100
       ) / 100;
       const discount = Math.round((Number(discountVal) + Number.EPSILON) * 100) / 100;
+      if (subtotal > MAX_PROVIDER_QUOTATION_AMOUNT) {
+        setQuoteSaveError('Quotation subtotal cannot exceed ₹10 crore. Split larger work into separately approved quotations.');
+        return;
+      }
       if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) {
         setQuoteSaveError('Discount must be zero or more and cannot exceed the quotation subtotal.');
         return;

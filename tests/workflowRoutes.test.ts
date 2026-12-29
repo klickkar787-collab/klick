@@ -6,6 +6,7 @@ import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, 
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 import { OFFICIAL_COMPANY_DETAILS } from '../src/data/companyDetails.ts';
 import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
+import { MAX_PROVIDER_QUOTATION_AMOUNT } from '../src/utils/quotationLimits.ts';
 import { exceedsOutstandingBalance, isFullyPaid, toPaise } from '../src/utils/money.ts';
 
 
@@ -70,6 +71,29 @@ test('quotation parser recalculates totals and GST from bounded item inputs', ()
   assert.equal(quote?.cgstAmount, 16.2);
   assert.equal(quote?.sgstAmount, 16.2);
   assert.equal(quote?.status, 'Sent');
+});
+
+test('quotation parser rejects oversized line totals and aggregate subtotals', () => {
+  const base = {
+    bookingId: '123e4567-e89b-42d3-a456-426614174000',
+    validUntil: '2099-01-01',
+    serviceCategory: 'Fabrication',
+    placeOfSupply: '07-Delhi',
+    discount: 0,
+    gstRate: 18,
+    terms: [],
+  };
+  const item = { description: 'Confirmed work', hsnSac: '0000', quantity: 1, unit: 'job', unitPrice: 1, type: 'labour' };
+  assert.equal(parseQuoteInput({ ...base, items: [{ ...item, quantity: 2, unitPrice: MAX_PROVIDER_QUOTATION_AMOUNT }] }), null,
+    'a single rounded line total above the amount limit is rejected');
+  assert.equal(parseQuoteInput({ ...base, items: [{ ...item, unitPrice: 0 }] }), null,
+    'zero-priced line items are rejected');
+  assert.equal(parseQuoteInput({ ...base, items: [
+    { ...item, unitPrice: MAX_PROVIDER_QUOTATION_AMOUNT / 2 + 1 },
+    { ...item, unitPrice: MAX_PROVIDER_QUOTATION_AMOUNT / 2 + 1 },
+  ] }), null, 'the aggregate subtotal cannot exceed the amount limit');
+  const atLimit = parseQuoteInput({ ...base, items: [{ ...item, unitPrice: MAX_PROVIDER_QUOTATION_AMOUNT }] });
+  assert.equal(atLimit?.subtotal, MAX_PROVIDER_QUOTATION_AMOUNT);
 });
 
 test('quotation parser uses the explicitly confirmed GST rate, including zero-rated supplies', () => {
