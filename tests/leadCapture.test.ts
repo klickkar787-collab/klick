@@ -91,7 +91,7 @@ test('public contact form applies the same field limits as server lead validatio
 
   assert.match(contactSection, /placeholder="e\.g\. Sunil Narang"\s+maxLength=\{120\}/);
   assert.match(contactSection, /<textarea[\s\S]*?maxLength=\{2000\}/);
-  assert.ok(contactSection.includes('if (submitting) return;'));
+  assert.ok(contactSection.includes('if (submitting || submissionInFlightRef.current) return;'));
   assert.ok(contactSection.includes('const normalizedName = name.trim();'));
   assert.ok(contactSection.includes('const normalizedLocation = location.trim();'));
   assert.match(contactSection, /if \(!normalizedName\) \{\s*setSubmitError\('Enter your name\.'\);\s*return;\s*\}/);
