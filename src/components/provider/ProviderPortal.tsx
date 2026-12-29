@@ -200,8 +200,6 @@ export const ProviderPortal: React.FC = () => {
   const handleSaveQuotation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBookingForQuote || quoteSubmissionInFlightRef.current || quoteSaving) return;
-    quoteSubmissionInFlightRef.current = true;
-    setQuoteSaving(true);
     setQuoteSaveError('');
     if (!placeOfSupply) {
       setQuoteSaveError('Select the actual GST place of supply before sending this quotation.');
@@ -222,6 +220,8 @@ export const ProviderPortal: React.FC = () => {
       setQuoteSaveError('Complete every line item with a description, positive quantity, and positive rate before sending.');
       return;
     }
+    quoteSubmissionInFlightRef.current = true;
+    setQuoteSaving(true);
     try {
       const subtotal = Math.round(
         (quoteItems.reduce((acc, it) => acc + Number(it.amount || 0), 0) + Number.EPSILON) * 100
