@@ -1964,7 +1964,7 @@ test('admin invoice payment-status changes persist, audit, and reject invoices w
       if (normalized.startsWith('SELECT id, payment_status FROM invoices')) {
         return { rows: [{ id: invoiceId, payment_status: 'Unpaid' }], rowCount: 1 };
       }
-      if (normalized.includes('SUM(amount) AS paid_amount')) return { rows: [{ paid_amount: paidAmount }], rowCount: 1 };
+      if (normalized.includes('AS paid_amount')) return { rows: [{ paid_amount: paidAmount }], rowCount: 1 };
       if (normalized.includes("payment_mode='Cashfree'")) return { rows: [], rowCount: 0 };
       if (normalized.startsWith('UPDATE invoices SET payment_status')) {
         updatedStatus = String(values[1]);
