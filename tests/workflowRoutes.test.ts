@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+test('GST invoice UI prevents manual Paid statuses that must come from recorded payments', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const modal = await readFile(new URL('../src/components/invoicing/GSTInvoiceModal.tsx', import.meta.url), 'utf8');
+  assert.match(modal, /<option value="Partially Paid" disabled>Partially Paid \\(from recorded payments\\)<\\/option>/);
+  assert.match(modal, /<option value="Paid" disabled>Paid \\(from recorded payments\\)<\\/option>/);
+  assert.match(modal, /Paid and partially paid statuses are calculated from recorded successful payments/);
+});
+
 import express from 'express';
 import type { Pool } from 'pg';
 import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, exceedsCashOnSiteJobLimit, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasValidInvoiceAggregateTotals, hasMatchingGstStateOfSupply, hasMatchingGstTypeForPlaceOfSupply, hasValidQuotationInvoiceItems, hasValidQuotationInvoiceTotals, hasValidQuotationApprovalTotal, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';

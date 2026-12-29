@@ -77,10 +77,13 @@ export const GSTInvoiceModal: React.FC = () => {
                 className="bg-slate-800 text-xs border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-hidden"
               >
                 <option value="Unpaid">Mark Unpaid</option>
-                <option value="Partially Paid">Mark Partially Paid</option>
-                <option value="Paid">Mark Paid</option>
+                <option value="Partially Paid" disabled>Partially Paid (from recorded payments)</option>
+                <option value="Paid" disabled>Paid (from recorded payments)</option>
                 <option value="Cancelled">Cancel Invoice</option>
               </select>
+            )}
+            {role === 'admin' && (
+              <span className="sr-only">Paid and partially paid statuses are calculated from recorded successful payments.</span>
             )}
 
             <button
