@@ -5,7 +5,9 @@ import { validateManualPaymentAmount } from '../src/utils/paymentAmountValidatio
 
 test('manual advance payments require at least ₹500 and cannot exceed the balance', () => {
   assert.equal(validateManualPaymentAmount(500, 2_000, 'Advance Payment'), null);
+  assert.equal(validateManualPaymentAmount(500, 2_000, 'Part Payment'), null);
   assert.match(validateManualPaymentAmount(499.99, 2_000, 'Advance Payment') || '', /at least ₹500/);
+  assert.match(validateManualPaymentAmount(499.99, 2_000, 'Part Payment') || '', /at least ₹500/);
   assert.match(validateManualPaymentAmount(2_000.01, 2_000, 'Advance Payment') || '', /cannot exceed/);
 });
 
