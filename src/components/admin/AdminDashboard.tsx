@@ -755,6 +755,16 @@ export const AdminDashboard: React.FC = () => {
     setTimeout(() => setContentSavedMsg(false), 3000);
   };
 
+  // Keep each new account form isolated from the previous account's contact details.
+  const resetNewUserForm = () => {
+    setNewUserName('');
+    setNewUserEmail('');
+    setNewUserPass('');
+    setNewUserRole('provider');
+    setNewUserPhone('+91 ');
+    setNewUserCompany('');
+  };
+
   // Handlers for User RBAC
   const handleSaveNewUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -772,9 +782,7 @@ export const AdminDashboard: React.FC = () => {
         status: 'Active',
       });
       setShowUserModal(false);
-      setNewUserName('');
-      setNewUserEmail('');
-      setNewUserPass('');
+      resetNewUserForm();
     } catch (error) {
       setUserActionError(error instanceof Error ? error.message : 'Unable to create user account.');
     } finally {
@@ -2302,7 +2310,7 @@ export const AdminDashboard: React.FC = () => {
               </p>
             </div>
             <button
-              onClick={() => { setUserActionError(''); setShowUserModal(true); }}
+              onClick={() => { resetNewUserForm(); setUserActionError(''); setShowUserModal(true); }}
               className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <Plus className="w-4 h-4" />
@@ -2943,7 +2951,7 @@ export const AdminDashboard: React.FC = () => {
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
                 <button
                   type="button"
-                  onClick={() => setShowUserModal(false)}
+                  onClick={() => { setShowUserModal(false); resetNewUserForm(); setUserActionError(''); }}
                   className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
                 >
                   Cancel
