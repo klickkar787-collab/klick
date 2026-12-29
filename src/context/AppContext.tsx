@@ -2266,8 +2266,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!lead) return;
       const leadPhone = lead.phone;
       const normalizedLeadPhone = leadPhone.replace(/^\+91/, '');
-      if (aiLeadSubmissionRef.current.has(normalizedLeadPhone)) return;
-      aiLeadSubmissionRef.current.add(normalizedLeadPhone);
+      // Suppress duplicate state updates within this chat session, not every future enquiry from the same phone.
+      // The API applies the authoritative 24-hour phone-based duplicate window across sessions.
+      const submissionKey = `${session.id}:${normalizedLeadPhone}`;
+      if (aiLeadSubmissionRef.current.has(submissionKey)) return;
+      aiLeadSubmissionRef.current.add(submissionKey);
       const initialMessage = session.messages.filter((message) => message.role === 'user').slice(-1)[0]?.text
         || 'Lead captured through KlickKar AI Assistant (' + session.messages.length + ' messages exchanged).';
       void fetch('/api/properties/ai-leads', {
@@ -2320,7 +2323,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return [newLead, ...previous];
         });
       }).catch((error) => {
-        aiLeadSubmissionRef.current.delete(normalizedLeadPhone);
+        aiLeadSubmissionRef.current.delete(submissionKey);
         console.error('AI chat lead persistence failed:', error instanceof Error ? error.message : 'Unknown error');
       });
     }

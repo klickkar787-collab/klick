@@ -79,3 +79,15 @@ test('lead capture treats non-string optional budget as empty and requires descr
   }), null);
 });
 
+
+
+test('AI lead submission deduplication is scoped to a chat session, not permanently to a phone', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const appContext = await readFile(new URL('../src/context/AppContext.tsx', import.meta.url), 'utf8');
+
+  assert.ok(appContext.includes('const submissionKey = `${session.id}:${normalizedLeadPhone}`;'));
+  assert.ok(appContext.includes('aiLeadSubmissionRef.current.has(submissionKey)'));
+  assert.ok(appContext.includes('aiLeadSubmissionRef.current.add(submissionKey)'));
+  assert.ok(appContext.includes('aiLeadSubmissionRef.current.delete(submissionKey)'));
+  assert.ok(!appContext.includes('aiLeadSubmissionRef.current.has(normalizedLeadPhone)'));
+});
