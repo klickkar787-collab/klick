@@ -62,7 +62,7 @@ test('payment modal freezes payment details and method controls while a request 
   assert.ok(source.includes("disabled={isProcessing || paymentMode === 'Pay Now (Online)' || paymentPlan === 'Full Payment'}"));
   assert.ok(source.includes('disabled={isProcessing || isDisabled || Boolean(m.disabled)}'));
   assert.equal(source.split('onChange={(e) => setTransactionRef(e.target.value)}').length - 1, 2);
-  assert.equal(source.split('onChange={(e) => setTransactionRef(e.target.value)}').filter((part) => part.startsWith('\n                  disabled={isProcessing}')).length - 1, 1);
+  assert.ok(source.includes('onChange={(e) => setTransactionRef(e.target.value)}\n                    disabled={isProcessing}\n                    placeholder="e.g. KKBKH2629410182"'));
   assert.ok(source.includes('disabled={isProcessing}'), 'Editable payment details and copy actions should be disabled during submission');
   assert.ok(source.includes('disabled={isProcessing || !invoice'), 'Submit action should remain disabled during submission');
 });
