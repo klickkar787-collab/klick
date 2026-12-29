@@ -106,4 +106,6 @@ test('provider dashboard labels completed booking budgets as estimates', async (
   assert.match(source, /const completedJobBudgetEstimate = myAssignedJobs/);
   assert.ok(source.includes('Completed Job Budget (Estimate)'));
   assert.ok(source.includes('formatINR(completedJobBudgetEstimate)'));
+  assert.ok(source.includes('sum of booking budget estimates for completed jobs'));
+  assert.ok(source.includes('not verified project revenue, commission or payable earnings'));
 });

@@ -339,7 +339,7 @@ export const ProviderPortal: React.FC = () => {
       </div>
 
       <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-        <strong>Partner earnings & payouts:</strong> The amount shown above is completed project value, not your commission or payable earnings. Commission rates and payout balances will appear only after the verified partner payout workflow is enabled.
+        <strong>Partner earnings & payouts:</strong> The figure above is the sum of booking budget estimates for completed jobs; it is not verified project revenue, commission or payable earnings. Commission rates and payout balances will appear only after the verified partner payout workflow is enabled.
       </div>
 
       {/* Navigation Filter */}
