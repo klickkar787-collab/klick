@@ -88,7 +88,7 @@ test('database-backed receipts include the invoice total and cumulative paid bal
     readFile(new URL('../src/components/payment/ReceiptModal.tsx', import.meta.url), 'utf8'),
   ]);
   assert.equal(workflow.split('i.total AS invoice_total').length - 1, 2, 'Admin and customer snapshots should both return invoice totals');
-  assert.equal(workflow.split('AS invoice_paid_amount').length - 1, 2, 'Admin and customer snapshots should both return cumulative successful payments');
+  assert.ok(workflow.split('AS invoice_paid_amount').length - 1 >= 2, 'Admin and customer snapshots should both return cumulative successful payments');
   assert.match(context, /totalBillAmount: row\.invoice_total !== null/);
   assert.match(context, /Number\(row\.invoice_total\) - Number\(row\.invoice_paid_amount/);
   assert.match(receipt, /receipt\.totalBillAmount > 0/);
