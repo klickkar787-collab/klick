@@ -559,7 +559,7 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
       await client.query('BEGIN');
       if (assignedTo) {
         const provider = await client.query(
-          `SELECT id FROM user_accounts WHERE id = $1 AND role = 'provider' AND status = 'active'`,
+          `SELECT id FROM user_accounts WHERE id = $1 AND role = 'provider' AND status = 'active' FOR SHARE`,
           [assignedTo],
         );
         if (!provider.rows[0]) {

@@ -1813,6 +1813,7 @@ test('admin can update a property lead status with an audit record', async () =>
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
   assert.equal(statements.filter((sql) => sql === 'BEGIN').length, 1);
+  assert.ok(statements.some((sql) => sql.includes("status = 'active' FOR SHARE")), 'provider active status must stay locked until assignment commits');
   assert.equal(statements.filter((sql) => sql.includes('UPDATE leads')).length, 1);
   assert.equal(statements.filter((sql) => sql.includes('INSERT INTO audit_log')).length, 1);
   assert.equal(statements.filter((sql) => sql === 'COMMIT').length, 1);
