@@ -60,6 +60,10 @@ export function cashfreeWebhookShouldRetrySettlement(kind: string): boolean {
   return kind !== 'paid' && kind !== 'already_paid';
 }
 
+export function isCashfreeSettlementConfirmed(kind: string): boolean {
+  return kind === 'paid' || kind === 'already_paid';
+}
+
 export function resolvePendingCashfreeOrderAction(
   orderId: unknown,
   paymentSessionId: unknown,
@@ -315,7 +319,12 @@ export function createCashfreeRouter(pool: Pool | null): Router {
         if (action === 'settle') {
           await db.query('COMMIT');
           transactionOpen = false;
-          await settleVerifiedCashfreePayment(pool, pendingOrderId, existingOrder, undefined, db);
+          const settlement = await settleVerifiedCashfreePayment(pool, pendingOrderId, existingOrder, undefined, db);
+          if (!isCashfreeSettlementConfirmed(settlement.kind)) {
+            return await respond(409, {
+              error: 'Cashfree reports this checkout as paid, but KlickKar could not reconcile it safely. Please contact support before retrying.',
+            }, true);
+          }
           return await respond(409, { error: 'This invoice payment has already completed. Refresh your invoice to see the verified status.' }, true);
         }
         if (action === 'reuse') {
