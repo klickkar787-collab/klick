@@ -114,3 +114,16 @@ test('payment modal preserves an explicitly configured zero-percent advance rate
   assert.ok(source.includes('settings.paymentTerms?.standardAdvancePercentage ?? 40'));
   assert.equal(source.includes('standardAdvancePercentage || 40'), false);
 });
+
+
+test('each newly opened payment modal receives a fresh idempotency key for its payment session', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const contextSource = await readFile(new URL('../src/context/AppContext.tsx', import.meta.url), 'utf8');
+  const paymentSource = await readFile(new URL('../src/components/payment/PaymentModal.tsx', import.meta.url), 'utf8');
+
+  assert.ok(contextSource.includes('idempotencyKey: string;'));
+  assert.ok(contextSource.includes('setActivePaymentModal({ isOpen: true, idempotencyKey: crypto.randomUUID(), ...opts });'));
+  assert.ok(paymentSource.includes('const idempotencyKey = activePaymentModal.idempotencyKey;'));
+  assert.ok(!paymentSource.includes('useState(() => crypto.randomUUID())'));
+  assert.ok(paymentSource.includes('idempotencyKey,'));
+});

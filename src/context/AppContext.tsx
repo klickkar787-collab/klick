@@ -166,6 +166,7 @@ interface AppContextType {
   // Payment & Receipts
   activePaymentModal: {
     isOpen: boolean;
+    idempotencyKey: string;
     booking?: Booking;
     invoice?: GSTInvoice;
     quotation?: Quotation;
@@ -831,6 +832,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Payment & Receipt States
   const [activePaymentModal, setActivePaymentModal] = useState<{
     isOpen: boolean;
+    idempotencyKey: string;
     booking?: Booking;
     invoice?: GSTInvoice;
     quotation?: Quotation;
@@ -838,7 +840,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeReceipt, setActiveReceipt] = useState<PaymentRecord | null>(null);
 
   const openPaymentModal = (opts: { booking?: Booking; invoice?: GSTInvoice; quotation?: Quotation }) => {
-    setActivePaymentModal({ isOpen: true, ...opts });
+    setActivePaymentModal({ isOpen: true, idempotencyKey: crypto.randomUUID(), ...opts });
   };
 
   const closePaymentModal = () => {

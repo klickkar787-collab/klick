@@ -65,11 +65,10 @@ export const PaymentModal: React.FC = () => {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [paymentError, setPaymentError] = useState('');
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
-
   if (!activePaymentModal || !activePaymentModal.isOpen) return null;
 
   const { booking, invoice, quotation } = activePaymentModal;
+  const idempotencyKey = activePaymentModal.idempotencyKey;
 
   // Determine total bill and balance
   const totalAmount = invoice?.grandTotal || 0;
