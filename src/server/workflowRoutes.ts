@@ -156,6 +156,24 @@ export function parseQuoteInput(value: unknown) {
   };
 }
 
+export function hasValidQuotationInvoiceItems(items: unknown, storedSubtotal: unknown): boolean {
+  if (!Array.isArray(items) || items.length < 1 || items.length > 100
+    || typeof storedSubtotal !== 'number' || !isValidProviderQuotationAmount(storedSubtotal)) return false;
+  const lineBases: number[] = [];
+  for (const item of items) {
+    if (!record(item) || !text(item.description, 500) || !text(item.unit, 40)) return false;
+    const quantity = amount(item.quantity);
+    const unitPrice = amount(item.unitPrice);
+    if (quantity === null || quantity <= 0 || unitPrice === null || !isValidProviderQuotationAmount(unitPrice)) return false;
+    const lineBase = Math.round(quantity * unitPrice * 100) / 100;
+    if (!isValidProviderQuotationAmount(lineBase)) return false;
+    lineBases.push(lineBase);
+  }
+  const computedSubtotal = Math.round(lineBases.reduce((sum, lineBase) => sum + lineBase, 0) * 100) / 100;
+  return isValidProviderQuotationAmount(computedSubtotal)
+    && Math.abs(computedSubtotal - storedSubtotal) <= 0.01;
+}
+
 export function hasMatchingGstStateOfSupply(quotationPlace: unknown, invoicePlace: unknown): boolean {
   if (typeof quotationPlace !== 'string' || typeof invoicePlace !== 'string'
     || !isValidGstPlaceOfSupply(quotationPlace) || !isValidGstPlaceOfSupply(invoicePlace)) return false;
@@ -735,9 +753,10 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const subtotal = Number(quote.subtotal);
       const discount = Number(meta.discount || 0);
       const gstRate = Number(meta.gstRate || 0);
-      if (!Number.isFinite(subtotal) || subtotal <= 0 || !Number.isFinite(discount) || discount < 0
-        || discount > subtotal || !Number.isFinite(gstRate) || gstRate < 0 || gstRate > 28) {
-        await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation totals are invalid.'});
+      if (!hasValidQuotationInvoiceItems(meta.items, quote.subtotal)
+        || !Number.isFinite(discount) || discount < 0 || discount > subtotal
+        || !Number.isFinite(gstRate) || gstRate < 0 || gstRate > 28) {
+        await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation totals or line items are invalid.'});
       }
       let discountAllocated = 0;
       const invoiceItems = quoteItems.map((item, index) => {

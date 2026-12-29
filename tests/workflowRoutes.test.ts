@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, exceedsCashOnSiteJobLimit, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasMatchingGstStateOfSupply, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, exceedsCashOnSiteJobLimit, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasMatchingGstStateOfSupply, hasValidQuotationInvoiceItems, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 import { OFFICIAL_COMPANY_DETAILS } from '../src/data/companyDetails.ts';
 import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
@@ -18,6 +18,17 @@ test('GST place of supply must match a configured state code and exact state nam
   assert.equal(isValidGstPlaceOfSupply('07-Uttar Pradesh'), false);
   assert.equal(isValidGstPlaceOfSupply('09-uttar pradesh'), false);
   assert.equal(isValidGstPlaceOfSupply('09'), false);
+});
+
+test('invoice conversion rejects malformed, non-finite and mismatched approved quotation line items', () => {
+  const valid = [{ description: 'Fabrication work', unit: 'job', quantity: 2, unitPrice: 500 }];
+  assert.equal(hasValidQuotationInvoiceItems(valid, 1000), true);
+  assert.equal(hasValidQuotationInvoiceItems([], 0), false);
+  assert.equal(hasValidQuotationInvoiceItems([{ ...valid[0], quantity: Number.NaN }], 1000), false);
+  assert.equal(hasValidQuotationInvoiceItems([{ ...valid[0], unitPrice: Number.POSITIVE_INFINITY }], 1000), false);
+  assert.equal(hasValidQuotationInvoiceItems([{ ...valid[0], quantity: 2, unitPrice: 100_000_000 }], 1000), false);
+  assert.equal(hasValidQuotationInvoiceItems(valid, 999), false, 'stored subtotal must reconcile with the line items');
+  assert.equal(hasValidQuotationInvoiceItems(valid, Number.NaN), false);
 });
 
 test('invoice place of supply must preserve the approved quotation GST state', () => {
