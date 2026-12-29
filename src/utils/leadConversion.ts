@@ -12,6 +12,15 @@ export function parseLeadBudgetAmount(value: unknown): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
+/** Keep the original enquiry budget for audit/display while storing a numeric indicative estimate for booking hydration. */
+export function createLeadBudgetMetadata(value: unknown): { budgetEstimate: number | null; budgetOriginal: string } {
+  const estimate = parseLeadBudgetAmount(value);
+  return {
+    budgetEstimate: estimate !== null && estimate > 0 ? estimate : null,
+    budgetOriginal: typeof value === 'string' ? value.trim().slice(0, 80) : '',
+  };
+}
+
 export interface ConvertibleLead {
   status: string;
   linkedBookingId?: string;

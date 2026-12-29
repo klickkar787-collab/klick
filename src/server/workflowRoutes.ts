@@ -7,6 +7,7 @@ import { GST_STATE_CODES, isValidGstPlaceOfSupply } from '../utils/gstStateCodes
 import { OFFICIAL_COMPANY_DETAILS } from '../data/companyDetails.ts';
 import { validatePersistedAppSettings } from './settingsValidation.ts';
 import { exceedsOutstandingBalance, isFullyPaid } from '../utils/money.ts';
+import { createLeadBudgetMetadata } from '../utils/leadConversion.ts';
 import { isValidProviderQuotationAmount, MAX_PROVIDER_QUOTATION_AMOUNT } from '../utils/quotationLimits.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -549,7 +550,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const bookingId = randomUUID();
       const bookingNumber = `KK-BKG-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
       const metadata = { leadId:lead.id, serviceCategory:input.serviceCategory, serviceId:svc.rows[0].id,
-        budgetEstimate:lead.budget || '', budgetIsIndicative:true, urgency:'Standard' };
+        ...createLeadBudgetMetadata(lead.budget), budgetIsIndicative:true, urgency:'Standard' };
       const booking = await client.query(
         `INSERT INTO bookings (id,booking_number,service_name,status,location,customer_name,customer_email,
           customer_phone,description,payment_status,source,metadata)

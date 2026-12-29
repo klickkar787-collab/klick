@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { acquireLeadConversionLock, assertLeadCanConvert, parseLeadBudgetAmount } from '../src/utils/leadConversion.ts';
+import { acquireLeadConversionLock, assertLeadCanConvert, createLeadBudgetMetadata, parseLeadBudgetAmount } from '../src/utils/leadConversion.ts';
 
 test('lead budget parser converts INR symbols, Rs prefixes, and grouped rupee amounts', () => {
   assert.equal(parseLeadBudgetAmount('₹10,000'), 10000);
@@ -22,6 +22,25 @@ test('lead budget parser rejects malformed, fractional, unsafe, and non-text amo
   assert.equal(parseLeadBudgetAmount('₹10,000.50'), null);
   assert.equal(parseLeadBudgetAmount('₹999999999999999999999'), null);
   assert.equal(parseLeadBudgetAmount(10000), null);
+});
+
+test('lead conversion metadata persists a numeric estimate and preserves the original INR budget text', () => {
+  assert.deepEqual(createLeadBudgetMetadata('₹1,00,000'), {
+    budgetEstimate: 100000,
+    budgetOriginal: '₹1,00,000',
+  });
+  assert.deepEqual(createLeadBudgetMetadata('Rs. 12,34,567'), {
+    budgetEstimate: 1234567,
+    budgetOriginal: 'Rs. 12,34,567',
+  });
+  assert.deepEqual(createLeadBudgetMetadata('Price on Request'), {
+    budgetEstimate: null,
+    budgetOriginal: 'Price on Request',
+  });
+  assert.deepEqual(createLeadBudgetMetadata(''), {
+    budgetEstimate: null,
+    budgetOriginal: '',
+  });
 });
 
 test('allows a lead without a linked booking to be converted', () => {
