@@ -196,3 +196,13 @@ test('booking enquiry rejects whitespace-only name and site address before creat
   assert.ok(bookingModal.includes('name: normalizedName,'));
   assert.ok(bookingModal.includes('location: `${normalizedAddress}, ${serviceArea}`,'));
 });
+
+test('property enquiry synchronously locks duplicate submissions before React rerenders', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const propertyPage = await readFile(new URL('../src/components/public/PropertyPage.tsx', import.meta.url), 'utf8');
+
+  assert.match(propertyPage, /const enquirySubmissionInFlightRef = useRef\(false\);/);
+  assert.match(propertyPage, /if \(!enquiry \|\| !name\.trim\(\) \|\| !phone\.trim\(\) \|\| enquirySubmissionInFlightRef\.current \|\| submitting\) return;/);
+  assert.match(propertyPage, /enquirySubmissionInFlightRef\.current = true;\s*setSubmitting\(true\);/);
+  assert.match(propertyPage, /finally \{\s*enquirySubmissionInFlightRef\.current = false;\s*setSubmitting\(false\);/);
+});

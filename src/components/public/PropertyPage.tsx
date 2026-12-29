@@ -35,6 +35,7 @@ export const PropertyPage: React.FC = () => {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const enquirySubmissionInFlightRef = useRef(false);
 
   useEffect(() => {
     const syncCategoryFromHash = () => {
@@ -143,7 +144,7 @@ export const PropertyPage: React.FC = () => {
 
   const submitEnquiry = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!enquiry || !name.trim() || !phone.trim() || submitting) return;
+    if (!enquiry || !name.trim() || !phone.trim() || enquirySubmissionInFlightRef.current || submitting) return;
     const normalizedPhone = phone.replace(/[\s()-]/g, '');
     if (!/^(?:\+91)?[6-9]\d{9}$/.test(normalizedPhone)) {
       setError('Valid Indian mobile number enter karein.');
@@ -155,6 +156,7 @@ export const PropertyPage: React.FC = () => {
       setError('Site visit date past mein select nahi kar sakte.');
       return;
     }
+    enquirySubmissionInFlightRef.current = true;
     setSubmitting(true);
     setError('');
     const serviceRequired = `Property: ${enquiry.title} (${enquiry.category})`;
@@ -176,6 +178,7 @@ export const PropertyPage: React.FC = () => {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Enquiry submit nahi ho payi.');
     } finally {
+      enquirySubmissionInFlightRef.current = false;
       setSubmitting(false);
     }
   };
