@@ -26,6 +26,7 @@ import { isValidDateOnly } from '../../utils/dateOnly';
 import { MAX_OFFER_CATALOG_ITEMS } from '../../utils/offerCatalogLimit';
 import { getServiceDraftImportCount } from '../../utils/serviceCatalogLimit';
 import { maskBankAccountNumber } from '../../utils/bankAccountDisplay';
+import { calculateInvoiceRevenueTotals } from '../../utils/invoiceRevenue';
 import { OFFICIAL_COMPANY_DETAILS, ASSETS, SERVICE_AREAS, GST_STATE_CODES } from '../../data/companyDetails';
 import {
   Building2,
@@ -350,14 +351,9 @@ export const AdminDashboard: React.FC = () => {
   }
 
 
-  // Metrics
-  const totalRevenue = invoices
-    .filter((inv) => inv.paymentStatus === 'Paid')
-    .reduce((acc, inv) => acc + inv.grandTotal, 0);
-
-  const pendingRevenue = invoices
-    .filter((inv) => inv.paymentStatus !== 'Paid' && inv.paymentStatus !== 'Cancelled')
-    .reduce((acc, inv) => acc + inv.grandTotal, 0);
+  // Invoice metrics use successfully collected amounts, not full invoice totals.
+  const { paidRevenue: totalRevenue, outstandingReceivables: pendingRevenue } =
+    calculateInvoiceRevenueTotals(invoices);
 
   const activeBookingsCount = bookings.filter(
     (b) => !['Completed', 'Cancelled', 'Rejected'].includes(b.status)
@@ -963,13 +959,13 @@ export const AdminDashboard: React.FC = () => {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-6">
           <div className="bg-slate-800/80 p-4 rounded-2xl border border-slate-700/80">
             <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Paid GST Revenue</span>
+              <span>Collected GST Revenue</span>
               <TrendingUp className="w-4 h-4 text-emerald-400" />
             </div>
             <div className="text-xl sm:text-2xl font-black font-mono text-emerald-400 mt-1">
               {formatINR(totalRevenue)}
             </div>
-            <div className="text-[10px] text-slate-400 mt-0.5">Verified Bank Credits</div>
+            <div className="text-[10px] text-slate-400 mt-0.5">Successful invoice payments</div>
           </div>
 
           <div className="bg-slate-800/80 p-4 rounded-2xl border border-slate-700/80">
