@@ -165,6 +165,11 @@ function finiteDatabaseNumber(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+export function hasValidQuotationApprovalTotal(value: unknown): boolean {
+  const parsedTotal = finiteDatabaseNumber(value);
+  return parsedTotal !== null && isValidProviderQuotationAmount(parsedTotal);
+}
+
 export function hasValidQuotationInvoiceTotals(
   approvedTotal: unknown,
   approvedTax: unknown,
@@ -718,7 +723,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         await client.query('COMMIT');
         return res.status(409).json({error:'Quotation has expired.'});
       }
-      if (!Number.isFinite(Number(quote.total)) || Number(quote.total) <= 0
+      if (!hasValidQuotationApprovalTotal(quote.total)
         || !record(quote.metadata) || !Array.isArray(quote.metadata.items) || quote.metadata.items.length === 0) {
         await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation has no valid priced items.'});
       }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, exceedsCashOnSiteJobLimit, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasValidInvoiceAggregateTotals, hasMatchingGstStateOfSupply, hasMatchingGstTypeForPlaceOfSupply, hasValidQuotationInvoiceItems, hasValidQuotationInvoiceTotals, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, exceedsCashOnSiteJobLimit, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasValidInvoiceAggregateTotals, hasMatchingGstStateOfSupply, hasMatchingGstTypeForPlaceOfSupply, hasValidQuotationInvoiceItems, hasValidQuotationInvoiceTotals, hasValidQuotationApprovalTotal, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 import { OFFICIAL_COMPANY_DETAILS } from '../src/data/companyDetails.ts';
 import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
@@ -32,6 +32,19 @@ test('invoice conversion rejects malformed, non-finite and mismatched approved q
   assert.equal(hasValidQuotationInvoiceItems([{ ...valid[0], quantity: 2, unitPrice: 100_000_000 }], 1000), false);
   assert.equal(hasValidQuotationInvoiceItems(valid, 999), false, 'stored subtotal must reconcile with the line items');
   assert.equal(hasValidQuotationInvoiceItems(valid, Number.NaN), false);
+});
+
+test('quotation approval totals accept database numeric strings but enforce the GST-inclusive cap', () => {
+  assert.equal(hasValidQuotationApprovalTotal(100), true);
+  assert.equal(hasValidQuotationApprovalTotal('100.00'), true,
+    'PostgreSQL NUMERIC values may be returned as decimal strings');
+  assert.equal(hasValidQuotationApprovalTotal(String(MAX_PROVIDER_QUOTATION_AMOUNT)), true,
+    'an approved quotation may equal the configured amount cap');
+  assert.equal(hasValidQuotationApprovalTotal(String(MAX_PROVIDER_QUOTATION_AMOUNT + 1)), false,
+    'legacy quotations above the cap cannot be approved');
+  assert.equal(hasValidQuotationApprovalTotal(''), false);
+  assert.equal(hasValidQuotationApprovalTotal('Infinity'), false);
+  assert.equal(hasValidQuotationApprovalTotal(Number.NaN), false);
 });
 
 test('invoice conversion rejects non-finite or inconsistent approved totals and tax', () => {
