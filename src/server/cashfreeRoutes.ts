@@ -64,11 +64,23 @@ export function resolvePendingCashfreeOrderAction(
   orderId: unknown,
   paymentSessionId: unknown,
   orderStatus: unknown,
+  gatewayOrderId?: unknown,
+  gatewayCurrency?: unknown,
+  gatewayAmount?: unknown,
+  expectedAmount?: unknown,
 ): 'missing_order' | 'settle' | 'reuse' | 'reconcile' | 'expired' {
   if (typeof orderId !== 'string' || !orderId.trim()) return 'missing_order';
   if (orderStatus === 'PAID') return 'settle';
   if (orderStatus === 'ACTIVE') {
-    return typeof paymentSessionId === 'string' && paymentSessionId.trim() ? 'reuse' : 'reconcile';
+    if (typeof paymentSessionId !== 'string' || !paymentSessionId.trim()) return 'reconcile';
+    const expected = Number(expectedAmount);
+    const actual = Number(gatewayAmount);
+    if (gatewayOrderId !== orderId || gatewayCurrency !== 'INR'
+      || !Number.isFinite(expected) || expected <= 0
+      || !Number.isFinite(actual) || Math.round(actual * 100) !== Math.round(expected * 100)) {
+      return 'reconcile';
+    }
+    return 'reuse';
   }
   return 'expired';
 }
@@ -298,7 +310,10 @@ export function createCashfreeRouter(pool: Pool | null): Router {
           });
         }
         const existingOrder = await cashfreeFetch(config, `/orders/${encodeURIComponent(pendingOrderId)}`, { method: 'GET' });
-        const action = resolvePendingCashfreeOrderAction(pendingOrderId, pendingSessionId, existingOrder.order_status);
+        const action = resolvePendingCashfreeOrderAction(
+          pendingOrderId, pendingSessionId, existingOrder.order_status,
+          existingOrder.order_id, existingOrder.order_currency, existingOrder.order_amount, pendingPayment.amount,
+        );
         if (action === 'settle') {
           await db.query('COMMIT');
           transactionOpen = false;
