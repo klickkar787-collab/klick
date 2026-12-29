@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { validateManualPaymentAmount } from '../src/utils/paymentAmountValidation.ts';
+import { isCashOnSiteAvailable } from '../src/utils/cashOnSiteAvailability.ts';
 
 test('manual advance payments require at least ₹500 and cannot exceed the balance', () => {
   assert.equal(validateManualPaymentAmount(500, 2_000, 'Advance Payment'), null);
@@ -65,4 +66,15 @@ test('payment modal freezes payment details and method controls while a request 
   assert.ok(source.includes('onChange={(e) => setTransactionRef(e.target.value)}\n                    disabled={isProcessing}\n                    placeholder="e.g. KKBKH2629410182"'));
   assert.ok(source.includes('disabled={isProcessing}'), 'Editable payment details and copy actions should be disabled during submission');
   assert.ok(source.includes('disabled={isProcessing || !invoice'), 'Submit action should remain disabled during submission');
+});
+
+test('Cash on Site is available only when enabled with a positive finite collection limit', () => {
+  assert.equal(isCashOnSiteAvailable(true, 20_000), true);
+  assert.equal(isCashOnSiteAvailable(true, undefined), true);
+  assert.equal(isCashOnSiteAvailable(false, 20_000), false);
+  assert.equal(isCashOnSiteAvailable(undefined, 20_000), false);
+  assert.equal(isCashOnSiteAvailable(true, 0), false);
+  assert.equal(isCashOnSiteAvailable(true, -1), false);
+  assert.equal(isCashOnSiteAvailable(true, Number.NaN), false);
+  assert.equal(isCashOnSiteAvailable(true, Number.POSITIVE_INFINITY), false);
 });

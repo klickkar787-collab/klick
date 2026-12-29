@@ -42,6 +42,7 @@ import {
 import { formatINR } from '../../utils/gstHelper';
 import { getFullPaymentInputMinimum } from '../../utils/money.ts';
 import { validateManualPaymentAmount } from '../../utils/paymentAmountValidation.ts';
+import { isCashOnSiteAvailable } from '../../utils/cashOnSiteAvailability.ts';
 import confetti from 'canvas-confetti';
 import {
   X,
@@ -373,7 +374,7 @@ export const PaymentModal: React.FC = () => {
               ].map((m) => {
                 const Icon = m.icon;
                 const isSelected = paymentMode === m.id;
-                const isDisabled = Boolean(m.disabled) || (m.id === 'Cash on Site' && !(!settings.paymentTerms?.allowCashOnSite || (settings.paymentTerms?.cashOnSiteMaxLimit ?? 20000) <= 0));
+                const isDisabled = Boolean(m.disabled) || (m.id === 'Cash on Site' && !isCashOnSiteAvailable(settings.paymentTerms?.allowCashOnSite, settings.paymentTerms?.cashOnSiteMaxLimit));
 
                 return (
                   <button
