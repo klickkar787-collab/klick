@@ -27,6 +27,17 @@ export const ContactSection: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    const normalizedName = name.trim();
+    const normalizedLocation = location.trim();
+    if (!normalizedName) {
+      setSubmitError('Enter your name.');
+      return;
+    }
+    if (!normalizedLocation) {
+      setSubmitError('Enter your project or site location.');
+      return;
+    }
+
     const normalizedPhone = normalizeIndianMobile(phone);
     if (!normalizedPhone) {
       setSubmitError('Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.');
@@ -36,10 +47,10 @@ export const ContactSection: React.FC = () => {
     setSubmitError('');
     try {
       await addTelegramLead({
-        name: name.trim(),
+        name: normalizedName,
         phone: normalizedPhone,
         serviceRequired: service,
-        location,
+        location: normalizedLocation,
         budget: 'Not specified',
         initialMessage: message,
       });

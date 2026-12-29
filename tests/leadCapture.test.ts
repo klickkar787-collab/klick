@@ -92,6 +92,12 @@ test('public contact form applies the same field limits as server lead validatio
   assert.match(contactSection, /placeholder="e\.g\. Sunil Narang"\s+maxLength=\{120\}/);
   assert.match(contactSection, /<textarea[\s\S]*?maxLength=\{2000\}/);
   assert.ok(contactSection.includes('if (submitting) return;'));
+  assert.ok(contactSection.includes('const normalizedName = name.trim();'));
+  assert.ok(contactSection.includes('const normalizedLocation = location.trim();'));
+  assert.match(contactSection, /if \(!normalizedName\) \{\s*setSubmitError\('Enter your name\.'\);\s*return;\s*\}/);
+  assert.match(contactSection, /if \(!normalizedLocation\) \{\s*setSubmitError\('Enter your project or site location\.'\);\s*return;\s*\}/);
+  assert.ok(contactSection.includes('name: normalizedName,'));
+  assert.ok(contactSection.includes('location: normalizedLocation,'));
 });
 
 test('AI lead submission deduplication is scoped to a chat session, not permanently to a phone', async () => {
