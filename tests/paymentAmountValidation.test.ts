@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { validateManualPaymentAmount } from '../src/utils/paymentAmountValidation.ts';
+
+test('manual advance payments require at least ₹500 and cannot exceed the balance', () => {
+  assert.equal(validateManualPaymentAmount(500, 2_000, 'Advance Payment'), null);
+  assert.match(validateManualPaymentAmount(499.99, 2_000, 'Advance Payment') || '', /at least ₹500/);
+  assert.match(validateManualPaymentAmount(2_000.01, 2_000, 'Advance Payment') || '', /cannot exceed/);
+});
+
+test('full payment permits a sub-₹500 balance only when the exact balance is entered', () => {
+  assert.equal(validateManualPaymentAmount(499.99, 499.99, 'Full Payment'), null);
+  assert.match(validateManualPaymentAmount(499.98, 499.99, 'Full Payment') || '', /exact outstanding/);
+  assert.match(validateManualPaymentAmount(500, 499.99, 'Full Payment') || '', /cannot exceed/);
+});
+
+test('manual payment rejects non-finite, zero, negative and invalid balances', () => {
+  for (const amount of [Number.NaN, Number.POSITIVE_INFINITY, 0, -1]) {
+    assert.ok(validateManualPaymentAmount(amount, 1_000, 'Advance Payment'));
+  }
+  for (const balance of [Number.NaN, Number.POSITIVE_INFINITY, 0, -1]) {
+    assert.ok(validateManualPaymentAmount(500, balance, 'Advance Payment'));
+  }
+});
+
+test('manual payment compares amounts at paise precision', () => {
+  assert.equal(validateManualPaymentAmount(500.01, 500.01, 'Advance Payment'), null);
+  assert.match(validateManualPaymentAmount(500.02, 500.01, 'Advance Payment') || '', /cannot exceed/);
+});

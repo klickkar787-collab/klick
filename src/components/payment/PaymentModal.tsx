@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 
 type CashfreeClient = { checkout: (options: { paymentSessionId: string; redirectTarget: '_self' }) => Promise<unknown> };
 declare global {
@@ -29,6 +29,7 @@ import {
 } from '../../types';
 import { formatINR } from '../../utils/gstHelper';
 import { getFullPaymentInputMinimum } from '../../utils/money.ts';
+import { validateManualPaymentAmount } from '../../utils/paymentAmountValidation.ts';
 import confetti from 'canvas-confetti';
 import {
   X,
@@ -65,6 +66,7 @@ export const PaymentModal: React.FC = () => {
   const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const processingRef = useRef(false);
   const [paymentError, setPaymentError] = useState('');
   if (!activePaymentModal || !activePaymentModal.isOpen) return null;
 
@@ -101,6 +103,7 @@ export const PaymentModal: React.FC = () => {
 
   const handlePaySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (processingRef.current) return;
     setPaymentError('');
     if (!invoice) {
       setPaymentError('Create an official invoice before starting payment. Booking budgets and quotations are not payable totals.');
@@ -109,6 +112,13 @@ export const PaymentModal: React.FC = () => {
     if (!Number.isFinite(balanceDue) || balanceDue <= 0) {
       setPaymentError('This invoice has no outstanding balance.');
       return;
+    }
+    if (paymentMode !== 'Pay Now (Online)') {
+      const amountError = validateManualPaymentAmount(Number(effectiveAmount), balanceDue, paymentPlan);
+      if (amountError) {
+        setPaymentError(amountError);
+        return;
+      }
     }
     if (paymentMode === 'Pay Now (Online)') {
       if (currentUser?.role !== 'customer') {
@@ -119,6 +129,7 @@ export const PaymentModal: React.FC = () => {
         setPaymentError('This invoice has no outstanding balance.');
         return;
       }
+      processingRef.current = true;
       setIsProcessing(true);
       try {
         const response = await fetch('/api/cashfree/orders', {
@@ -137,6 +148,7 @@ export const PaymentModal: React.FC = () => {
       } catch (error) {
         setPaymentError(error instanceof Error ? error.message : 'Secure checkout could not be started.');
       } finally {
+        processingRef.current = false;
         setIsProcessing(false);
       }
       return;
@@ -156,6 +168,7 @@ export const PaymentModal: React.FC = () => {
         return;
       }
     }
+    processingRef.current = true;
     setIsProcessing(true);
     try {
       const newReceipt = await recordPayment({
@@ -185,6 +198,7 @@ export const PaymentModal: React.FC = () => {
     } catch (error) {
       setPaymentError(error instanceof Error ? error.message : 'Payment could not be recorded.');
     } finally {
+      processingRef.current = false;
       setIsProcessing(false);
     }
   };
@@ -562,7 +576,7 @@ export const PaymentModal: React.FC = () => {
           <div className="pt-2">
             <button
               type="submit"
-              disabled={isProcessing || !invoice || effectiveAmount <= 0
+              disabled={isProcessing || !invoice || !Number.isFinite(effectiveAmount) || effectiveAmount <= 0 || effectiveAmount > balanceDue
                 || (paymentMode === 'Pay Now (Online)' ? currentUser?.role !== 'customer' : currentUser?.role !== 'admin')}
               className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-3.5 px-6 rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
             >
