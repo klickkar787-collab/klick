@@ -1920,3 +1920,11 @@ test('admin provider assignment moves a pending booking to Under Review and audi
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test('Cashfree SDK loader removes failed or unusable script tags so checkout can be retried', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/components/payment/PaymentModal.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const reusable = existing && existing\.dataset\.loaded !== 'true' \? existing : null/);
+  assert.match(source, /script\.onerror = \(\) => \{\s*script\.remove\(\);/);
+  assert.match(source, /script\.remove\(\);\s*reject\(new Error\('Cashfree checkout SDK did not initialize\.'/);
+});

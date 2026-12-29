@@ -9,12 +9,24 @@ function loadCashfreeSdk(): Promise<NonNullable<Window['Cashfree']>> {
   if (window.Cashfree) return Promise.resolve(window.Cashfree);
   return new Promise((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>('script[data-cashfree-sdk="true"]');
-    const script = existing || document.createElement('script');
+    const reusable = existing && existing.dataset.loaded !== 'true' ? existing : null;
+    if (existing && !reusable) existing.remove();
+    const script = reusable || document.createElement('script');
     script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
     script.async = true;
     script.dataset.cashfreeSdk = 'true';
-    script.onload = () => window.Cashfree ? resolve(window.Cashfree) : reject(new Error('Cashfree checkout SDK did not initialize.'));
-    script.onerror = () => reject(new Error('Could not load the secure checkout SDK.'));
+    script.onload = () => {
+      script.dataset.loaded = 'true';
+      if (window.Cashfree) resolve(window.Cashfree);
+      else {
+        script.remove();
+        reject(new Error('Cashfree checkout SDK did not initialize.'));
+      }
+    };
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('Could not load the secure checkout SDK.'));
+    };
     if (!existing) document.head.appendChild(script);
   });
 }
