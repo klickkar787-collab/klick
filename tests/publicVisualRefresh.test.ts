@@ -44,3 +44,30 @@ test('supporting public sections receive additive responsive visual treatments',
   assert.ok(styles.includes('@media (max-width: 640px)'));
   assert.ok(styles.includes('@media (prefers-reduced-motion: reduce)'));
 });
+
+
+test('property and service detail pages keep their routing and enquiry flows with responsive styling', () => {
+  const property = read('../src/components/public/PropertyPage.tsx');
+  const service = read('../src/components/public/ServiceDetailView.tsx');
+  const styles = read('../src/index.css');
+
+  assert.ok(property.includes('property.isPublished && matchesCategory'));
+  assert.ok(property.includes('selectPropertyCategory'));
+  assert.ok(property.includes("window.addEventListener('hashchange'"));
+  assert.ok(property.includes('submitEnquiry'));
+  assert.ok(property.includes('role="dialog"'));
+  assert.ok(property.includes('kk-property-card'));
+  assert.ok(property.includes('kk-property-hero'));
+
+  assert.ok(service.includes('service.published !== false'));
+  assert.ok(service.includes('openBookingForService(item.id)'));
+  assert.ok(service.includes('service?.description'));
+  assert.ok(service.includes('indicative market reference only'));
+  assert.ok(service.includes('kk-service-card-detail'));
+  assert.ok(service.includes('kk-service-quote-panel'));
+
+  assert.ok(styles.includes('.kk-public-hero::after'));
+  assert.ok(styles.includes('.kk-property-card:hover'));
+  assert.ok(styles.includes('.kk-service-card-detail:hover'));
+  assert.ok(styles.includes('@media (prefers-reduced-motion: reduce)'));
+});

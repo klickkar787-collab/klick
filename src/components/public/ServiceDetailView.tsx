@@ -68,9 +68,9 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <section className="bg-slate-950 px-4 py-14 text-white sm:py-20">
-        <div className="mx-auto max-w-7xl">
+    <div className="kk-service-page min-h-screen bg-slate-50">
+      <section className="kk-public-hero kk-service-hero bg-slate-950 px-4 py-14 text-white sm:py-20">
+        <div className="kk-public-hero-content mx-auto max-w-7xl">
           <button type="button" onClick={() => {
             if (service?.category) {
               const categoryRoute = `#services-category/${encodeURIComponent(service.category)}`;
@@ -96,9 +96,9 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
           {categoryServices.length > 0 ? (
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
               {categoryServices.map((item) => (
-                <article key={item.id} className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <article key={item.id} className="kk-service-card-detail flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                   {item.imageUrl ? (
-                    <img src={item.imageUrl} alt={item.name} loading="lazy" className="h-48 w-full object-cover" />
+                    <img src={item.imageUrl} alt={item.name} loading="lazy" className="kk-service-card-image h-48 w-full object-cover" />
                   ) : (
                     <div className="flex h-48 items-center justify-center bg-slate-100 text-sm text-slate-500">Project images can be shared during the enquiry.</div>
                   )}
@@ -166,7 +166,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
                   <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white text-sm text-slate-500">Project images can be shared during the enquiry.</div>
                 )}
                 {service.features.length > 0 && (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-6">
+                  <div className="kk-service-detail-block rounded-2xl border border-slate-200 bg-white p-6">
                     <h2 className="text-lg font-bold text-slate-900">Published service details</h2>
                     <ul className="mt-4 grid gap-3 sm:grid-cols-2">
                       {service.features.map((feature, index) => (
@@ -185,7 +185,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
                   ['Service Process', service.process],
                   ['Frequently Asked Questions', service.faqs],
                 ].filter(([, entries]) => Array.isArray(entries) && entries.length > 0).map(([heading, entries]) => (
-                  <section key={heading as string} className="rounded-2xl border border-slate-200 bg-white p-6">
+                  <section key={heading as string} className="kk-service-detail-block rounded-2xl border border-slate-200 bg-white p-6">
                     <h2 className="text-lg font-bold text-slate-900">{heading as string}</h2>
                     <ul className="mt-3 space-y-2">
                       {(entries as string[]).map((entry, index) => (
@@ -216,7 +216,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
             )}
           </div>
 
-          <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-4">
+          <aside className="kk-service-quote-panel h-fit rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-4">
             <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Quotation</p>
             <div className="mt-2 text-2xl font-black text-slate-900">{service ? servicePrice(service) : 'Price on Request'}</div>
             {service && !service.priceOnRequest && Number.isFinite(service.basePrice) && service.basePrice > 0 && service.unit && (

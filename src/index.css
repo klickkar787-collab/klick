@@ -238,3 +238,87 @@
     transition: none; transform: none;
   }
 }
+
+
+/* KlickKar public property and service pages: layered visuals, original behavior intact. */
+.kk-public-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-image:
+    radial-gradient(ellipse at 82% 18%, rgb(14 165 233 / 18%), transparent 34%),
+    radial-gradient(ellipse at 10% 92%, rgb(37 99 235 / 17%), transparent 38%);
+}
+.kk-public-hero::after {
+  position: absolute;
+  top: -9rem;
+  right: -5rem;
+  width: clamp(13rem, 28vw, 24rem);
+  aspect-ratio: 1;
+  border: 1px solid rgb(125 211 252 / 14%);
+  border-radius: 42% 58% 60% 40% / 44% 42% 58% 56%;
+  box-shadow: 0 0 60px rgb(14 165 233 / 10%);
+  content: "";
+  pointer-events: none;
+}
+.kk-public-hero-content { position: relative; z-index: 1; }
+.kk-property-toolbar {
+  border: 1px solid rgb(226 232 240 / 90%);
+  border-radius: 1.25rem;
+  padding: .75rem;
+  background: rgb(255 255 255 / 82%);
+  box-shadow: 0 10px 28px rgb(15 23 42 / 5%);
+}
+.kk-property-card,
+.kk-service-card-detail {
+  transform: translateZ(0);
+  transition: transform 280ms ease, box-shadow 280ms ease, border-color 280ms ease;
+}
+.kk-property-card-image,
+.kk-service-card-image {
+  transition: transform 420ms cubic-bezier(.2,.7,.2,1), filter 420ms ease;
+}
+.kk-property-dialog {
+  box-shadow: 0 30px 90px rgb(2 6 23 / 28%);
+}
+.kk-service-detail-block,
+.kk-service-quote-panel {
+  box-shadow: 0 9px 28px rgb(15 23 42 / 5%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .kk-property-card:hover,
+  .kk-service-card-detail:hover {
+    transform: translateY(-6px);
+    border-color: rgb(59 130 246 / 42%);
+    box-shadow: 0 22px 48px rgb(15 23 42 / 11%);
+  }
+  .kk-property-card:hover .kk-property-card-image,
+  .kk-service-card-detail:hover .kk-service-card-image {
+    transform: scale(1.035);
+    filter: saturate(1.06);
+  }
+  .kk-service-detail-block:hover,
+  .kk-service-quote-panel:hover {
+    box-shadow: 0 18px 38px rgb(15 23 42 / 8%);
+  }
+}
+@media (max-width: 640px) {
+  .kk-property-card,
+  .kk-service-card-detail,
+  .kk-service-detail-block,
+  .kk-service-quote-panel { transform: none; }
+  .kk-property-toolbar { padding: .625rem; }
+  .kk-public-hero::after { right: -10rem; top: -8rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kk-property-card,
+  .kk-property-card-image,
+  .kk-property-dialog,
+  .kk-service-card-detail,
+  .kk-service-card-image,
+  .kk-service-detail-block,
+  .kk-service-quote-panel {
+    transition: none;
+    transform: none;
+  }
+}

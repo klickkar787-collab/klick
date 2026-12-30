@@ -192,17 +192,17 @@ export const PropertyPage: React.FC = () => {
   const minVisitDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
   return (
-    <div className="bg-slate-50 min-h-[70vh]">
-      <section className="bg-slate-950 text-white px-4 py-14 sm:py-20">
-        <div className="max-w-7xl mx-auto">
+    <div className="kk-property-page bg-slate-50 min-h-[70vh]">
+      <section className="kk-public-hero kk-property-hero bg-slate-950 text-white px-4 py-14 sm:py-20">
+        <div className="kk-public-hero-content max-w-7xl mx-auto">
           <p className="text-amber-400 text-xs font-bold uppercase tracking-[0.2em]">KlickKar Real Estate</p>
           <h1 className="text-3xl sm:text-5xl font-black mt-3">Properties for Sale</h1>
           <p className="text-slate-300 max-w-2xl mt-4 text-sm sm:text-base">Residential, commercial, industrial, farmhouse aur agricultural property listings. Site inspection aur details ke liye enquiry bhejein.</p>
         </div>
       </section>
 
-      <section className="max-w-7xl mx-auto px-4 py-8 space-y-6">
-        <div className="flex flex-col lg:flex-row gap-4 lg:items-center lg:justify-between">
+      <section className="kk-property-content max-w-7xl mx-auto px-4 py-8 space-y-6">
+        <div className="kk-property-toolbar flex flex-col lg:flex-row gap-4 lg:items-center lg:justify-between">
           <div className="flex gap-2 overflow-x-auto pb-1">
             {CATEGORIES.map((item) => (
               <button key={item.value} type="button" onClick={() => selectPropertyCategory(item.value)} className={`shrink-0 px-3 py-2 rounded-full text-xs font-bold border ${category === item.value ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{item.label}</button>
@@ -241,8 +241,8 @@ export const PropertyPage: React.FC = () => {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
             {visible.map((property) => (
-              <article key={property.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-                {property.imageUrl ? <img src={property.imageUrl} alt={property.title} className="w-full h-52 object-cover" loading="lazy" /> : <div className="w-full h-52 bg-slate-100 flex items-center justify-center text-slate-400 text-xs">Image available on request</div>}
+              <article key={property.id} className="kk-property-card bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+                {property.imageUrl ? <img src={property.imageUrl} alt={property.title} className="kk-property-card-image w-full h-52 object-cover" loading="lazy" /> : <div className="w-full h-52 bg-slate-100 flex items-center justify-center text-slate-400 text-xs">Image available on request</div>}
                 <div className="p-5 space-y-3">
                   <div className="flex justify-between gap-2 items-center">
                     <span className="text-[10px] uppercase tracking-wide font-bold text-rose-700">{property.category}</span>
@@ -268,7 +268,7 @@ export const PropertyPage: React.FC = () => {
 
       {selected && (
         <div role="dialog" aria-modal="true" aria-labelledby="property-details-title" aria-describedby="property-details-description" className="fixed inset-0 z-[90] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center" onClick={() => setSelected(null)}>
-          <div ref={detailsDialogRef} tabIndex={-1} className="bg-white rounded-2xl w-full max-w-3xl p-5 sm:p-7 space-y-4" onClick={(event) => event.stopPropagation()}>
+          <div ref={detailsDialogRef} tabIndex={-1} className="kk-property-dialog bg-white rounded-2xl w-full max-w-3xl p-5 sm:p-7 space-y-4" onClick={(event) => event.stopPropagation()}>
             <div className="flex justify-between gap-3"><h2 id="property-details-title" className="text-xl font-black">{selected.title}</h2><button type="button" aria-label="Close property details" onClick={() => setSelected(null)} className="text-slate-500 font-bold">Close</button></div>
             {selected.imageUrl && <img src={selected.imageUrl} alt={selected.title} className="w-full max-h-80 object-cover rounded-xl" />}
             {selected.additionalImages?.length > 0 && <div className="grid grid-cols-3 gap-2">{selected.additionalImages.map((url, index) => <img key={`${url}-${index}`} src={url} alt={`${selected.title} — additional photo ${index + 1}`} className="w-full h-24 object-cover rounded-lg" loading="lazy" />)}</div>}
@@ -284,7 +284,7 @@ export const PropertyPage: React.FC = () => {
 
       {enquiry && (
         <div role="dialog" aria-modal="true" aria-labelledby="property-enquiry-title" aria-describedby="property-enquiry-description" className="fixed inset-0 z-[95] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center">
-          <div ref={enquiryDialogRef} tabIndex={-1} className="bg-white rounded-2xl w-full max-w-lg p-5 sm:p-7">
+          <div ref={enquiryDialogRef} tabIndex={-1} className="kk-property-dialog kk-property-enquiry-dialog bg-white rounded-2xl w-full max-w-lg p-5 sm:p-7">
             <div className="flex justify-between items-center gap-3 mb-4"><h2 id="property-enquiry-title" className="text-lg font-black">Property Enquiry</h2><button type="button" aria-label="Close property enquiry" onClick={() => !submitting && setEnquiry(null)} disabled={submitting} className="text-slate-500 font-bold disabled:opacity-50">Close</button></div>
             {success ? <div role="status" aria-live="polite" className="p-5 bg-emerald-50 text-emerald-800 rounded-xl text-sm font-semibold">Thank you. Aapki enquiry website par record ho gayi hai. KlickKar team ise Admin enquiry panel mein review kar sakti hai.</div> : (
               <form onSubmit={submitEnquiry} className="space-y-3">
