@@ -19,7 +19,7 @@ test('booking and payment overlays preserve their existing submit and checkout w
   assert.ok(payment.includes('paymentSessionId'));
 });
 
-test('receipt, invoice and quotation retain their printable content surfaces', () => {
+test('receipt, invoice and quotation retain their document output surfaces', () => {
   const receipt = read('../src/components/payment/ReceiptModal.tsx');
   const invoice = read('../src/components/invoicing/GSTInvoiceModal.tsx');
   const quotation = read('../src/components/invoicing/QuotationModal.tsx');
@@ -28,7 +28,7 @@ test('receipt, invoice and quotation retain their printable content surfaces', (
   assert.ok(receipt.includes('kk-receipt-dialog'));
   assert.ok(invoice.includes('print-only-container'));
   assert.ok(invoice.includes('kk-invoice-dialog'));
-  assert.ok(quotation.includes('print-only-container'));
+  assert.ok(quotation.includes('exportQuotationPDF(selectedQuotation)'));
   assert.ok(quotation.includes('kk-quotation-dialog'));
 });
 
