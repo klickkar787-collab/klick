@@ -867,3 +867,117 @@ test('Cashfree verification refuses a gateway-paid amount that exceeds the remai
     }
   }
 });
+
+test('Cashfree webhook verifies a signed success event and settles only after gateway order verification', async () => {
+  const envKeys = ['CASHFREE_ENABLED', 'CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY', 'CASHFREE_ENV', 'PUBLIC_APP_URL'] as const;
+  const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
+  const secret = 'sandbox-webhook-test-secret';
+  process.env.CASHFREE_ENABLED = 'true';
+  process.env.CASHFREE_APP_ID = 'sandbox-app-id';
+  process.env.CASHFREE_SECRET_KEY = secret;
+  process.env.CASHFREE_ENV = 'sandbox';
+  process.env.PUBLIC_APP_URL = 'https://klickkar-security-staging.onrender.com';
+
+  const originalFetch = globalThis.fetch;
+  const orderId = 'kk_1766000000000_abcdef0123456789';
+  const gatewayOrder = {
+    order_id: orderId,
+    order_status: 'PAID',
+    order_currency: 'INR',
+    order_amount: 125.5,
+  };
+  const timestamp = String(Date.now());
+  const webhookBody = Buffer.from(JSON.stringify({
+    type: 'PAYMENT_SUCCESS_WEBHOOK',
+    data: {
+      order: { order_id: orderId },
+      payment: { payment_status: 'SUCCESS', cf_payment_id: 'cf-payment-123' },
+    },
+  }));
+  const signature = createHmac('sha256', secret).update(timestamp).update(webhookBody).digest('base64');
+  let gatewayVerified = false;
+  let released = false;
+  const transaction: string[] = [];
+  const transactionValues: Array<unknown[] | undefined> = [];
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      transaction.push(sql);
+      transactionValues.push(values);
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+      if (sql.includes('SELECT p.id,p.invoice_id,p.booking_id,p.amount,p.status,p.metadata,i.total,i.payment_status')) {
+        assert.deepEqual(values, [orderId]);
+        return { rows: [{
+          id: 'payment-record-id',
+          invoice_id: 'invoice-id',
+          booking_id: null,
+          amount: '125.50',
+          status: 'Pending',
+          metadata: { cashfreeOrderId: orderId },
+          total: '125.50',
+          payment_status: 'Unpaid',
+        }] };
+      }
+      if (sql.includes('SELECT COALESCE(SUM(amount),0) AS paid')) {
+        return { rows: [{ paid: '0.00' }] };
+      }
+      if (sql.includes('UPDATE payment_records') || sql.includes('UPDATE invoices') || sql.includes('INSERT INTO audit_log')) {
+        assert.equal(gatewayVerified, true, 'database settlement must follow gateway order verification');
+        return { rows: [], rowCount: 1 };
+      }
+      throw new Error(`Unexpected webhook settlement query: ${sql}`);
+    },
+    release: () => { released = true; },
+  };
+  const pool = { connect: async () => client } as any;
+
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    if (String(input).startsWith('https://sandbox.cashfree.com/pg/orders/')) {
+      assert.equal(init?.method, 'GET');
+      assert.equal(init?.redirect, 'error');
+      gatewayVerified = true;
+      return { ok: true, json: async () => gatewayOrder } as Response;
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  const app = express();
+  app.use(express.json({
+    verify: (req, _res, buffer) => { (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer); },
+  }));
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start valid Cashfree webhook test server');
+
+  try {
+    const response = await originalFetch(`http://127.0.0.1:${address.port}/api/cashfree/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-webhook-timestamp': timestamp,
+        'x-webhook-signature': signature,
+      },
+      body: webhookBody,
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { received: true });
+    assert.equal(gatewayVerified, true, 'the webhook must fetch the canonical gateway order before settlement');
+    assert.equal(released, true, 'the settlement database connection must be released');
+    assert.ok(transaction.includes('BEGIN'));
+    assert.ok(transaction.some((sql) => sql.includes("UPDATE payment_records SET status='Paid'")));
+    assert.ok(transaction.some((sql) => sql.includes('UPDATE invoices SET payment_status=$2')));
+    assert.ok(transaction.some((sql) => sql.includes('INSERT INTO audit_log')));
+    assert.equal(transaction.at(-1), 'COMMIT');
+    const paymentUpdateIndex = transaction.findIndex((sql) => sql.includes("UPDATE payment_records SET status='Paid'"));
+    assert.equal(transactionValues[paymentUpdateIndex]?.[1], 'cf-payment-123');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    globalThis.fetch = originalFetch;
+    for (const key of envKeys) {
+      const value = previousEnv.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
