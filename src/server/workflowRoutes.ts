@@ -549,6 +549,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         `SELECT item->>'id' AS id,item->>'name' AS name,item->>'category' AS category
          FROM site_content c CROSS JOIN LATERAL jsonb_array_elements(c.content->'services') item
          WHERE c.content_key='public_bundle' AND c.is_public=true
+           AND COALESCE((item->>'published')::boolean, true) = true
            AND lower(item->>'name')=lower($1) AND lower(item->>'category')=lower($2) LIMIT 1`,
         [input.serviceName,input.serviceCategory]);
       if (!svc.rows[0]) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'The selected service is not configured in the database. Save the Services CMS before converting this lead.' }); }

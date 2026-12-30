@@ -2137,3 +2137,13 @@ test('admin manual payment rolls back payment and invoice updates when audit log
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('server-side lead conversion lookup excludes unpublished CMS drafts but keeps legacy services bookable', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const workflowRoutes = await readFile(new URL('../src/server/workflowRoutes.ts', import.meta.url), 'utf8');
+  assert.match(
+    workflowRoutes,
+    /WHERE c\.content_key='public_bundle' AND c\.is_public=true\s+AND COALESCE\(\(item->>'published'\)::boolean, true\) = true\s+AND lower\(item->>'name'\)=lower\(\$1\)/,
+  );
+});
