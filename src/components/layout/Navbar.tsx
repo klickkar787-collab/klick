@@ -668,7 +668,7 @@ export const Navbar: React.FC = () => {
       {activeNav !== 'portal' && activeNav !== 'customer-portal' && (
         <aside
           aria-label="Primary sidebar navigation"
-          className="fixed left-0 top-[13.5rem] z-30 hidden h-[calc(100dvh-13.5rem)] w-[17rem] flex-col overflow-y-auto overscroll-contain border-r border-slate-800 bg-slate-950 px-3 py-5 shadow-[8px_0_24px_rgba(15,23,42,0.12)] lg:flex"
+          className="fixed left-0 top-[13.5rem] z-30 hidden h-[calc(100dvh-13.5rem)] w-64 flex-col overflow-y-auto overscroll-contain border-r border-slate-800 bg-slate-950 px-3 py-5 shadow-[8px_0_24px_rgba(15,23,42,0.12)] lg:flex"
         >
           <div className="mb-5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-sky-300">Explore KlickKar</div>
