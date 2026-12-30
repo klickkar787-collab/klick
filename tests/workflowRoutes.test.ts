@@ -2109,6 +2109,7 @@ test('admin manual payment rolls back payment and invoice updates when audit log
         amount: 100,
         paymentMode: 'UPI',
         idempotencyKey: '723e4567-e89b-42d3-a456-426614174004',
+        status: 'Paid',
       }),
     });
     assert.equal(response.status, 503);
