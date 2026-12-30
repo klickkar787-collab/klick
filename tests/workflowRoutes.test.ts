@@ -2183,7 +2183,7 @@ test('authenticated provider snapshots expose only their profile and assigned bo
   const providerUserId = '423e4567-e89b-42d3-a456-426614174003';
   const providerId = '823e4567-e89b-42d3-a456-426614174007';
   const snapshot = {
-    bookings: [{ assigned_provider_id: providerId }],
+    bookings: [{ id: 'booking-1', assigned_provider_id: providerId }],
     quotations: [{ booking_id: 'booking-1' }],
     invoices: [],
     payments: [],
