@@ -10,7 +10,8 @@ export function assertWorkflowSnapshotScope(payload, role, userId) {
   if (role === 'provider') {
     assert.deepEqual(payload.invoices, [], 'Provider snapshots must not expose invoice collections.');
     assert.deepEqual(payload.payments, [], 'Provider snapshots must not expose payment collections.');
-    assert.ok(payload.providers.every((provider) => provider.user_id === userId), 'Provider snapshots must contain only the authenticated provider profile.');
+    assert.equal(payload.providers.length, 1, 'Provider snapshots must include exactly one active profile for the authenticated provider.');
+    assert.equal(payload.providers[0]?.user_id, userId, 'Provider snapshots must identify the authenticated provider profile.');
     const providerIds = new Set(payload.providers.map((provider) => provider.id));
     assert.ok(payload.bookings.every((booking) => providerIds.has(booking.assigned_provider_id)), 'Provider snapshots must contain only bookings assigned to that provider.');
     const providerBookingIds = new Set(payload.bookings.map((booking) => booking.id));
