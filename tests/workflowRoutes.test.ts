@@ -2198,7 +2198,13 @@ test('authenticated provider snapshots expose only their profile and assigned bo
   }, 'provider', providerUserId), /Provider quotations must belong/);
   assert.throws(() => assertWorkflowSnapshotScope({
     ...snapshot, providers: [{ id: providerId, user_id: 'other-user' }],
-  }, 'provider', providerUserId), /only the authenticated provider profile/);
+  }, 'provider', providerUserId), /authenticated provider/);
+  assert.throws(() => assertWorkflowSnapshotScope({
+    ...snapshot, providers: [],
+  }, 'provider', providerUserId), /exactly one active profile/);
+  assert.throws(() => assertWorkflowSnapshotScope({
+    ...snapshot, providers: [snapshot.providers[0], { id: 'duplicate-provider', user_id: providerUserId }],
+  }, 'provider', providerUserId), /exactly one active profile/);
   assert.throws(() => assertWorkflowSnapshotScope({
     ...snapshot, invoices: [{ id: 'invoice-1' }],
   }, 'provider', providerUserId), /must not expose invoice collections/);
