@@ -2017,3 +2017,110 @@ test('admin invoice payment-status changes persist, audit, and reject invoices w
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('admin manual payment rolls back payment and invoice updates when audit logging fails', async () => {
+  const adminRow = {
+    id: '523e4567-e89b-42d3-a456-426614174004',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: '+919876543212',
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const invoiceId = '123e4567-e89b-42d3-a456-426614174000';
+  const statements: string[] = [];
+  let released = false;
+  const client = {
+    query: async (sql: string) => {
+      const normalized = sql.trim();
+      statements.push(normalized);
+      if (normalized.includes('FROM payment_records p JOIN invoices i')) {
+        return { rows: [], rowCount: 0 };
+      }
+      if (normalized.startsWith('SELECT id,invoice_number,booking_id,total,payment_status,metadata FROM invoices')) {
+        return {
+          rows: [{
+            id: invoiceId,
+            invoice_number: 'KK-INV-TEST',
+            booking_id: null,
+            total: '500.00',
+            payment_status: 'Unpaid',
+            metadata: {},
+          }],
+          rowCount: 1,
+        };
+      }
+      if (normalized.includes("payment_mode='Cashfree'")) return { rows: [], rowCount: 0 };
+      if (normalized.startsWith('SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records')) {
+        return { rows: [{ paid: '0' }], rowCount: 1 };
+      }
+      if (normalized.startsWith('INSERT INTO payment_records')) {
+        return {
+          rows: [{
+            id: '623e4567-e89b-42d3-a456-426614174004',
+            receipt_number: 'KK-REC-TEST',
+            booking_id: null,
+            invoice_id: invoiceId,
+            amount: '100.00',
+            currency: 'INR',
+            payment_mode: 'UPI',
+            status: 'Paid',
+          }],
+          rowCount: 1,
+        };
+      }
+      if (normalized.startsWith('INSERT INTO audit_log')) {
+        throw new Error('audit storage unavailable');
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { released = true; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start manual payment audit failure test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/payments`, {
+      method: 'POST',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        invoiceId,
+        amount: 100,
+        paymentMode: 'UPI',
+        idempotencyKey: '723e4567-e89b-42d3-a456-426614174004',
+      }),
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'Unable to record payment.' });
+    assert.ok(statements.includes('BEGIN'));
+    assert.ok(statements.some((sql) => sql.startsWith('INSERT INTO payment_records')));
+    assert.ok(statements.some((sql) => sql.startsWith('UPDATE invoices SET payment_status')));
+    assert.ok(statements.some((sql) => sql.startsWith('INSERT INTO audit_log')));
+    assert.ok(statements.includes('ROLLBACK'));
+    assert.equal(statements.includes('COMMIT'), false);
+    assert.equal(released, true);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
