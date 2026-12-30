@@ -35,3 +35,16 @@ test('sidebar search reveals matching categories and matching subcategories imme
   assert.match(source, /child\.toLowerCase\(\)\.includes\(searchTerm\)/);
   assert.match(source, /categories\.length > 0 && !sidebarCollapsed/);
 });
+
+test('large site search is positioned beside the booking CTA and remains full-width on mobile', async () => {
+  const source = await readFile(new URL('../src/components/layout/Navbar.tsx', import.meta.url), 'utf8');
+  const searchIndex = source.indexOf('id="klickkar-site-search"');
+  const bookingIndex = source.indexOf('Book / Get Quote');
+  const searchLayout = source.slice(source.lastIndexOf('Large site-wide search', searchIndex), bookingIndex);
+  assert.ok(searchIndex >= 0 && bookingIndex > searchIndex, 'search must appear before the booking CTA in the main bar');
+  assert.match(searchLayout, /md:flex-1/);
+  assert.match(searchLayout, /order-3 w-full/);
+  assert.match(searchLayout, /h-14/);
+  assert.match(source, /flex min-h-24 flex-wrap items-center justify-between gap-3 py-3/);
+  assert.doesNotMatch(source, /border-t border-blue-100 bg-gradient-to-r from-blue-50 via-slate-50 to-cyan-50/);
+});
