@@ -43,6 +43,7 @@ import { acquireLeadConversionLock, assertLeadCanConvert, parseLeadBudgetAmount 
 import { addServiceWithinLimit, createUniqueServiceId, importServiceDraftsWithinLimit } from '../utils/serviceCatalogLimit';
 import { addOfferWithinLimit } from '../utils/offerCatalogLimit.ts';
 import { canManuallySetInvoiceStatus } from '../utils/invoicePaymentStatus.ts';
+import { exceedsOutstandingBalance } from '../utils/money.ts';
 
 const INITIAL_AI_SESSIONS: AIChatSession[] = [
   {
@@ -1396,12 +1397,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('The linked booking could not be found.');
     }
     if (isSettledPayment && linkedBooking && paymentData.totalBillAmount !== undefined) {
-      const alreadyPaid = linkedBooking.paidAmount || 0;
+      const alreadyPaid = linkedBooking.paidAmount ?? 0;
       if (!Number.isFinite(alreadyPaid) || alreadyPaid < 0) {
         throw new Error('The linked booking has an invalid paid balance.');
       }
-      const outstanding = Math.max(0, paymentData.totalBillAmount - alreadyPaid);
-      if (paymentData.amount > outstanding + 0.01) {
+      if (exceedsOutstandingBalance(paymentData.amount, paymentData.totalBillAmount, alreadyPaid)) {
         throw new Error('Payment exceeds the outstanding booking balance.');
       }
     }
@@ -1416,8 +1416,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!Number.isFinite(linkedInvoice.grandTotal) || linkedInvoice.grandTotal <= 0) {
         throw new Error('The linked invoice has an invalid total.');
       }
-      const outstanding = Math.max(0, linkedInvoice.grandTotal - (linkedInvoice.paidAmount || 0));
-      if (paymentData.amount > outstanding + 0.01) {
+      const alreadyPaid = linkedInvoice.paidAmount ?? 0;
+      if (exceedsOutstandingBalance(paymentData.amount, linkedInvoice.grandTotal, alreadyPaid)) {
         throw new Error('Payment exceeds the outstanding invoice balance.');
       }
     }
@@ -1546,8 +1546,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         throw new Error('The linked invoice could not be found.');
       }
       if (linkedInvoice) {
-        const outstanding = Math.max(0, linkedInvoice.grandTotal - (linkedInvoice.paidAmount || 0));
-        if (!Number.isFinite(linkedInvoice.grandTotal) || linkedInvoice.grandTotal <= 0 || payment.amount > outstanding + 0.01) {
+        const alreadyPaid = linkedInvoice.paidAmount ?? 0;
+        if (exceedsOutstandingBalance(payment.amount, linkedInvoice.grandTotal, alreadyPaid)) {
           throw new Error('Payment exceeds the outstanding invoice balance or the invoice total is invalid.');
         }
       }
@@ -1559,12 +1559,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         throw new Error('The linked booking could not be found.');
       }
       if (linkedBooking && payment.totalBillAmount !== undefined) {
-        const alreadyPaid = linkedBooking.paidAmount || 0;
+        const alreadyPaid = linkedBooking.paidAmount ?? 0;
         if (!Number.isFinite(alreadyPaid) || alreadyPaid < 0) {
           throw new Error('The linked booking has an invalid paid balance.');
         }
-        const outstanding = Math.max(0, payment.totalBillAmount - alreadyPaid);
-        if (payment.amount > outstanding + 0.01) {
+        if (exceedsOutstandingBalance(payment.amount, payment.totalBillAmount, alreadyPaid)) {
           throw new Error('Payment exceeds the outstanding booking balance.');
         }
       }

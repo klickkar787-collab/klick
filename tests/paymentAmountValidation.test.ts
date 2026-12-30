@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 import { validateManualPaymentAmount } from '../src/utils/paymentAmountValidation.ts';
 import { isCashOnSiteAvailable } from '../src/utils/cashOnSiteAvailability.ts';
+import { exceedsOutstandingBalance } from '../src/utils/money.ts';
 
 test('manual advance payments require at least ₹500 and cannot exceed the balance', () => {
   assert.equal(validateManualPaymentAmount(500, 2_000, 'Advance Payment'), null);
@@ -31,6 +32,23 @@ test('manual payment rejects non-finite, zero, negative and invalid balances', (
 test('manual payment compares amounts at paise precision', () => {
   assert.equal(validateManualPaymentAmount(500.01, 500.01, 'Advance Payment'), null);
   assert.match(validateManualPaymentAmount(500.02, 500.01, 'Advance Payment') || '', /cannot exceed/);
+});
+
+test('payment balance checks reject even a one-paise overpayment', () => {
+  assert.equal(exceedsOutstandingBalance(100, 1_000, 900), false);
+  assert.equal(exceedsOutstandingBalance(100.01, 1_000, 900), true);
+  assert.equal(exceedsOutstandingBalance(0.01, 1, 0.99), false);
+  assert.equal(exceedsOutstandingBalance(0.02, 1, 0.99), true);
+  assert.equal(exceedsOutstandingBalance(10, 100, 101), true);
+});
+
+test('local payment creation and confirmation use exact paise balance checks', async () => {
+  const source = await readFile(new URL('../src/context/AppContext.tsx', import.meta.url), 'utf8');
+  assert.match(source, /exceedsOutstandingBalance\(paymentData\.amount, paymentData\.totalBillAmount, alreadyPaid\)/);
+  assert.match(source, /exceedsOutstandingBalance\(paymentData\.amount, linkedInvoice\.grandTotal, alreadyPaid\)/);
+  assert.match(source, /exceedsOutstandingBalance\(payment\.amount, linkedInvoice\.grandTotal, alreadyPaid\)/);
+  assert.match(source, /exceedsOutstandingBalance\(payment\.amount, payment\.totalBillAmount, alreadyPaid\)/);
+  assert.doesNotMatch(source, /outstanding \+ 0\.01/);
 });
 
 test('payment modal resets invoice-specific form state for each new payment session', async () => {
