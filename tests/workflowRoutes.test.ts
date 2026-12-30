@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { assertWorkflowSnapshotScope } from '../scripts/staging-authenticated-readonly-assertions.mjs';
 import { canManuallySetInvoiceStatus } from '../src/utils/invoicePaymentStatus.ts';
 
 test('invoices with successful payments cannot be reset or cancelled manually', () => {
@@ -2146,4 +2147,51 @@ test('server-side lead conversion lookup excludes unpublished CMS drafts but kee
     workflowRoutes,
     /WHERE c\.content_key='public_bundle' AND c\.is_public=true\s+AND COALESCE\(\(item->>'published'\)::boolean, true\) = true\s+AND lower\(item->>'name'\)=lower\(\$1\)/,
   );
+});
+
+
+test('authenticated customer snapshots are constrained to the same account', () => {
+  const customerId = '323e4567-e89b-42d3-a456-426614174002';
+  const snapshot = {
+    bookings: [{ customer_user_id: customerId }],
+    quotations: [{ customer_user_id: customerId }],
+    invoices: [{ customer_user_id: customerId }],
+    payments: [{ invoice_id: null, customer_user_id: customerId }],
+    providers: [],
+  };
+  assert.doesNotThrow(() => assertWorkflowSnapshotScope(snapshot, 'customer', customerId));
+  assert.throws(() => assertWorkflowSnapshotScope({
+    ...snapshot, bookings: [{ customer_user_id: 'other-customer' }],
+  }, 'customer', customerId), /Customer bookings must belong/);
+  assert.throws(() => assertWorkflowSnapshotScope({
+    ...snapshot, providers: [{ id: 'provider-1' }],
+  }, 'customer', customerId), /must not expose the provider directory/);
+  assert.throws(() => assertWorkflowSnapshotScope({
+    ...snapshot, payments: [{ invoice_id: null, customer_user_id: 'other-customer' }],
+  }, 'customer', customerId), /Uninvoiced customer payments must belong/);
+});
+
+test('authenticated provider snapshots expose only their profile and assigned bookings', () => {
+  const providerUserId = '423e4567-e89b-42d3-a456-426614174003';
+  const providerId = '823e4567-e89b-42d3-a456-426614174007';
+  const snapshot = {
+    bookings: [{ assigned_provider_id: providerId }],
+    quotations: [{ booking_id: 'booking-1' }],
+    invoices: [],
+    payments: [],
+    providers: [{ id: providerId, user_id: providerUserId }],
+  };
+  assert.doesNotThrow(() => assertWorkflowSnapshotScope(snapshot, 'provider', providerUserId));
+  assert.throws(() => assertWorkflowSnapshotScope({
+    ...snapshot, bookings: [{ assigned_provider_id: 'other-provider' }],
+  }, 'provider', providerUserId), /only bookings assigned/);
+  assert.throws(() => assertWorkflowSnapshotScope({
+    ...snapshot, providers: [{ id: providerId, user_id: 'other-user' }],
+  }, 'provider', providerUserId), /only the authenticated provider profile/);
+  assert.throws(() => assertWorkflowSnapshotScope({
+    ...snapshot, invoices: [{ id: 'invoice-1' }],
+  }, 'provider', providerUserId), /must not expose invoice collections/);
+  assert.throws(() => assertWorkflowSnapshotScope({
+    ...snapshot, payments: [{ id: 'payment-1' }],
+  }, 'provider', providerUserId), /must not expose payment collections/);
 });
