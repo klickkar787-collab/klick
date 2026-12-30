@@ -101,7 +101,7 @@ try {
   assert.equal(await contactPhone.getAttribute('maxlength'), '16');
   assert.equal(await contactLocation.getAttribute('maxlength'), '240');
   assert.equal(await contactMessage.getAttribute('maxlength'), '2000');
-  assert.equal(await contactForm.evaluate((form) => (form as HTMLFormElement).checkValidity()), false,
+  assert.equal(await contactForm.evaluate((form) => form instanceof HTMLFormElement && form.checkValidity()), false,
     'Required contact details must be validated before submission.');
 
   await contactName.fill('Browser QA Check');
@@ -110,7 +110,7 @@ try {
   await contactMessage.fill('Read-only browser QA; this message is not submitted.');
   await contactService.selectOption({ label: 'KlickKar Industrial Property' });
   assert.equal(await contactService.inputValue(), 'KlickKar Industrial Property');
-  assert.equal(await contactForm.evaluate((form) => (form as HTMLFormElement).checkValidity()), true,
+  assert.equal(await contactForm.evaluate((form) => form instanceof HTMLFormElement && form.checkValidity()), true,
     'Complete valid contact details should satisfy browser form validation.');
 
   assert.deepEqual(pageErrors, [], 'No uncaught browser errors should occur during public navigation.');
