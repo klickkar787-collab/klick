@@ -60,6 +60,20 @@ test('customer Cashfree return verifies payment server-side before refreshing au
 });
 
 
+test('Cashfree SDK resolved errors are surfaced without treating payment as confirmed', async () => {
+  const { hasCashfreeCheckoutError } = await import('../src/utils/paymentDisplay.ts');
+  assert.equal(hasCashfreeCheckoutError({ error: { message: 'Checkout closed' } }), true);
+  assert.equal(hasCashfreeCheckoutError({ error: 'SDK error' }), true);
+  assert.equal(hasCashfreeCheckoutError({ redirect: true }), false);
+  assert.equal(hasCashfreeCheckoutError({ paymentDetails: { paymentMessage: 'Attempt completed' } }), false);
+  assert.equal(hasCashfreeCheckoutError(null), false);
+
+  const { readFile } = await import('node:fs/promises');
+  const paymentSource = await readFile(new URL('../src/components/payment/PaymentModal.tsx', import.meta.url), 'utf8');
+  assert.ok(paymentSource.includes('hasCashfreeCheckoutError(checkoutResult)'));
+  assert.ok(paymentSource.includes('KlickKar has not confirmed this payment.'));
+});
+
 test('corporate bank destination is shown only for bank-settled receipt payment modes', async () => {
   const { shouldShowCorporateBankDestination } = await import('../src/utils/paymentDisplay.ts');
   for (const mode of ['NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Bank Transfer (NEFT/RTGS)'] as const) {

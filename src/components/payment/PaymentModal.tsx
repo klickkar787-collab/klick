@@ -43,6 +43,7 @@ import { formatINR } from '../../utils/gstHelper';
 import { getFullPaymentInputMinimum } from '../../utils/money.ts';
 import { validateManualPaymentAmount } from '../../utils/paymentAmountValidation.ts';
 import { isCashOnSiteAvailable } from '../../utils/cashOnSiteAvailability.ts';
+import { hasCashfreeCheckoutError } from '../../utils/paymentDisplay.ts';
 import confetti from 'canvas-confetti';
 import {
   X,
@@ -171,7 +172,10 @@ export const PaymentModal: React.FC = () => {
         }
         const Cashfree = await loadCashfreeSdk();
         const cashfree = Cashfree({ mode: payload.environment });
-        await cashfree.checkout({ paymentSessionId: payload.paymentSessionId, redirectTarget: '_self' });
+        const checkoutResult = await cashfree.checkout({ paymentSessionId: payload.paymentSessionId, redirectTarget: '_self' });
+        if (hasCashfreeCheckoutError(checkoutResult)) {
+          setPaymentError('Cashfree checkout did not complete. KlickKar has not confirmed this payment. Refresh the invoice to check its status before retrying.');
+        }
       } catch (error) {
         setPaymentError(error instanceof Error ? error.message : 'Secure checkout could not be started.');
       } finally {
