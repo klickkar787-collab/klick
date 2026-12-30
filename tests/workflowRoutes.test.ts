@@ -839,6 +839,7 @@ test('custom invoice creation rolls back invoice records when audit logging fail
       if (normalized.startsWith('INSERT INTO invoices')) {
         return { rows: [{ id: '923e4567-e89b-42d3-a456-426614174008' }], rowCount: 1 };
       }
+      if (normalized.startsWith('UPDATE bookings SET payment_status')) return { rows: [], rowCount: 1 };
       if (normalized.startsWith('INSERT INTO audit_log')) {
         throw new Error('audit storage unavailable');
       }
@@ -2033,6 +2034,7 @@ test('admin manual payment rolls back payment and invoice updates when audit log
     last_login_at: null,
   };
   const invoiceId = '123e4567-e89b-42d3-a456-426614174000';
+  const bookingId = '223e4567-e89b-42d3-a456-426614174000';
   const statements: string[] = [];
   let released = false;
   const client = {
@@ -2047,7 +2049,7 @@ test('admin manual payment rolls back payment and invoice updates when audit log
           rows: [{
             id: invoiceId,
             invoice_number: 'KK-INV-TEST',
-            booking_id: null,
+            booking_id: bookingId,
             total: '500.00',
             payment_status: 'Unpaid',
             metadata: {},
@@ -2058,6 +2060,12 @@ test('admin manual payment rolls back payment and invoice updates when audit log
       if (normalized.includes("payment_mode='Cashfree'")) return { rows: [], rowCount: 0 };
       if (normalized.startsWith('SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records')) {
         return { rows: [{ paid: '0' }], rowCount: 1 };
+      }
+      if (normalized.startsWith('SELECT id FROM bookings WHERE id=$1 FOR UPDATE')) {
+        return { rows: [{ id: bookingId }], rowCount: 1 };
+      }
+      if (normalized.includes('FROM payment_records WHERE booking_id=$1') && normalized.includes('AS billed')) {
+        return { rows: [{ paid: '100.00', billed: '500.00' }], rowCount: 1 };
       }
       if (normalized.startsWith('INSERT INTO payment_records')) {
         return {
@@ -2117,7 +2125,11 @@ test('admin manual payment rolls back payment and invoice updates when audit log
     assert.ok(statements.includes('BEGIN'));
     assert.ok(statements.some((sql) => sql.startsWith('INSERT INTO payment_records')));
     assert.ok(statements.some((sql) => sql.startsWith('UPDATE invoices SET payment_status')));
+    assert.ok(statements.some((sql) => sql.startsWith('UPDATE bookings SET payment_status')));
     assert.ok(statements.some((sql) => sql.startsWith('INSERT INTO audit_log')));
+    const bookingLockIndex = statements.findIndex((sql) => sql.startsWith('SELECT id FROM bookings WHERE id=$1 FOR UPDATE'));
+    const bookingTotalsIndex = statements.findIndex((sql) => sql.includes('FROM payment_records WHERE booking_id=$1') && sql.includes('AS billed'));
+    assert.ok(bookingLockIndex >= 0 && bookingLockIndex < bookingTotalsIndex);
     assert.ok(statements.includes('ROLLBACK'));
     assert.equal(statements.includes('COMMIT'), false);
     assert.equal(released, true);
