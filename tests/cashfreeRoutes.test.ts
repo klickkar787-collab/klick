@@ -527,3 +527,130 @@ test('Cashfree verification hides another customer account payment order', async
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('Cashfree verification settles a gateway-confirmed paid order before returning Paid', async () => {
+  const envKeys = ['CASHFREE_ENABLED', 'CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY', 'CASHFREE_ENV', 'PUBLIC_APP_URL'] as const;
+  const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
+  process.env.CASHFREE_ENABLED = 'true';
+  process.env.CASHFREE_APP_ID = 'sandbox-app-id';
+  process.env.CASHFREE_SECRET_KEY = 'sandbox-test-secret';
+  process.env.CASHFREE_ENV = 'sandbox';
+  process.env.PUBLIC_APP_URL = 'https://klickkar-security-staging.onrender.com';
+
+  const originalFetch = globalThis.fetch;
+  const token = createSessionToken();
+  const customerId = '123e4567-e89b-42d3-a456-426614174000';
+  const orderId = 'kk_1766000000000_abcdef0123456789';
+  const user = {
+    id: customerId,
+    email: 'customer@example.com',
+    full_name: 'Test Customer',
+    phone: '9876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date(),
+    last_login_at: null,
+  };
+  const gatewayOrder = {
+    order_id: orderId,
+    order_status: 'PAID',
+    order_currency: 'INR',
+    order_amount: 125.5,
+  };
+  let gatewayVerified = false;
+  let released = false;
+  const transaction: string[] = [];
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      transaction.push(sql);
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+      if (sql.includes('SELECT p.id,p.invoice_id,p.booking_id,p.amount,p.status,p.metadata,i.total,i.payment_status')) {
+        assert.deepEqual(values, [orderId]);
+        return { rows: [{
+          id: 'payment-record-id',
+          invoice_id: 'invoice-id',
+          booking_id: null,
+          amount: '125.50',
+          status: 'Pending',
+          metadata: { cashfreeOrderId: orderId },
+          total: '125.50',
+          payment_status: 'Unpaid',
+        }] };
+      }
+      if (sql.includes('SELECT COALESCE(SUM(amount),0) AS paid')) return { rows: [{ paid: '0.00' }] };
+      if (sql.includes('UPDATE payment_records') || sql.includes('UPDATE invoices') || sql.includes('INSERT INTO audit_log')) {
+        assert.equal(gatewayVerified, true, 'database settlement must follow gateway verification');
+        return { rows: [], rowCount: 1 };
+      }
+      throw new Error(`Unexpected settlement query: ${sql}`);
+    },
+    release: () => { released = true; },
+  };
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM user_sessions s')) {
+        assert.equal(values?.[0], hashSessionToken(token));
+        return { rows: [user], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO rate_limit_counters')) return { rows: [{ hit_count: 1 }], rowCount: 1 };
+      if (sql.includes("p.metadata->>'cashfreeOrderId'")) {
+        assert.deepEqual(values, [orderId, customerId]);
+        return { rows: [{ id: 'payment-record-id' }], rowCount: 1 };
+      }
+      throw new Error(`Unexpected verification query: ${sql}`);
+    },
+    connect: async () => client,
+  } as any;
+
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (url.startsWith('https://sandbox.cashfree.com/pg/orders/')) {
+      assert.equal(init?.method, 'GET');
+      assert.equal(init?.redirect, 'error');
+      gatewayVerified = true;
+      return { ok: true, json: async () => gatewayOrder } as Response;
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cashfree verification server');
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await originalFetch(`${origin}/api/cashfree/verify/${orderId}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: origin,
+        Cookie: `${SESSION_COOKIE_NAME}=${token}`,
+      },
+      body: '{}',
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { orderId, status: 'Paid', verification: 'paid' });
+    assert.equal(gatewayVerified, true);
+    assert.equal(released, true, 'settlement transaction connection must be released');
+    assert.ok(transaction.includes('BEGIN'));
+    assert.ok(transaction.some((sql) => sql.includes("UPDATE payment_records SET status='Paid'")));
+    assert.ok(transaction.some((sql) => sql.includes('UPDATE invoices SET payment_status=$2')));
+    assert.ok(transaction.some((sql) => sql.includes('INSERT INTO audit_log')));
+    assert.equal(transaction.at(-1), 'COMMIT');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    globalThis.fetch = originalFetch;
+    for (const key of envKeys) {
+      const value = previousEnv.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
