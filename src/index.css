@@ -391,3 +391,10 @@
 /* KlickKar document dialogs retain the existing isolated print layouts. */
 .kk-receipt-dialog, .kk-invoice-dialog { box-shadow: 0 34px 100px rgb(2 6 23 / 34%), 0 4px 16px rgb(15 23 42 / 8%); }
 @media print { .kk-modal-backdrop, .kk-receipt-backdrop, .kk-invoice-backdrop { background: transparent !important; backdrop-filter: none !important; } }
+
+/* Quotation and support widgets: preserve the printable document and message handlers. */
+.kk-quotation-dialog { box-shadow: 0 34px 100px rgb(2 6 23 / 34%), 0 4px 16px rgb(15 23 42 / 8%); }
+.kk-contact-widget-panel { width: min(24rem, calc(100vw - 2rem)); box-shadow: 0 24px 72px rgb(2 6 23 / 22%); }
+.kk-contact-widget button:focus-visible { outline: 2px solid rgb(56 189 248 / 90%); outline-offset: 2px; }
+@media (max-width: 640px) { .kk-whatsapp-widget { right: 1rem; bottom: 1rem; } .kk-contact-widget-panel { width: min(24rem, calc(100vw - 2rem)); } }
+@media (prefers-reduced-motion: reduce) { .kk-contact-widget-panel, .kk-quotation-dialog { transition: none; } }
