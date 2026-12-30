@@ -5,17 +5,17 @@ import jsPDF from 'jspdf';
 import { exportInvoicePDF, exportQuotationPDF } from '../src/utils/pdfGenerator.ts';
 
 function captureGeneratedPdfPageCount(generate: () => void): number {
-  const prototype = jsPDF.prototype as unknown as { save: (...args: unknown[]) => unknown };
-  const originalSave = prototype.save;
+  const api = jsPDF.API as unknown as { save: (...args: unknown[]) => unknown };
+  const originalSave = api.save;
   let pageCount = 0;
-  prototype.save = function (this: jsPDF, ..._args: unknown[]) {
+  api.save = function (this: jsPDF, ..._args: unknown[]) {
     pageCount = this.getNumberOfPages();
     return this;
   };
   try {
     generate();
   } finally {
-    prototype.save = originalSave;
+    api.save = originalSave;
   }
   return pageCount;
 }
