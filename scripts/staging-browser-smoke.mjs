@@ -105,10 +105,17 @@ try {
     'Required contact details must be validated before submission.');
 
   await contactName.fill('Browser QA Check');
-  await contactPhone.fill('+91 98765 43210');
+  await contactPhone.fill('12345');
   await contactLocation.fill('Noida staging test');
-  await contactMessage.fill('Read-only browser QA; this message is not submitted.');
+  await contactMessage.fill('Read-only browser QA; invalid phone should be rejected before storage.');
   await contactService.selectOption({ label: 'KlickKar Industrial Property' });
+  assert.equal(await contactForm.evaluate((form) => form instanceof HTMLFormElement && form.checkValidity()), true,
+    'Contact form HTML constraints should pass so application-level phone validation is exercised.');
+  await contactForm.getByRole('button', { name: 'Send Direct Inquiry' }).click();
+  await contactForm.getByRole('alert').getByText(/valid 10-digit Indian mobile number/i).waitFor({ state: 'visible' });
+  assert.equal(await contactSection.getByRole('heading', { name: 'Enquiry Submitted Successfully' }).count(), 0,
+    'Invalid contact phone must be rejected before an enquiry is stored.');
+  await contactPhone.fill('+91 98765 43210');
   assert.equal(await contactService.inputValue(), 'KlickKar Industrial Property');
   assert.equal(await contactForm.evaluate((form) => form instanceof HTMLFormElement && form.checkValidity()), true,
     'Complete valid contact details should satisfy browser form validation.');
@@ -134,9 +141,16 @@ try {
     'Booking enquiry must require customer name, phone and site address before submission.');
 
   await bookingName.fill('Browser QA Check');
-  await bookingPhone.fill('+91 98765 43210');
+  await bookingPhone.fill('12345');
   await bookingAddress.fill('Noida staging test address');
-  await bookingDescription.fill('Read-only browser QA; this request is not submitted.');
+  await bookingDescription.fill('Read-only browser QA; invalid phone should be rejected before storage.');
+  assert.equal(await bookingForm.evaluate((form) => form instanceof HTMLFormElement && form.checkValidity()), true,
+    'Booking form HTML constraints should pass so application-level phone validation is exercised.');
+  await bookingForm.getByRole('button', { name: 'Submit Enquiry' }).click();
+  await bookingForm.getByRole('alert').getByText(/valid 10-digit Indian mobile number/i).waitFor({ state: 'visible' });
+  assert.equal(await bookingDialog.getByText(/Enquiry Received Successfully/).count(), 0,
+    'Invalid booking phone must be rejected before an enquiry is stored.');
+  await bookingPhone.fill('+91 98765 43210');
   assert.equal(await bookingForm.evaluate((form) => form instanceof HTMLFormElement && form.checkValidity()), true,
     'Complete booking enquiry details should satisfy browser form validation.');
   console.log('PASS Book Now: quotation modal, required fields and input limits without submitting a booking');
