@@ -48,7 +48,14 @@ try {
 
   const desktopContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const desktop = await desktopContext.newPage();
+  const leadSubmissionRequests = [];
   desktop.on('pageerror', (error) => pageErrors.push(error.message));
+  desktop.on('request', (request) => {
+    const requestUrl = new URL(request.url());
+    if (request.method() === 'POST' && requestUrl.pathname === '/api/properties/contact-leads') {
+      leadSubmissionRequests.push(request.url());
+    }
+  });
   await desktop.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
   const sidebar = desktop.locator('#klickkar-primary-sidebar');
   await sidebar.waitFor({ state: 'attached' });
@@ -115,6 +122,8 @@ try {
   await contactForm.getByRole('alert').getByText(/valid 10-digit Indian mobile number/i).waitFor({ state: 'visible' });
   assert.equal(await contactSection.getByRole('heading', { name: 'Enquiry Submitted Successfully' }).count(), 0,
     'Invalid contact phone must be rejected before an enquiry is stored.');
+  assert.equal(leadSubmissionRequests.length, 0,
+    'Invalid Contact Us phone must not POST to the contact-leads API.');
   await contactPhone.fill('+91 98765 43210');
   assert.equal(await contactService.inputValue(), 'KlickKar Industrial Property');
   assert.equal(await contactForm.evaluate((form) => form instanceof HTMLFormElement && form.checkValidity()), true,
@@ -150,6 +159,8 @@ try {
   await bookingForm.getByRole('alert').getByText(/valid 10-digit Indian mobile number/i).waitFor({ state: 'visible' });
   assert.equal(await bookingDialog.getByText(/Enquiry Received Successfully/).count(), 0,
     'Invalid booking phone must be rejected before an enquiry is stored.');
+  assert.equal(leadSubmissionRequests.length, 0,
+    'Invalid Book Now phone must not POST to the contact-leads API.');
   await bookingPhone.fill('+91 98765 43210');
   assert.equal(await bookingForm.evaluate((form) => form instanceof HTMLFormElement && form.checkValidity()), true,
     'Complete booking enquiry details should satisfy browser form validation.');
@@ -157,6 +168,9 @@ try {
   await bookingDialog.getByRole('button', { name: 'Close quotation enquiry' }).click();
   await bookingDialog.waitFor({ state: 'detached' });
 
+  assert.equal(leadSubmissionRequests.length, 0,
+    'No contact-leads API write may occur during invalid-phone browser validation.');
+  console.log('PASS invalid mobile guard: Contact Us and Book Now rejected before any contact-leads API POST');
   assert.deepEqual(pageErrors, [], 'No uncaught browser errors should occur during public navigation.');
   console.log('PASS mobile: hamburger, Our Services page, sticky Login/Book CTA, Escape close');
   console.log('PASS desktop: sidebar collapse and expand');
