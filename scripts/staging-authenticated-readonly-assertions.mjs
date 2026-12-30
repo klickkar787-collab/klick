@@ -13,6 +13,8 @@ export function assertWorkflowSnapshotScope(payload, role, userId) {
     assert.ok(payload.providers.every((provider) => provider.user_id === userId), 'Provider snapshots must contain only the authenticated provider profile.');
     const providerIds = new Set(payload.providers.map((provider) => provider.id));
     assert.ok(payload.bookings.every((booking) => providerIds.has(booking.assigned_provider_id)), 'Provider snapshots must contain only bookings assigned to that provider.');
+    const providerBookingIds = new Set(payload.bookings.map((booking) => booking.id));
+    assert.ok(payload.quotations.every((quotation) => providerBookingIds.has(quotation.booking_id)), 'Provider quotations must belong to bookings assigned to that provider.');
   }
 
   if (role === 'customer') {
@@ -20,6 +22,9 @@ export function assertWorkflowSnapshotScope(payload, role, userId) {
     for (const collection of ['bookings', 'quotations', 'invoices']) {
       assert.ok(payload[collection].every((record) => record.customer_user_id === userId), `Customer ${collection} must belong to the authenticated account.`);
     }
-    assert.ok(payload.payments.every((payment) => payment.invoice_id !== null || payment.customer_user_id === userId), 'Uninvoiced customer payments must belong to the authenticated account.');
+    const customerInvoiceIds = new Set(payload.invoices.map((invoice) => invoice.id));
+    assert.ok(payload.payments.every((payment) => payment.invoice_id
+      ? customerInvoiceIds.has(payment.invoice_id)
+      : payment.customer_user_id === userId), 'Customer payments must be linked to an owned invoice or belong directly to the authenticated account.');
   }
 }
