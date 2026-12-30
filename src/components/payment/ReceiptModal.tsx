@@ -80,7 +80,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
         </div>
 
         {/* Printable Receipt Body */}
-        <div id="payment-receipt-print-area" className="p-6 sm:p-8 space-y-6 bg-white text-slate-800 text-xs">
+        <div id="payment-receipt-print-area" className="print-only-container p-6 sm:p-8 space-y-6 bg-white text-slate-800 text-xs">
           {/* Company & Receipt Header */}
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b-2 border-slate-800">
             <div>

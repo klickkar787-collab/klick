@@ -19,6 +19,20 @@ test('invoice GST display classification follows validated place of supply, incl
 });
 
 
+test('invoice and receipt print actions isolate the printable document from the app UI', async () => {
+  const [styles, invoice, receipt] = await Promise.all([
+    readFile(new URL('../src/index.css', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/invoicing/GSTInvoiceModal.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/payment/ReceiptModal.tsx', import.meta.url), 'utf8'),
+  ]);
+
+  assert.match(styles, /body \*\s*\{\s*visibility: hidden !important;/);
+  assert.match(styles, /\.print-only-container,\s*\.print-only-container \*\s*\{\s*visibility: visible !important;/);
+  assert.match(styles, /\.print-only-container\s*\{[\s\S]*?position: fixed !important;/);
+  assert.match(invoice, /id="printable-invoice"\s+className="print-only-container"/);
+  assert.match(receipt, /id="payment-receipt-print-area" className="print-only-container/);
+});
+
 test('invoice modal uses the same validated GST classification as the PDF', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../src/components/invoicing/GSTInvoiceModal.tsx', import.meta.url), 'utf8');

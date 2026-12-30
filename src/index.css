@@ -8,21 +8,43 @@
 
 /* Print styling for GST Invoices and Quotations */
 @media print {
+  @page {
+    margin: 12mm;
+  }
+
   body {
     background: white !important;
     color: #0f172a !important;
   }
-  
+
+  body * {
+    visibility: hidden !important;
+  }
+
   header, nav, footer, .no-print, button, .whatsapp-widget, .telegram-modal {
     display: none !important;
   }
 
+  .print-only-container,
+  .print-only-container * {
+    visibility: visible !important;
+  }
+
   .print-only-container {
     display: block !important;
-    position: static !important;
+    position: fixed !important;
+    inset: 0 !important;
     width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    background: white !important;
+    color: #0f172a !important;
     box-shadow: none !important;
     border: none !important;
+    border-radius: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
   }

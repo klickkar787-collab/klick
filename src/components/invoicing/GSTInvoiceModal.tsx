@@ -129,6 +129,7 @@ export const GSTInvoiceModal: React.FC = () => {
         <div className="flex-1 overflow-y-auto p-6 sm:p-10 bg-slate-100 print:bg-white print:p-0">
           <div
             id="printable-invoice"
+            className="print-only-container"
             ref={printRef}
             className="bg-white p-8 sm:p-12 shadow-md rounded-xl border border-slate-200 print:shadow-none print:border-none print:p-0 text-slate-800 max-w-3xl mx-auto"
           >
