@@ -1270,3 +1270,83 @@ test('admin user creation rejects overlong profile fields before opening a trans
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test('admin user list serializes only allowlisted public account fields', async () => {
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'auth-password-hash-must-not-leak',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const listedUser = {
+    id: adminId,
+    email: 'provider@example.test',
+    full_name: 'Test Provider',
+    phone: '+919876543210',
+    company_name: 'Example Services',
+    role: 'provider',
+    status: 'active',
+    created_at: new Date('2026-12-17T00:00:00.000Z'),
+    last_login_at: new Date('2026-12-19T10:30:00.000Z'),
+    password_hash: 'list-password-hash-must-not-leak',
+    passwordHash: 'camel-password-hash-must-not-leak',
+    session_token: 'session-token-must-not-leak',
+    sessionToken: 'camel-session-token-must-not-leak',
+  };
+  const statements: string[] = [];
+  const pool = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes('FROM user_sessions')) return { rows: [adminRow] };
+      if (sql.includes('FROM user_accounts')) return { rows: [listedUser] };
+      throw new Error('Unexpected admin user-list query');
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/admin/users`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const body = await response.text();
+    assert.deepEqual(JSON.parse(body), {
+      users: [{
+        id: adminId,
+        email: 'provider@example.test',
+        name: 'Test Provider',
+        phone: '+919876543210',
+        companyName: 'Example Services',
+        role: 'provider',
+        status: 'Active',
+        createdAt: '2026-12-17',
+        lastLogin: '2026-12-19T10:30:00.000Z',
+      }],
+    });
+    for (const secret of [
+      'auth-password-hash-must-not-leak',
+      'list-password-hash-must-not-leak',
+      'camel-password-hash-must-not-leak',
+      'session-token-must-not-leak',
+      'camel-session-token-must-not-leak',
+    ]) assert.equal(body.includes(secret), false, `Admin user list must not expose ${secret}`);
+    assert.match(statements.find((sql) => sql.includes('FROM user_accounts')) || '',
+      /SELECT id, email, full_name, phone, company_name, role, status, created_at, last_login_at/i);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
