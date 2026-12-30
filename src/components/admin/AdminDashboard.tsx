@@ -80,6 +80,7 @@ const getDefaultOfferExpiryDate = (): string => {
 export const AdminDashboard: React.FC = () => {
   const {
     currentUser,
+    cmsLoaded,
     cmsSaveStatus,
     cmsSaveError,
     retryCmsSave,
@@ -1235,8 +1236,17 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
+      {!cmsLoaded && ['services', 'gallery', 'content_offers'].includes(activeTab) && (
+        <div role={cmsSaveStatus === 'error' ? 'alert' : 'status'} aria-live="polite" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>{cmsSaveStatus === 'error' ? (cmsSaveError || 'Website content could not be loaded. Your edits are paused to prevent overwriting unsaved changes.') : 'Loading the latest shared website content. Editing will be available once it finishes.'}</span>
+            {cmsSaveStatus === 'error' && <button type="button" onClick={retryCmsSave} className="rounded-lg border border-amber-400 px-3 py-1.5 text-xs font-bold hover:bg-amber-100">Retry CMS load</button>}
+          </div>
+        </div>
+      )}
+
       {/* TAB 2: SERVICES CMS */}
-      {activeTab === 'services' && (
+      {cmsLoaded && activeTab === 'services' && (
         <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
@@ -1342,7 +1352,7 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'gallery' && (
+      {cmsLoaded && activeTab === 'gallery' && (
         <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
@@ -1418,7 +1428,7 @@ export const AdminDashboard: React.FC = () => {
       )}
 
       {/* TAB 3: WEBSITE CONTENT & OFFERS CMS */}
-      {activeTab === 'content_offers' && (
+      {cmsLoaded && activeTab === 'content_offers' && (
         <div className="space-y-6">
           {/* Website Content Editor */}
           <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
