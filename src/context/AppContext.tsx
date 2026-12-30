@@ -41,6 +41,7 @@ import { sanitizeLocalPreviewLeads } from '../utils/leadPreview';
 import { resolveAssignableProvider } from '../utils/providerAssignment';
 import { acquireLeadConversionLock, assertLeadCanConvert, parseLeadBudgetAmount } from '../utils/leadConversion';
 import { addServiceWithinLimit, createUniqueServiceId, importServiceDraftsWithinLimit } from '../utils/serviceCatalogLimit';
+import { findLeadConversionService } from '../utils/publicServices.ts';
 import { addOfferWithinLimit } from '../utils/offerCatalogLimit.ts';
 import { canManuallySetInvoiceStatus } from '../utils/invoicePaymentStatus.ts';
 import { exceedsOutstandingBalance } from '../utils/money.ts';
@@ -2193,11 +2194,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('Add the required service to this lead before converting it.');
     }
 
-    const matchedService = services.find(
-      (s) =>
-        s.name.toLowerCase().includes(serviceRequirement) ||
-        s.category.toLowerCase().includes(serviceRequirement)
-    );
+    const matchedService = findLeadConversionService(services, serviceRequirement);
     if (!matchedService) {
       throw new Error('No matching service is configured for this lead. Map the lead to a service before converting it.');
     }

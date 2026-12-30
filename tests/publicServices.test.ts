@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { getPublicBookableServices, resolveBookableServiceId } from '../src/utils/publicServices.ts';
+import { findLeadConversionService, getPublicBookableServices, resolveBookableServiceId } from '../src/utils/publicServices.ts';
 
 const services = [
   { id: 'published-a', published: true },
@@ -31,4 +31,15 @@ test('booking selection falls back to the first public service when both selecti
 
 test('booking selection uses general enquiry when no public services exist', () => {
   assert.equal(resolveBookableServiceId([{ id: 'hidden', published: false }], 'hidden', 'hidden'), 'general');
+});
+
+test('lead conversion matches only public services and prefers an exact service name', () => {
+  const catalogue = [
+    { id: 'draft-exact', name: 'Sliding Gate Motor', category: 'Automation', published: false },
+    { id: 'public-category-match', name: 'Gate Fabrication', category: 'Sliding Gate Motor', published: true },
+    { id: 'public-exact', name: 'Sliding Gate Motor', category: 'Automation', published: true },
+  ];
+  assert.equal(findLeadConversionService(catalogue, 'Sliding Gate Motor')?.id, 'public-exact');
+  assert.equal(findLeadConversionService(catalogue, 'Gate Fabrication')?.id, 'public-category-match');
+  assert.equal(findLeadConversionService(catalogue, 'unconfigured') , undefined);
 });
