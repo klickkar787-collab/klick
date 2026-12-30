@@ -125,3 +125,23 @@ test('readiness caches a failed database probe briefly, then retries after the T
     Date.now = originalNow;
   }
 });
+
+test('readiness performs its first database check when the clock starts at zero', async () => {
+  const originalNow = Date.now;
+  let calls = 0;
+  Date.now = () => 0;
+  try {
+    const handler = createReadinessHandler(async () => {
+      calls += 1;
+      return true;
+    });
+
+    const first = await invoke(handler);
+    const cached = await invoke(handler);
+    assert.equal(first.statusCode, 200);
+    assert.equal(cached.statusCode, 200);
+    assert.equal(calls, 1, 'the first probe must not mistake the uninitialized cache for a cached failure');
+  } finally {
+    Date.now = originalNow;
+  }
+});
