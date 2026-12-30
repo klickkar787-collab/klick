@@ -64,7 +64,6 @@ try {
     '/api/admin/users',
     '/api/admin/settings',
     '/api/admin/system/database-target',
-    '/api/cms',
     '/api/properties/admin',
   ];
   const protectedResponses = await desktop.evaluate(async (routes) => Promise.all(
@@ -86,7 +85,24 @@ try {
     assert.equal(response.cacheControl, 'no-store',
       `Unauthenticated response from ${response.route} must not be cached.`);
   }
-  console.log('PASS staging authorization: admin, CMS and property-admin read endpoints reject unauthenticated requests');
+  const cmsWriteResponse = await desktop.evaluate(async () => {
+    const response = await fetch('/api/cms', {
+      method: 'PUT',
+      credentials: 'omit',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bundle: {} }),
+    });
+    return {
+      status: response.status,
+      cacheControl: response.headers.get('cache-control'),
+    };
+  });
+  assert.equal(cmsWriteResponse.status, 401,
+    'Unauthenticated CMS writes must be rejected before input validation or database access.');
+  assert.equal(cmsWriteResponse.cacheControl, 'no-store',
+    'Unauthenticated CMS write responses must not be cached.');
+  console.log('PASS staging authorization: admin and property-admin reads plus CMS writes reject unauthenticated requests');
 
   const sidebar = desktop.locator('#klickkar-primary-sidebar');
   await sidebar.waitFor({ state: 'attached' });
