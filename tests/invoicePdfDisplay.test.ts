@@ -26,6 +26,19 @@ test('PDF row pagination handles empty and short documents without creating blan
   assert.deepEqual(paginatePdfItems(shortItems, 104, 34, 10, 190), [shortItems]);
 });
 
+test('invoice and quotation PDF renderers apply their pagination plans with continuation headers', async () => {
+  const source = await readFile(new URL('../src/utils/pdfGenerator.ts', import.meta.url), 'utf8');
+
+  assert.ok(source.includes('paginatePdfItems(invoice.items, 104, 34, 10, 190)'));
+  assert.ok(source.includes('paginatePdfItems(quote.items, 96, 34, 10, 200)'));
+  assert.ok(source.includes('if (pageIndex > 0) doc.addPage();'));
+  assert.ok(source.includes('drawInvoiceItemsHeader(pageIndex > 0);'));
+  assert.ok(source.includes('drawQuotationItemsHeader(pageIndex > 0);'));
+  assert.ok(source.includes('TAX INVOICE (CONTINUED)'));
+  assert.ok(source.includes('QUOTATION (CONTINUED)'));
+});
+
+
 test('invoice PDF does not assume Uttar Pradesh as the place of supply when missing', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../src/utils/pdfGenerator.ts', import.meta.url), 'utf8');
