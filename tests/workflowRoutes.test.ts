@@ -2168,7 +2168,15 @@ test('authenticated customer snapshots are constrained to the same account', () 
   }, 'customer', customerId), /must not expose the provider directory/);
   assert.throws(() => assertWorkflowSnapshotScope({
     ...snapshot, payments: [{ invoice_id: null, customer_user_id: 'other-customer' }],
-  }, 'customer', customerId), /Uninvoiced customer payments must belong/);
+  }, 'customer', customerId), /Customer payments must be linked/);
+  assert.throws(() => assertWorkflowSnapshotScope({
+    ...snapshot, payments: [{ invoice_id: 'invoice-owned-by-another-customer', customer_user_id: customerId }],
+  }, 'customer', customerId), /Customer payments must be linked/);
+  assert.doesNotThrow(() => assertWorkflowSnapshotScope({
+    ...snapshot,
+    invoices: [{ id: 'customer-invoice-1', customer_user_id: customerId }],
+    payments: [{ invoice_id: 'customer-invoice-1', customer_user_id: null }],
+  }, 'customer', customerId));
 });
 
 test('authenticated provider snapshots expose only their profile and assigned bookings', () => {
@@ -2185,6 +2193,9 @@ test('authenticated provider snapshots expose only their profile and assigned bo
   assert.throws(() => assertWorkflowSnapshotScope({
     ...snapshot, bookings: [{ assigned_provider_id: 'other-provider' }],
   }, 'provider', providerUserId), /only bookings assigned/);
+  assert.throws(() => assertWorkflowSnapshotScope({
+    ...snapshot, quotations: [{ booking_id: 'booking-owned-by-another-provider' }],
+  }, 'provider', providerUserId), /Provider quotations must belong/);
   assert.throws(() => assertWorkflowSnapshotScope({
     ...snapshot, providers: [{ id: providerId, user_id: 'other-user' }],
   }, 'provider', providerUserId), /only the authenticated provider profile/);
