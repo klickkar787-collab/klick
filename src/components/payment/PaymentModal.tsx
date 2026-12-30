@@ -236,15 +236,15 @@ export const PaymentModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div className="kk-modal-backdrop kk-payment-backdrop fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="payment-modal-title"
-        className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-4 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col"
+        className="kk-modal-dialog kk-payment-dialog bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-4 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col"
       >
         {/* Header */}
-        <div className="bg-slate-900 text-white p-5 sm:p-6 flex items-center justify-between shrink-0">
+        <div className="kk-modal-header kk-payment-header bg-slate-900 text-white p-5 sm:p-6 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-emerald-600 rounded-xl">
               <CreditCard className="w-6 h-6 text-white" />

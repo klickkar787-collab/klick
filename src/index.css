@@ -379,3 +379,11 @@
   .kk-login-dialog,
   .kk-footer-panel { transition: none; transform: none; }
 }
+
+
+/* KlickKar booking and payment overlays. */
+.kk-modal-backdrop { backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); }
+.kk-modal-dialog { box-shadow: 0 34px 100px rgb(2 6 23 / 34%), 0 4px 16px rgb(15 23 42 / 8%); }
+.kk-modal-header { position: relative; isolation: isolate; box-shadow: inset 0 -1px 0 rgb(255 255 255 / 8%); }
+.kk-modal-header::after { position: absolute; top: 0; right: 0; width: 38%; height: 100%; background: linear-gradient(110deg, transparent, rgb(56 189 248 / 8%)); content: ""; pointer-events: none; }
+.kk-modal-dialog button:focus-visible, .kk-modal-dialog input:focus-visible, .kk-modal-dialog select:focus-visible, .kk-modal-dialog textarea:focus-visible { outline: 2px solid rgb(56 189 248 / 90%); outline-offset: 2px; }
