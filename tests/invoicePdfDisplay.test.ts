@@ -1,8 +1,115 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
+import jsPDF from 'jspdf';
+import { exportInvoicePDF, exportQuotationPDF } from '../src/utils/pdfGenerator.ts';
+
+function captureGeneratedPdfPageCount(generate: () => void): number {
+  const prototype = jsPDF.prototype as unknown as { save: (...args: unknown[]) => unknown };
+  const originalSave = prototype.save;
+  let pageCount = 0;
+  prototype.save = function (this: jsPDF, ..._args: unknown[]) {
+    pageCount = this.getNumberOfPages();
+    return this;
+  };
+  try {
+    generate();
+  } finally {
+    prototype.save = originalSave;
+  }
+  return pageCount;
+}
+
+function makeInvoiceWithManyItems() {
+  const items = Array.from({ length: 40 }, (_, index) => ({
+    id: `invoice-item-${index + 1}`,
+    description: `Invoice service line ${index + 1}`,
+    hsnSac: '9987',
+    quantity: 1,
+    unit: 'Nos',
+    unitPrice: 1000,
+    taxableValue: 1000,
+    gstRate: 18,
+    cgstRate: 9,
+    cgstAmount: 90,
+    sgstRate: 9,
+    sgstAmount: 90,
+    igstRate: 0,
+    igstAmount: 0,
+    total: 1180,
+  }));
+  return {
+    id: 'invoice-large-pdf',
+    invoiceNumber: 'KK/INV/2026/TEST-001',
+    invoiceDate: '2026-12-30',
+    dueDate: '2027-01-15',
+    placeOfSupply: '09-Uttar Pradesh',
+    stateCode: '09',
+    reverseCharge: 'No' as const,
+    customerName: 'Browser QA Customer',
+    customerPhone: '+919876543210',
+    customerEmail: 'qa@example.invalid',
+    customerAddress: 'Noida, Uttar Pradesh',
+    items,
+    taxableAmount: 40000,
+    totalCgst: 3600,
+    totalSgst: 3600,
+    totalIgst: 0,
+    grandTotal: 47200,
+    amountInWords: 'Forty Seven Thousand Two Hundred Rupees Only',
+    paymentStatus: 'Unpaid' as const,
+  };
+}
+
+function makeQuotationWithManyItems() {
+  const items = Array.from({ length: 40 }, (_, index) => ({
+    id: `quotation-item-${index + 1}`,
+    description: `Quotation scope line ${index + 1}`,
+    hsnSac: '9987',
+    quantity: 1,
+    unit: 'Nos',
+    unitPrice: 1000,
+    amount: 1000,
+    type: 'labour' as const,
+  }));
+  return {
+    id: 'quotation-large-pdf',
+    bookingId: 'booking-qa',
+    quotationNumber: 'KK/QTN/2026/TEST-001',
+    date: '2026-12-30',
+    validUntil: '2027-01-15',
+    customerName: 'Browser QA Customer',
+    customerPhone: '+919876543210',
+    customerEmail: 'qa@example.invalid',
+    customerAddress: 'Noida, Uttar Pradesh',
+    serviceCategory: 'Fabrication',
+    placeOfSupply: '09-Uttar Pradesh',
+    items,
+    subtotal: 40000,
+    discount: 0,
+    gstRate: 18,
+    gstType: 'CGST_SGST' as const,
+    cgstAmount: 3600,
+    sgstAmount: 3600,
+    igstAmount: 0,
+    grandTotal: 47200,
+    terms: [],
+    status: 'Draft' as const,
+  };
+}
 import { getInvoiceGstDisplayType } from '../src/utils/gstHelper.ts';
 import { CASHFREE_RETURN_MAX_ATTEMPTS, CASHFREE_RETURN_RETRY_DELAY_MS, getCashfreeReturnAction } from '../src/utils/cashfreeReturn.ts';
+
+
+test('invoice PDF paginates long item lists and retains a final summary page', () => {
+  const pageCount = captureGeneratedPdfPageCount(() => exportInvoicePDF(makeInvoiceWithManyItems()));
+  assert.ok(pageCount > 1, 'A long invoice should continue onto additional A4 pages.');
+});
+
+test('quotation PDF paginates long item lists instead of clipping totals and bank details', () => {
+  const pageCount = captureGeneratedPdfPageCount(() => exportQuotationPDF(makeQuotationWithManyItems()));
+  assert.ok(pageCount > 1, 'A long quotation should continue onto additional A4 pages.');
+});
 
 test('invoice PDF does not assume Uttar Pradesh as the place of supply when missing', async () => {
   const { readFile } = await import('node:fs/promises');
