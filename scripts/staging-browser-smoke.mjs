@@ -25,17 +25,11 @@ try {
   const servicesButton = mobileSidebar.getByRole('button', { name: 'Our Services', exact: true });
   await servicesButton.waitFor({ state: 'visible' });
   await servicesButton.click();
-  await assert.doesNotReject(async () => {
-    await page.locator('#klickkar-primary-sidebar')
-      .getByRole('button', { name: 'Our Services', exact: true })
-      .waitFor({ state: 'visible' });
-  });
+  await page.getByRole('heading', { name: 'Services for Projects, Homes & Businesses' }).waitFor({ state: 'visible' });
   assert.equal(
-    await page.locator('#klickkar-primary-sidebar')
-      .getByRole('button', { name: 'Our Services', exact: true })
-      .getAttribute('aria-current'),
+    await mobileSidebar.getByRole('button', { name: 'Our Services', exact: true }).getAttribute('aria-current'),
     'page',
-    'Mobile sidebar navigation should activate the selected page.',
+    'Mobile sidebar navigation should activate the Our Services page.',
   );
 
   const loginCta = page.getByRole('button', { name: 'Log in to your customer account' });
@@ -58,6 +52,7 @@ try {
   await desktop.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
   const sidebar = desktop.locator('#klickkar-primary-sidebar');
   await sidebar.waitFor({ state: 'attached' });
+
   const collapseButton = desktop.getByRole('button', { name: 'Collapse sidebar navigation' });
   await collapseButton.waitFor({ state: 'visible' });
   await collapseButton.click();
@@ -72,12 +67,30 @@ try {
     'true',
     'Desktop sidebar should return to the expanded state.',
   );
-  await desktopContext.close();
 
-  assert.deepEqual(pageErrors, [], 'No uncaught JavaScript errors should occur during smoke navigation.');
-  console.log('PASS mobile: hamburger, sidebar navigation, sticky Login/Book CTA, Escape close');
+  // Exercise the global search and the read-only public property discovery flow.
+  const siteSearch = desktop.locator('#klickkar-site-search');
+  await siteSearch.fill('KlickKar Property');
+  const suggestions = desktop.getByRole('region', { name: 'Search suggestions' });
+  await suggestions.getByRole('button', { name: /KlickKar Property/ }).first().click();
+  await desktop.getByRole('heading', { name: 'Properties for Sale' }).waitFor({ state: 'visible' });
+
+  const propertySearch = desktop.getByRole('textbox', { name: 'Search properties by title, category or location' });
+  await propertySearch.fill('Noida');
+  assert.equal(await propertySearch.inputValue(), 'Noida', 'Property search should accept a location keyword.');
+
+  await desktop.getByRole('button', { name: 'Residential', exact: true }).click();
+  await desktop.waitForURL(/#property-category\/Residential%20Property$/);
+  await desktop.getByRole('button', { name: 'All Properties for Sale', exact: true }).click();
+  await desktop.waitForURL((url) => !url.hash.startsWith('#property-category/'));
+
+  assert.deepEqual(pageErrors, [], 'No uncaught browser errors should occur during public navigation.');
+  console.log('PASS mobile: hamburger, Our Services page, sticky Login/Book CTA, Escape close');
   console.log('PASS desktop: sidebar collapse and expand');
+  console.log('PASS global search: KlickKar Property suggestion opens public property page');
+  console.log('PASS property discovery: search input and category filter update without submitting enquiries');
   console.log('PASS browser runtime: no uncaught page errors');
+  await desktopContext.close();
 } finally {
   await browser.close();
 }
