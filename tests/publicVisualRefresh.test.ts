@@ -62,7 +62,7 @@ test('property and service detail pages keep their routing and enquiry flows wit
   assert.ok(service.includes('service.published !== false'));
   assert.ok(service.includes('openBookingForService(item.id)'));
   assert.ok(service.includes('service?.description'));
-  assert.ok(service.includes('indicative market reference only'));
+  assert.ok(service.includes('Indicative market reference only'));
   assert.ok(service.includes('kk-service-card-detail'));
   assert.ok(service.includes('kk-service-quote-panel'));
 
