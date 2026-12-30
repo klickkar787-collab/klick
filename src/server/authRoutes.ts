@@ -39,7 +39,7 @@ type PublicUser = {
 
 const dummyPasswordHash = hashPassword(randomBytes(32).toString('hex'));
 
-function toPublicUser(row: UserRow): PublicUser {
+function toPublicUser(row: SessionUserRow): PublicUser {
   const status: PublicUser['status'] =
     row.status === 'active' ? 'Active' : row.status === 'suspended' ? 'Suspended' : row.status === 'disabled' ? 'Disabled' : 'Pending';
   return {
