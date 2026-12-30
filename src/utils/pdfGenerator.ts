@@ -94,26 +94,44 @@ export function exportInvoicePDF(invoice: GSTInvoice) {
     doc.text(`GSTIN/UIN: ${invoice.customerGstin}`, 120, 77);
   }
 
-  // Items Table Header
+  // Items Table — repeat the column header and keep the final summary/sign-off on the last page.
   let y = 96;
-  doc.setFillColor(30, 86, 160);
-  doc.rect(14, y, 182, 8, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'bold');
-  doc.text('#', 17, y + 5);
-  doc.text('Description of Goods / Services', 26, y + 5);
-  doc.text('HSN/SAC', 110, y + 5);
-  doc.text('Qty', 128, y + 5);
-  doc.text('Rate', 142, y + 5);
-  doc.text('Taxable', 160, y + 5);
-  doc.text('Total', 182, y + 5);
+  const drawInvoiceItemsHeader = (continued: boolean) => {
+    if (continued) {
+      doc.setFillColor(30, 86, 160);
+      doc.rect(0, 0, 210, 18, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.text('TAX INVOICE (CONTINUED)', 14, 12);
+      doc.setFontSize(8);
+      doc.text(invoice.invoiceNumber, 150, 12);
+      y = 26;
+    }
 
-  y += 8;
-  doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-  doc.setFont('helvetica', 'normal');
+    doc.setFillColor(30, 86, 160);
+    doc.rect(14, y, 182, 8, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'bold');
+    doc.text('#', 17, y + 5);
+    doc.text('Description of Goods / Services', 26, y + 5);
+    doc.text('HSN/SAC', 110, y + 5);
+    doc.text('Qty', 128, y + 5);
+    doc.text('Rate', 142, y + 5);
+    doc.text('Taxable', 160, y + 5);
+    doc.text('Total', 182, y + 5);
+    y += 8;
+    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
+    doc.setFont('helvetica', 'normal');
+  };
 
+  drawInvoiceItemsHeader(false);
   invoice.items.forEach((item, index) => {
+    if (y + 10 > 190) {
+      doc.addPage();
+      drawInvoiceItemsHeader(true);
+    }
     doc.setFillColor(index % 2 === 0 ? 255 : 249, index % 2 === 0 ? 255 : 250, index % 2 === 0 ? 255 : 251);
     doc.rect(14, y, 182, 10, 'FD');
     doc.text((index + 1).toString(), 17, y + 6);
@@ -235,23 +253,42 @@ export function exportQuotationPDF(quote: Quotation) {
   doc.text(`Phone: ${quote.customerPhone} | Email: ${quote.customerEmail}`, 18, 69);
   doc.text(`Site: ${quote.customerAddress}`, 18, 74, { maxWidth: 174 });
 
+  // Quotation items — repeat the table heading on continuation pages and reserve room for totals/bank details.
   let y = 88;
-  doc.setFillColor(30, 86, 160);
-  doc.rect(14, y, 182, 8, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(8.5);
-  doc.setFont('helvetica', 'bold');
-  doc.text('#', 17, y + 5.5);
-  doc.text('Scope of Work / Specification', 26, y + 5.5);
-  doc.text('Qty', 130, y + 5.5);
-  doc.text('Rate', 150, y + 5.5);
-  doc.text('Amount (₹)', 175, y + 5.5);
+  const drawQuotationItemsHeader = (continued: boolean) => {
+    if (continued) {
+      doc.setFillColor(30, 86, 160);
+      doc.rect(0, 0, 210, 18, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.text('QUOTATION (CONTINUED)', 14, 12);
+      doc.setFontSize(8);
+      doc.text(quote.quotationNumber, 150, 12);
+      y = 26;
+    }
 
-  y += 8;
-  doc.setTextColor(30, 41, 59);
-  doc.setFont('helvetica', 'normal');
+    doc.setFillColor(30, 86, 160);
+    doc.rect(14, y, 182, 8, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text('#', 17, y + 5.5);
+    doc.text('Scope of Work / Specification', 26, y + 5.5);
+    doc.text('Qty', 130, y + 5.5);
+    doc.text('Rate', 150, y + 5.5);
+    doc.text('Amount (₹)', 175, y + 5.5);
+    y += 8;
+    doc.setTextColor(30, 41, 59);
+    doc.setFont('helvetica', 'normal');
+  };
 
+  drawQuotationItemsHeader(false);
   quote.items.forEach((item, index) => {
+    if (y + 10 > 200) {
+      doc.addPage();
+      drawQuotationItemsHeader(true);
+    }
     doc.setFillColor(index % 2 === 0 ? 255 : 249, index % 2 === 0 ? 255 : 250, index % 2 === 0 ? 255 : 251);
     doc.rect(14, y, 182, 10, 'FD');
     doc.text((index + 1).toString(), 17, y + 6);
