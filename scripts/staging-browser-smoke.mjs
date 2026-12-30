@@ -84,6 +84,35 @@ try {
   await desktop.getByRole('button', { name: 'All Properties for Sale', exact: true }).click();
   await desktop.waitForURL((url) => !url.hash.startsWith('#property-category/'));
 
+  // Exercise public Contact form constraints without submitting an enquiry or creating a lead.
+  await sidebar.getByRole('button', { name: 'Contact Us', exact: true }).click();
+  const contactSection = desktop.locator('#contact-section');
+  await contactSection.getByRole('heading', { name: 'Contact KlickKar.com' }).waitFor({ state: 'visible' });
+  await contactSection.scrollIntoViewIfNeeded();
+
+  const contactForm = contactSection.locator('form');
+  const contactName = contactForm.getByPlaceholder('e.g. Sunil Narang');
+  const contactPhone = contactForm.getByPlaceholder('+91 96546 10640');
+  const contactLocation = contactForm.getByPlaceholder('e.g. Sector 62, Noida');
+  const contactMessage = contactForm.getByPlaceholder('Enter site location, dimensions, timeline...');
+  const contactService = contactForm.locator('select');
+
+  assert.equal(await contactName.getAttribute('maxlength'), '120');
+  assert.equal(await contactPhone.getAttribute('maxlength'), '16');
+  assert.equal(await contactLocation.getAttribute('maxlength'), '240');
+  assert.equal(await contactMessage.getAttribute('maxlength'), '2000');
+  assert.equal(await contactForm.evaluate((form) => (form as HTMLFormElement).checkValidity()), false,
+    'Required contact details must be validated before submission.');
+
+  await contactName.fill('Browser QA Check');
+  await contactPhone.fill('+91 98765 43210');
+  await contactLocation.fill('Noida staging test');
+  await contactMessage.fill('Read-only browser QA; this message is not submitted.');
+  await contactService.selectOption({ label: 'KlickKar Industrial Property' });
+  assert.equal(await contactService.inputValue(), 'KlickKar Industrial Property');
+  assert.equal(await contactForm.evaluate((form) => (form as HTMLFormElement).checkValidity()), true,
+    'Complete valid contact details should satisfy browser form validation.');
+
   assert.deepEqual(pageErrors, [], 'No uncaught browser errors should occur during public navigation.');
   console.log('PASS mobile: hamburger, Our Services page, sticky Login/Book CTA, Escape close');
   console.log('PASS desktop: sidebar collapse and expand');
