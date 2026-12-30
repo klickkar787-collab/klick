@@ -45,6 +45,8 @@ export const Navbar: React.FC = () => {
   } = useApp();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarSearchQuery, setSidebarSearchQuery] = useState('');
   const mobileMenuToggleRef = useRef<HTMLButtonElement>(null);
   const [showPortalDropdown, setShowPortalDropdown] = useState(false);
   const [openCategoryDropdown, setOpenCategoryDropdown] = useState<string | null>(null);
@@ -150,6 +152,14 @@ export const Navbar: React.FC = () => {
     ],
     Construction: ['Turnkey Home & Commercial Construction', 'Civil & RCC Structural Work', 'Brickwork, Plastering & Foundation', 'Boundary Wall & Flooring', 'Civil Work'],
   };
+
+  const sidebarFilteredNavItems = navItems.filter((item) => {
+    const term = sidebarSearchQuery.trim().toLowerCase();
+    if (!term) return true;
+    return item.label.toLowerCase().includes(term) ||
+      (categoryGroups[item.id] || []).some((category) => category.toLowerCase().includes(term) ||
+        (serviceSubcategories[category] || []).some((child) => child.toLowerCase().includes(term)));
+  });
 
   const handleNavClick = (id: string) => {
     if (window.location.hash) {
@@ -401,7 +411,7 @@ export const Navbar: React.FC = () => {
                         active ? 'text-blue-700 bg-blue-50 font-bold border-b-2 border-blue-600' : 'text-slate-700 hover:text-blue-600 hover:bg-slate-50'
                       }`}
                     >{item.label}</button>
-                    {categories && (
+                    {categories && !sidebarCollapsed && (
                       <button
                         type="button"
                         aria-label={`Show ${item.label} categories`}
@@ -451,7 +461,7 @@ export const Navbar: React.FC = () => {
               className="p-2 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
-              aria-controls="klickkar-mobile-navigation"
+              aria-controls="klickkar-primary-sidebar"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -531,7 +541,7 @@ export const Navbar: React.FC = () => {
         id="klickkar-mobile-navigation"
         role="navigation"
         aria-label="Mobile primary navigation"
-        hidden={!mobileMenuOpen}
+        hidden={true}
         className="lg:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-6 shadow-xl space-y-2 max-h-[80vh] overflow-y-auto"
       >
           {/* User Status in Mobile */}
@@ -663,19 +673,35 @@ export const Navbar: React.FC = () => {
         </div>
 
     </header>
-      {/* Desktop sidebar: branded navy navigation with full-width accordion sections. */}
+      {/* Responsive left sidebar: mobile drawer + collapsible desktop rail. */}
       {activeNav !== 'portal' && activeNav !== 'customer-portal' && (
+        <>
+        {mobileMenuOpen && <button type="button" aria-label="Close navigation overlay" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-[65] bg-slate-950/55 backdrop-blur-[1px] lg:hidden" />}
         <aside
+          id="klickkar-primary-sidebar"
           aria-label="Primary sidebar navigation"
-          className="fixed left-0 top-[13.5rem] z-30 hidden h-[calc(100dvh-13.5rem)] w-64 flex-col overflow-y-auto overscroll-contain border-r border-slate-800 bg-slate-950 px-3 py-5 shadow-[8px_0_24px_rgba(15,23,42,0.12)] lg:flex"
+          className={"fixed left-0 top-0 z-[70] flex h-dvh w-64 max-w-[88vw] flex-col overflow-y-auto overscroll-contain border-r border-slate-800 bg-slate-950 px-3 py-5 shadow-[8px_0_24px_rgba(15,23,42,0.22)] transition-[width,transform] duration-200 " + (sidebarCollapsed ? "lg:w-20 " : "lg:w-64 ") + (mobileMenuOpen ? "translate-x-0 " : "-translate-x-full lg:translate-x-0 ") + "lg:top-[13.5rem] lg:z-30 lg:h-[calc(100dvh-13.5rem)]"}
         >
-          <div className="mb-5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-sky-300">Explore KlickKar</div>
-            <div className="mt-2 h-1 w-10 rounded-full bg-blue-500" />
-            <p className="mt-2 text-[11px] leading-relaxed text-slate-400">Services, solutions & property</p>
+          <div className={"mb-4 rounded-xl border border-slate-800 bg-slate-900 px-3 py-3 " + (sidebarCollapsed ? "lg:flex lg:justify-center lg:px-1" : "")}>
+            <div className="flex items-center gap-2">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white p-1.5" title="KlickKar">
+                <img src={ASSETS.logoWide} alt="KlickKar" className="max-h-full max-w-full object-contain" />
+              </span>
+              <div className={sidebarCollapsed ? "lg:hidden" : ""}>
+                <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-sky-300">Explore KlickKar</div>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-400">Services, solutions & property</p>
+              </div>
+            </div>
+          </div>
+          <div className={"mb-3 " + (sidebarCollapsed ? "lg:hidden" : "")}>
+            <label htmlFor="klickkar-sidebar-search" className="sr-only">Search sidebar navigation</label>
+            <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-slate-400 focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-500/20">
+              <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <input id="klickkar-sidebar-search" type="search" value={sidebarSearchQuery} onChange={(event) => setSidebarSearchQuery(event.target.value)} placeholder="Search menu..." className="min-w-0 w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500" />
+            </div>
           </div>
           <nav aria-label="Sidebar navigation" className="min-w-0 flex-1 space-y-1">
-            {navItems.map((item) => {
+            {sidebarFilteredNavItems.map((item) => {
               const categories = categoryGroups[item.id];
               const active = activeNav === item.id || (item.id === 'services' && activeNav.startsWith('service:'));
               const expanded = openCategoryDropdown === item.id;
@@ -687,10 +713,11 @@ export const Navbar: React.FC = () => {
                       type="button"
                       onClick={() => handleNavClick(item.id)}
                       aria-current={active ? 'page' : undefined}
-                      className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-semibold text-slate-200"
+                      title={sidebarCollapsed ? item.label : undefined}
+                      className={"flex min-h-11 min-w-0 flex-1 items-center rounded-xl py-2.5 text-left text-[13px] font-semibold text-slate-200 " + (sidebarCollapsed ? "lg:justify-center lg:px-1" : "gap-3 px-3")}
                     >
                       <Icon className={'h-[17px] w-[17px] shrink-0 ' + (active ? 'text-white' : 'text-sky-400')} aria-hidden="true" />
-                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      <span className={"min-w-0 flex-1 truncate " + (sidebarCollapsed ? "lg:hidden" : "")}>{item.label}</span>
                     </button>
                     {categories && (
                       <button
@@ -735,14 +762,18 @@ export const Navbar: React.FC = () => {
             })}
           </nav>
           <div className="mt-4 shrink-0 border-t border-slate-800 pt-3">
-            <button type="button" onClick={handleTrackOrCustomerPortal} className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-900">
-              <User className="h-4 w-4 text-sky-400" />{currentUser ? 'My Account' : 'Login / Register'}
+            <button type="button" onClick={handleTrackOrCustomerPortal} title={sidebarCollapsed ? (currentUser ? 'My Account' : 'Login / Register') : undefined} className={"flex min-h-10 w-full items-center rounded-lg py-2 text-left text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-900 " + (sidebarCollapsed ? "justify-center px-1" : "gap-3 px-3")}>
+              <User className="h-4 w-4 shrink-0 text-sky-400" />{!sidebarCollapsed && (currentUser ? 'My Account' : 'Login / Register')}
             </button>
-            <button type="button" onClick={() => setIsBookingModalOpen(true)} className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-2.5 text-sm font-bold text-white shadow-sm shadow-blue-950/30 transition-colors hover:bg-blue-500">
-              <Calendar className="h-4 w-4" />Book Now
+            <button type="button" onClick={() => { setIsBookingModalOpen(true); setMobileMenuOpen(false); }} title={sidebarCollapsed ? 'Book Now' : undefined} className={"mt-2 flex min-h-11 w-full items-center justify-center rounded-xl bg-blue-600 py-2.5 text-sm font-bold text-white shadow-sm shadow-blue-950/30 transition-colors hover:bg-blue-500 " + (sidebarCollapsed ? "px-1" : "gap-2 px-3")}>
+              <Calendar className="h-4 w-4 shrink-0" />{!sidebarCollapsed && 'Book Now'}
             </button>
           </div>
         </aside>
+        <button type="button" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? 'Expand sidebar navigation' : 'Collapse sidebar navigation'} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'} className={"fixed top-[14rem] z-40 hidden h-9 w-9 items-center justify-center rounded-full border border-slate-700 bg-slate-900 text-white shadow-lg transition-all hover:bg-blue-700 lg:flex " + (sidebarCollapsed ? "left-[4.25rem]" : "left-[15.25rem]")}>
+          <ChevronDown className={"h-4 w-4 -rotate-90 transition-transform " + (sidebarCollapsed ? "rotate-90" : "")} />
+        </button>
+        </>
       )}
 
     </>
