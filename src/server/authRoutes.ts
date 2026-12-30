@@ -23,6 +23,8 @@ type UserRow = {
   last_login_at: Date | string | null;
 };
 
+type SessionUserRow = Omit<UserRow, 'password_hash'>;
+
 type PublicUser = {
   id: string;
   email: string;
@@ -294,7 +296,7 @@ export function createAuthRouter(pool: Pool | null): Router {
     if (!token) return res.status(401).json({ error: 'Not authenticated.' });
 
     try {
-      const result = await pool.query<UserRow>(
+      const result = await pool.query<SessionUserRow>(
         `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.role, u.status,
                 u.created_at, u.last_login_at
          FROM user_sessions s
@@ -347,7 +349,7 @@ export function requireAuthenticated(pool: Pool, allowedRoles?: UserRow['role'])
     if (!token) return res.status(401).json({ error: 'Authentication required.' });
 
     try {
-      const result = await pool.query<UserRow>(
+      const result = await pool.query<SessionUserRow>(
         `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.role, u.status,
                 u.created_at, u.last_login_at
          FROM user_sessions s
