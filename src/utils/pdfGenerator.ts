@@ -3,6 +3,33 @@ import { GSTInvoice, Quotation } from '../types';
 import { OFFICIAL_COMPANY_DETAILS } from '../data/companyDetails';
 import { formatINR, formatDateIN, getInvoiceGstDisplayType } from './gstHelper';
 
+/**
+ * Splits PDF rows into pages while reserving room for each document's final totals/sign-off.
+ * Coordinates are in millimetres and must match the row/header geometry used by the renderer.
+ */
+export function paginatePdfItems<T>(
+  items: T[],
+  firstPageStartY: number,
+  continuationPageStartY: number,
+  rowHeight = 10,
+  contentBottom = 190,
+): T[][] {
+  const pages: T[][] = [[]];
+  let y = firstPageStartY;
+
+  for (const item of items) {
+    const currentPage = pages[pages.length - 1];
+    if (currentPage.length > 0 && y + rowHeight > contentBottom) {
+      pages.push([]);
+      y = continuationPageStartY;
+    }
+    pages[pages.length - 1].push(item);
+    y += rowHeight;
+  }
+
+  return pages;
+}
+
 export function exportInvoicePDF(invoice: GSTInvoice) {
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -126,22 +153,23 @@ export function exportInvoicePDF(invoice: GSTInvoice) {
     doc.setFont('helvetica', 'normal');
   };
 
-  drawInvoiceItemsHeader(false);
-  invoice.items.forEach((item, index) => {
-    if (y + 10 > 190) {
-      doc.addPage();
-      drawInvoiceItemsHeader(true);
-    }
-    doc.setFillColor(index % 2 === 0 ? 255 : 249, index % 2 === 0 ? 255 : 250, index % 2 === 0 ? 255 : 251);
-    doc.rect(14, y, 182, 10, 'FD');
-    doc.text((index + 1).toString(), 17, y + 6);
-    doc.text(item.description.slice(0, 48), 26, y + 6);
-    doc.text(item.hsnSac?.trim() || '—', 110, y + 6);
-    doc.text(`${item.quantity} ${item.unit}`, 128, y + 6);
-    doc.text(formatINR(item.unitPrice), 142, y + 6);
-    doc.text(formatINR(item.taxableValue), 160, y + 6);
-    doc.text(formatINR(item.total), 182, y + 6);
-    y += 10;
+  const invoiceItemPages = paginatePdfItems(invoice.items, 104, 34, 10, 190);
+  invoiceItemPages.forEach((pageItems, pageIndex) => {
+    if (pageIndex > 0) doc.addPage();
+    drawInvoiceItemsHeader(pageIndex > 0);
+    pageItems.forEach((item, pageItemIndex) => {
+      const itemIndex = invoiceItemPages.slice(0, pageIndex).reduce((total, page) => total + page.length, 0) + pageItemIndex;
+      doc.setFillColor(itemIndex % 2 === 0 ? 255 : 249, itemIndex % 2 === 0 ? 255 : 250, itemIndex % 2 === 0 ? 255 : 251);
+      doc.rect(14, y, 182, 10, 'FD');
+      doc.text((itemIndex + 1).toString(), 17, y + 6);
+      doc.text(item.description.slice(0, 48), 26, y + 6);
+      doc.text(item.hsnSac?.trim() || '—', 110, y + 6);
+      doc.text(`${item.quantity} ${item.unit}`, 128, y + 6);
+      doc.text(formatINR(item.unitPrice), 142, y + 6);
+      doc.text(formatINR(item.taxableValue), 160, y + 6);
+      doc.text(formatINR(item.total), 182, y + 6);
+      y += 10;
+    });
   });
 
   // Summary box
@@ -283,20 +311,21 @@ export function exportQuotationPDF(quote: Quotation) {
     doc.setFont('helvetica', 'normal');
   };
 
-  drawQuotationItemsHeader(false);
-  quote.items.forEach((item, index) => {
-    if (y + 10 > 200) {
-      doc.addPage();
-      drawQuotationItemsHeader(true);
-    }
-    doc.setFillColor(index % 2 === 0 ? 255 : 249, index % 2 === 0 ? 255 : 250, index % 2 === 0 ? 255 : 251);
-    doc.rect(14, y, 182, 10, 'FD');
-    doc.text((index + 1).toString(), 17, y + 6);
-    doc.text(item.description.slice(0, 52), 26, y + 6);
-    doc.text(`${item.quantity} ${item.unit}`, 130, y + 6);
-    doc.text(formatINR(item.unitPrice), 150, y + 6);
-    doc.text(formatINR(item.amount), 175, y + 6);
-    y += 10;
+  const quotationItemPages = paginatePdfItems(quote.items, 96, 34, 10, 200);
+  quotationItemPages.forEach((pageItems, pageIndex) => {
+    if (pageIndex > 0) doc.addPage();
+    drawQuotationItemsHeader(pageIndex > 0);
+    pageItems.forEach((item, pageItemIndex) => {
+      const itemIndex = quotationItemPages.slice(0, pageIndex).reduce((total, page) => total + page.length, 0) + pageItemIndex;
+      doc.setFillColor(itemIndex % 2 === 0 ? 255 : 249, itemIndex % 2 === 0 ? 255 : 250, itemIndex % 2 === 0 ? 255 : 251);
+      doc.rect(14, y, 182, 10, 'FD');
+      doc.text((itemIndex + 1).toString(), 17, y + 6);
+      doc.text(item.description.slice(0, 52), 26, y + 6);
+      doc.text(`${item.quantity} ${item.unit}`, 130, y + 6);
+      doc.text(formatINR(item.unitPrice), 150, y + 6);
+      doc.text(formatINR(item.amount), 175, y + 6);
+      y += 10;
+    });
   });
 
   // Total
