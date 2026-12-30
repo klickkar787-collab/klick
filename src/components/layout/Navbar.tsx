@@ -664,59 +664,80 @@ export const Navbar: React.FC = () => {
         </div>
 
     </header>
-      {/* Desktop left navigation: preserves the existing header and visual system. */}
+      {/* Desktop sidebar: single-column navigation with inline expandable category sections. */}
       {activeNav !== 'portal' && activeNav !== 'customer-portal' && (
-        <aside aria-label="Primary sidebar navigation" className="fixed left-0 top-[13.5rem] bottom-0 z-30 hidden h-[calc(100dvh-13.5rem)] min-h-0 w-64 overflow-y-auto overscroll-contain border-r border-slate-200 bg-white/95 px-3 py-4 shadow-sm backdrop-blur lg:block">
-          <div className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Explore KlickKar</div>
-          <nav aria-label="Sidebar navigation" className="space-y-1">
+        <aside
+          aria-label="Primary sidebar navigation"
+          className="fixed left-0 top-[13.5rem] z-30 hidden h-[calc(100dvh-13.5rem)] w-[17rem] min-w-0 flex-col overflow-y-auto overscroll-contain border-r border-slate-200 bg-white px-3 py-5 shadow-[4px_0_18px_rgba(15,23,42,0.05)] lg:flex"
+        >
+          <div className="mb-4 px-3">
+            <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Explore KlickKar</div>
+            <div className="mt-1 h-0.5 w-8 rounded-full bg-blue-600" />
+          </div>
+          <nav aria-label="Sidebar navigation" className="min-w-0 flex-1 space-y-1">
             {navItems.map((item) => {
               const categories = categoryGroups[item.id];
               const active = activeNav === item.id || (item.id === 'services' && activeNav.startsWith('service:'));
+              const expanded = openCategoryDropdown === item.id;
               const Icon = item.id === 'home' ? Home : item.id === 'about' ? Info : item.id === 'prefabrication' ? Factory : item.id === 'fabrication' ? Hammer : item.id === 'automation' ? Cog : item.id === 'security' ? ShieldCheck : item.id === 'services' ? BriefcaseBusiness : item.id === 'klickkar-property' ? Building : PhoneCall;
               return (
-                <div key={item.id} className="space-y-1">
-                  <div className="flex items-center gap-1">
-                    <button type="button" onClick={() => handleNavClick(item.id)} aria-current={active ? 'page' : undefined}
-                      className={'flex min-h-11 flex-1 items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition-colors ' + (active ? 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-100' : 'text-slate-700 hover:bg-slate-50 hover:text-blue-700')}>
-                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" /><span>{item.label}</span>
+                <div key={item.id} className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleNavClick(item.id)}
+                      aria-current={active ? 'page' : undefined}
+                      className={'flex min-h-10 min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors ' + (active ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50 hover:text-blue-700')}
+                    >
+                      <Icon className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
                     </button>
                     {categories && (
-                      <details className="group">
-                        <summary aria-label={'Expand ' + item.label + ' categories'} className="flex h-10 w-9 cursor-pointer list-none items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100">
-                          <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
-                        </summary>
-                        <div className="ml-3 border-l-2 border-blue-100 py-1 pl-2">
-                          {categories.map((category) => (
-                            serviceSubcategories[category] ? (
-                              <details key={category} className="group/subcategory">
-                                <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700">
-                                  {category}<ChevronDown className="h-3 w-3 transition-transform group-open/subcategory:rotate-180" />
-                                </summary>
-                                <div className="ml-2 border-l border-slate-200 pl-2">
-                                  {serviceSubcategories[category].map((child) => (
-                                    <button key={child} type="button" onClick={() => handleCategoryClick(item.id, category, child)}
-                                      className="block w-full rounded-md px-3 py-1.5 text-left text-[11px] text-slate-600 hover:bg-blue-50 hover:text-blue-700">{child}</button>
-                                  ))}
-                                </div>
-                              </details>
-                            ) : (
-                              <button key={category} type="button" onClick={() => handleCategoryClick(item.id, category)}
-                                className="block w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700">{category}</button>
-                            )
-                          ))}
-                        </div>
-                      </details>
+                      <button
+                        type="button"
+                        aria-label={(expanded ? 'Collapse ' : 'Expand ') + item.label + ' categories'}
+                        aria-expanded={expanded}
+                        onClick={() => setOpenCategoryDropdown(expanded ? null : item.id)}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-blue-700"
+                      >
+                        <ChevronDown className={'h-4 w-4 transition-transform ' + (expanded ? 'rotate-180' : '')} />
+                      </button>
                     )}
                   </div>
+                  {categories && expanded && (
+                    <div className="ml-4 mt-1 min-w-0 space-y-0.5 border-l-2 border-blue-100 py-1 pl-3">
+                      {categories.map((category) => (
+                        <div key={category} className="min-w-0">
+                          {serviceSubcategories[category] ? (
+                            <details className="group/subcategory min-w-0">
+                              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700">
+                                <span className="min-w-0">{category}</span>
+                                <ChevronDown className="h-3 w-3 shrink-0 transition-transform group-open/subcategory:rotate-180" />
+                              </summary>
+                              <div className="ml-2 min-w-0 border-l border-slate-200 pl-2">
+                                {serviceSubcategories[category].map((child) => (
+                                  <button key={child} type="button" onClick={() => handleCategoryClick(item.id, category, child)}
+                                    className="block w-full rounded-md px-2.5 py-2 text-left text-[11px] leading-snug text-slate-500 hover:bg-blue-50 hover:text-blue-700">{child}</button>
+                                ))}
+                              </div>
+                            </details>
+                          ) : (
+                            <button key={category} type="button" onClick={() => handleCategoryClick(item.id, category)}
+                              className="block w-full rounded-md px-2.5 py-2 text-left text-xs font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700">{category}</button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             })}
           </nav>
-          <div className="mt-5 border-t border-slate-100 pt-4">
-            <button type="button" onClick={handleTrackOrCustomerPortal} className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          <div className="mt-4 shrink-0 border-t border-slate-100 pt-3">
+            <button type="button" onClick={handleTrackOrCustomerPortal} className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50">
               <User className="h-4 w-4 text-blue-600" />{currentUser ? 'My Account' : 'Login / Register'}
             </button>
-            <button type="button" onClick={() => setIsBookingModalOpen(true)} className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-blue-800">
+            <button type="button" onClick={() => setIsBookingModalOpen(true)} className="mt-2 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-800">
               <Calendar className="h-4 w-4" />Book Now
             </button>
           </div>
