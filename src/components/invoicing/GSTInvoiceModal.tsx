@@ -50,8 +50,8 @@ export const GSTInvoiceModal: React.FC = () => {
   const isIntraState = gstDisplayType === 'CGST_SGST';
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-4 flex flex-col max-h-[92vh]">
+    <div className="kk-modal-backdrop kk-invoice-backdrop fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="kk-modal-dialog kk-invoice-dialog bg-white w-full max-w-4xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-4 flex flex-col max-h-[92vh]">
         {/* Top Control Bar (Hidden on print) */}
         <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between no-print shrink-0">
           <div className="flex items-center gap-3">
