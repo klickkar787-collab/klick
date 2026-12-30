@@ -369,20 +369,19 @@ export const Navbar: React.FC = () => {
       </div>
 
       {/* Main Bar with Logo & Customer Navigation */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20">
-          {/* Official Logo */}
+      <div className="w-full px-4 sm:px-6 lg:px-4">
+        <div className="flex h-20 items-center justify-between gap-4">
+          {/* Official KlickKar wide logo: larger, legible and aligned to the left edge. */}
           <button
             type="button"
             onClick={() => handleNavClick('home')}
-            className="flex items-center shrink-0 cursor-pointer select-none text-left"
+            className="flex min-w-0 shrink-0 items-center cursor-pointer select-none text-left"
             aria-label="KlickKar home"
           >
             <img
-              src={ASSETS.logo}
-              alt=""
-              aria-hidden="true"
-              className="h-12 sm:h-14 w-auto object-contain"
+              src={ASSETS.logoWide}
+              alt="KlickKar"
+              className="h-14 sm:h-16 w-auto max-w-[220px] object-contain object-left"
             />
           </button>
 
@@ -436,7 +435,7 @@ export const Navbar: React.FC = () => {
           <div className="hidden md:flex items-center shrink-0 gap-2">
             <button
               onClick={() => setIsBookingModalOpen(true)}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-xs hover:shadow transition-all flex items-center gap-1.5 cursor-pointer"
+              className="bg-gradient-to-r from-blue-700 to-blue-600 hover:from-blue-800 hover:to-blue-700 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-900/15 hover:shadow-lg transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <Calendar className="w-4 h-4" />
               <span>Book / Get Quote</span>
@@ -461,11 +460,11 @@ export const Navbar: React.FC = () => {
       </div>
 
       {/* Quick search across main sections and published service entries. */}
-      <div className="border-t border-slate-100 bg-slate-50/90 px-3 py-2.5 sm:px-6">
-        <div className="relative mx-auto max-w-2xl">
+      <div className="border-t border-blue-100 bg-gradient-to-r from-blue-50 via-slate-50 to-cyan-50 px-3 py-2.5 sm:px-6">
+        <div className="relative mx-auto max-w-3xl rounded-2xl bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-500 p-[2px] shadow-md shadow-blue-900/10">
           <label htmlFor="klickkar-site-search" className="sr-only">Search services and categories</label>
-          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
-            <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          <div className="flex items-center gap-2 rounded-[14px] bg-white px-3.5 focus-within:ring-2 focus-within:ring-cyan-200">
+            <Search className="h-5 w-5 shrink-0 text-blue-600" aria-hidden="true" />
             <input
               id="klickkar-site-search"
               type="search"
@@ -475,7 +474,7 @@ export const Navbar: React.FC = () => {
               onKeyDown={(event) => { if (event.key === 'Escape') setShowSearchResults(false); }}
               placeholder="Search services, categories or property..."
               autoComplete="off"
-              className="h-11 min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
+              className="h-11 min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-800 outline-none placeholder:text-slate-400"
               aria-controls="klickkar-search-results"
               aria-expanded={showSearchResults && searchQuery.trim().length > 0}
             />
