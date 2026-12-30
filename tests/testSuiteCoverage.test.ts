@@ -14,8 +14,9 @@ test('npm test registers every test suite in the repository', async () => {
 
   assert.equal(typeof testCommand, 'string', 'package.json must define npm test');
 
-  const registeredSuites = [...testCommand!.matchAll(/(?:^|\\s)tests\\/([^\\s]+\\.test\\.ts)(?=\\s|$)/g)]
-    .map((match) => match[1])
+  const registeredSuites = testCommand!.split(' ')
+    .filter((argument) => argument.startsWith('tests/') && argument.endsWith('.test.ts'))
+    .map((argument) => argument.slice('tests/'.length))
     .sort();
   const discoveredSuites = testDirectoryEntries
     .filter((entry) => entry.endsWith('.test.ts'))
