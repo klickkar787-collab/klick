@@ -145,10 +145,10 @@ export const LoginModal: React.FC = () => {
 
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fade-in">
-      <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+    <div className="kk-login-backdrop fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fade-in">
+      <div className="kk-login-dialog bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
         {/* Header with security badge */}
-        <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-blue-950 text-white p-6 relative">
+        <div className="kk-login-header bg-gradient-to-r from-slate-900 via-slate-800 to-blue-950 text-white p-6 relative">
           <button
             onClick={() => setIsAuthModalOpen(false)}
             disabled={isSubmitting}
@@ -184,7 +184,7 @@ export const LoginModal: React.FC = () => {
         </div>
 
         {/* Role Tabs */}
-        <div className="bg-slate-100 p-2 border-b border-slate-200 flex flex-wrap gap-1">
+        <div className="kk-login-tabs bg-slate-100 p-2 border-b border-slate-200 flex flex-wrap gap-1">
           <button
             type="button"
             disabled={isSubmitting}

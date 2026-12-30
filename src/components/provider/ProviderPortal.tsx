@@ -295,9 +295,9 @@ export const ProviderPortal: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="kk-portal-root kk-provider-portal max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       {/* Header Profile Bar */}
-      <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 mb-8 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="kk-portal-hero kk-provider-portal-hero bg-slate-900 text-white rounded-3xl p-6 sm:p-8 mb-8 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
           <div className="w-16 h-16 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
             <Wrench className="w-8 h-8" />
@@ -320,19 +320,19 @@ export const ProviderPortal: React.FC = () => {
 
         {/* Quick Stats */}
         <div className="grid grid-cols-3 gap-3 text-center w-full md:w-auto">
-          <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
+          <div className="kk-portal-metric-card bg-slate-800 p-3 rounded-xl border border-slate-700">
             <div className="text-xs text-slate-400">My Active Jobs</div>
             <div className="text-xl font-bold font-mono text-amber-400">
               {myAssignedJobs.filter((b) => !['Completed', 'Cancelled', 'Rejected'].includes(b.status)).length}
             </div>
           </div>
-          <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
+          <div className="kk-portal-metric-card bg-slate-800 p-3 rounded-xl border border-slate-700">
             <div className="text-xs text-slate-400">Completed</div>
             <div className="text-xl font-bold font-mono text-emerald-400">
               {myAssignedJobs.filter((b) => b.status === 'Completed').length}
             </div>
           </div>
-          <div className="bg-slate-800 p-3 rounded-xl border border-slate-700">
+          <div className="kk-portal-metric-card bg-slate-800 p-3 rounded-xl border border-slate-700">
             <div className="text-xs text-slate-400">Completed Job Budget (Estimate)</div>
             <div className="text-sm font-bold font-mono text-blue-400">
               {formatINR(completedJobBudgetEstimate)}

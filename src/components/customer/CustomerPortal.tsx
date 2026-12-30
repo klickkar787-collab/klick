@@ -183,9 +183,9 @@ export const CustomerPortal: React.FC = () => {
   const getTrackingStageIndex = (status: string) => trackingStages.indexOf(status as (typeof trackingStages)[number]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="kk-portal-root kk-customer-portal max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       {/* Top Banner with User Account Greeting */}
-      <div className="bg-gradient-to-r from-blue-700 via-blue-800 to-slate-900 text-white rounded-3xl p-6 sm:p-8 mb-8 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="kk-portal-hero kk-customer-portal-hero bg-gradient-to-r from-blue-700 via-blue-800 to-slate-900 text-white rounded-3xl p-6 sm:p-8 mb-8 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div>
           <div className="flex items-center gap-2 text-xs text-blue-200 uppercase font-mono font-bold tracking-wider mb-1">
             <User className="w-4 h-4 text-sky-400" />
@@ -212,7 +212,7 @@ export const CustomerPortal: React.FC = () => {
       </div>
 
       {/* Tabs & Search */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-6">
+      <div className="kk-portal-toolbar flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-6">
         <div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
           <button
             onClick={() => setActiveTab('orders')}
@@ -284,7 +284,7 @@ export const CustomerPortal: React.FC = () => {
             filteredBookings.map((b) => (
               <div
                 key={b.id}
-                className="bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-shadow p-5 sm:p-6"
+                className="kk-portal-record-card bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-shadow p-5 sm:p-6"
               >
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
                   <div>
