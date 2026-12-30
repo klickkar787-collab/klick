@@ -26,3 +26,12 @@ test('sidebar has a floating desktop collapse control and accessible navigation 
   assert.match(source, /title=\{sidebarCollapsed \? item\.label : undefined\}/);
   assert.match(source, /aria-controls="klickkar-primary-sidebar"/);
 });
+
+test('sidebar search reveals matching categories and matching subcategories immediately', async () => {
+  const source = await readFile(new URL('../src/components/layout/Navbar.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const searchTerm = sidebarSearchQuery\.trim\(\)\.toLowerCase\(\)/);
+  assert.match(source, /Boolean\(searchTerm\) \|\| openCategoryDropdown === item\.id/);
+  assert.match(source, /allCategories\.filter\(\(category\)/);
+  assert.match(source, /child\.toLowerCase\(\)\.includes\(searchTerm\)/);
+  assert.match(source, /categories\.length > 0 && !sidebarCollapsed/);
+});

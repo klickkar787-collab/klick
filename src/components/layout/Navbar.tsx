@@ -702,9 +702,16 @@ export const Navbar: React.FC = () => {
           </div>
           <nav aria-label="Sidebar navigation" className="min-w-0 flex-1 space-y-1">
             {sidebarFilteredNavItems.map((item) => {
-              const categories = categoryGroups[item.id];
+              const allCategories = categoryGroups[item.id] || [];
+              const searchTerm = sidebarSearchQuery.trim().toLowerCase();
+              const categories = searchTerm
+                ? allCategories.filter((category) =>
+                    category.toLowerCase().includes(searchTerm) ||
+                    (serviceSubcategories[category] || []).some((child) => child.toLowerCase().includes(searchTerm))
+                  )
+                : allCategories;
               const active = activeNav === item.id || (item.id === 'services' && activeNav.startsWith('service:'));
-              const expanded = openCategoryDropdown === item.id;
+              const expanded = Boolean(searchTerm) || openCategoryDropdown === item.id;
               const Icon = item.id === 'home' ? Home : item.id === 'about' ? Info : item.id === 'prefabrication' ? Factory : item.id === 'fabrication' ? Hammer : item.id === 'automation' ? Cog : item.id === 'security' ? ShieldCheck : item.id === 'services' ? BriefcaseBusiness : item.id === 'klickkar-property' ? Building : PhoneCall;
               return (
                 <div key={item.id} className="w-full min-w-0">
@@ -719,7 +726,7 @@ export const Navbar: React.FC = () => {
                       <Icon className={'h-[17px] w-[17px] shrink-0 ' + (active ? 'text-white' : 'text-sky-400')} aria-hidden="true" />
                       <span className={"min-w-0 flex-1 truncate " + (sidebarCollapsed ? "lg:hidden" : "")}>{item.label}</span>
                     </button>
-                    {categories && (
+                    {categories.length > 0 && !sidebarCollapsed && (
                       <button
                         type="button"
                         aria-label={(expanded ? 'Collapse ' : 'Expand ') + item.label + ' categories'}
@@ -731,19 +738,19 @@ export const Navbar: React.FC = () => {
                       </button>
                     )}
                   </div>
-                  {categories && expanded && (
+                  {categories.length > 0 && expanded && !sidebarCollapsed && (
                     <div className="mt-1.5 w-full min-w-0 rounded-xl border border-slate-800 bg-slate-900/90 p-2">
                       <div className="mb-1 px-2.5 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">{item.label} categories</div>
                       <div className="w-full space-y-0.5 border-l-2 border-blue-500/70 pl-2">
                         {categories.map((category) => (
                           serviceSubcategories[category] ? (
-                            <details key={category} className="group/subcategory w-full min-w-0">
+                            <details key={category} open={Boolean(searchTerm && !category.toLowerCase().includes(searchTerm))} className="group/subcategory w-full min-w-0">
                               <summary className="flex min-h-9 w-full cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white">
                                 <span className="min-w-0">{category}</span>
                                 <ChevronDown className="h-3.5 w-3.5 shrink-0 text-sky-400 transition-transform duration-200 group-open/subcategory:rotate-180" />
                               </summary>
                               <div className="ml-2 mt-1 w-[calc(100%-0.5rem)] border-l border-slate-700 pl-2">
-                                {serviceSubcategories[category].map((child) => (
+                                {serviceSubcategories[category].filter((child) => !searchTerm || category.toLowerCase().includes(searchTerm) || child.toLowerCase().includes(searchTerm)).map((child) => (
                                   <button key={child} type="button" onClick={() => handleCategoryClick(item.id, category, child)}
                                     className="block w-full rounded-md px-2.5 py-2 text-left text-[11px] leading-snug text-slate-400 transition-colors hover:bg-blue-950 hover:text-sky-300">{child}</button>
                                 ))}
