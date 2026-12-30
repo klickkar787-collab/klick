@@ -43,8 +43,11 @@ test('large site search is positioned beside the booking CTA and remains full-wi
   const searchLayout = source.slice(source.lastIndexOf('Large site-wide search', searchIndex), bookingIndex);
   assert.ok(searchIndex >= 0 && bookingIndex > searchIndex, 'search must appear before the booking CTA in the main bar');
   assert.match(searchLayout, /md:flex-1/);
+  assert.match(searchLayout, /md:min-w-\\\[300px\\\]/);
+  assert.match(searchLayout, /lg:min-w-\\\[420px\\\]/);
   assert.match(searchLayout, /order-3 w-full/);
-  assert.match(searchLayout, /h-14/);
+  assert.match(searchLayout, /h-16/);
+  assert.match(searchLayout, /text-xl/);
   assert.match(source, /flex min-h-24 flex-wrap items-center justify-between gap-3 py-3/);
   assert.doesNotMatch(source, /border-t border-blue-100 bg-gradient-to-r from-blue-50 via-slate-50 to-cyan-50/);
 });
