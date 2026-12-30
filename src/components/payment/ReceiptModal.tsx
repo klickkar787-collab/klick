@@ -44,7 +44,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-4 animate-in fade-in zoom-in-95 duration-200">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="payment-receipt-title"
+        className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-4 animate-in fade-in zoom-in-95 duration-200"
+      >
         {/* Actions Bar (Top) */}
         <div className="bg-slate-900 text-white p-4 sm:p-5 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -52,7 +57,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
               <Receipt className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h3 className="font-bold text-sm sm:text-base">Official Payment Receipt</h3>
+              <h3 id="payment-receipt-title" className="font-bold text-sm sm:text-base">Official Payment Receipt</h3>
               <p className="text-[11px] text-slate-400 font-mono">Receipt: {receipt.receiptNumber}</p>
             </div>
           </div>
@@ -66,6 +71,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
             </button>
             <button
               onClick={onClose}
+              aria-label="Close payment receipt"
               className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />

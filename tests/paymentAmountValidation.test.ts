@@ -80,6 +80,15 @@ test('Cash on Site is available only when enabled with a positive finite collect
 });
 
 
+test('payment receipt modal exposes accessible dialog and close-button labels', async () => {
+  const source = await readFile(new URL('../src/components/payment/ReceiptModal.tsx', import.meta.url), 'utf8');
+  assert.match(source, /role="dialog"/);
+  assert.match(source, /aria-modal="true"/);
+  assert.match(source, /aria-labelledby="payment-receipt-title"/);
+  assert.match(source, /id="payment-receipt-title"/);
+  assert.match(source, /aria-label="Close payment receipt"/);
+});
+
 test('database-backed receipts include the invoice total and cumulative paid balance', async () => {
   const { readFile } = await import('node:fs/promises');
   const [workflow, context, receipt] = await Promise.all([
