@@ -67,11 +67,24 @@ try {
     '/api/cms',
     '/api/properties/admin',
   ];
-  for (const route of protectedAdminRoutes) {
-    const response = await desktop.request.get(new URL(route, baseUrl).toString());
-    assert.equal(response.status(), 401, `Unauthenticated request to ${route} must be rejected.`);
-    assert.equal(response.headers()['cache-control'], 'no-store',
-      `Unauthenticated response from ${route} must not be cached.`);
+  const protectedResponses = await desktop.evaluate(async (routes) => Promise.all(
+    routes.map(async (route) => {
+      const response = await fetch(route, {
+        method: 'GET',
+        credentials: 'omit',
+        cache: 'no-store',
+      });
+      return {
+        route,
+        status: response.status,
+        cacheControl: response.headers.get('cache-control'),
+      };
+    }),
+  ), protectedAdminRoutes);
+  for (const response of protectedResponses) {
+    assert.equal(response.status, 401, `Unauthenticated request to ${response.route} must be rejected.`);
+    assert.equal(response.cacheControl, 'no-store',
+      `Unauthenticated response from ${response.route} must not be cached.`);
   }
   console.log('PASS staging authorization: admin, CMS and property-admin read endpoints reject unauthenticated requests');
 
