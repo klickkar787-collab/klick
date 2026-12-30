@@ -38,7 +38,9 @@ async function resolveSessionCookieName(token, role) {
     if (response.status === 200) {
       const payload = await response.json();
       assert.equal(payload?.user?.role, role, `The supplied session must belong to an active ${role} account.`);
-      return cookieName;
+      const userId = payload?.user?.id;
+      assert.ok(typeof userId === 'string' && userId.length > 0, `The active ${role} session must expose its public account ID.`);
+      return { cookieName, userId };
     }
     if (response.status !== 401) {
       throw new Error(`Staging auth lookup returned HTTP ${response.status} for the ${role} session.`);
@@ -53,7 +55,7 @@ async function expectStatus(path, cookieName, token, expectedStatus) {
   return response;
 }
 
-async function verifySnapshot(cookieName, token, role) {
+async function verifySnapshot(cookieName, token, role, userId) {
   const response = await expectStatus('/api/workflows/snapshot', cookieName, token, 200);
   const payload = await response.json();
   for (const key of ['bookings', 'quotations', 'invoices', 'payments', 'providers']) {
@@ -62,9 +64,16 @@ async function verifySnapshot(cookieName, token, role) {
   if (role === 'provider') {
     assert.deepEqual(payload.invoices, [], 'Provider snapshots must not expose invoice collections.');
     assert.deepEqual(payload.payments, [], 'Provider snapshots must not expose payment collections.');
+    assert.ok(payload.providers.every((provider) => provider.user_id === userId), 'Provider snapshots must contain only the authenticated provider profile.');
+    const providerIds = new Set(payload.providers.map((provider) => provider.id));
+    assert.ok(payload.bookings.every((booking) => providerIds.has(booking.assigned_provider_id)), 'Provider snapshots must contain only bookings assigned to that provider.');
   }
   if (role === 'customer') {
     assert.deepEqual(payload.providers, [], 'Customer snapshots must not expose the provider directory.');
+    for (const collection of ['bookings', 'quotations', 'invoices']) {
+      assert.ok(payload[collection].every((record) => record.customer_user_id === userId), `Customer ${collection} must belong to the authenticated account.`);
+    }
+    assert.ok(payload.payments.every((payment) => payment.invoice_id !== null || payment.customer_user_id === userId), 'Uninvoiced customer payments must belong to the authenticated account.');
   }
 }
 
@@ -83,22 +92,22 @@ async function verifyAdmin(cookieName, token) {
   assert.equal(targetPayload?.connectedToExpectedBranch, true, 'Admin staging database must match its configured expected branch.');
 
   await expectStatus('/api/properties/admin', cookieName, token, 200);
-  await verifySnapshot(cookieName, token, 'admin');
+  await verifySnapshot(cookieName, token, 'admin', undefined);
 }
 
-async function verifyNonAdminBoundaries(cookieName, token, role) {
+async function verifyNonAdminBoundaries(cookieName, token, role, userId) {
   await expectStatus('/api/admin/users', cookieName, token, 403);
   await expectStatus('/api/admin/settings', cookieName, token, 403);
   await expectStatus('/api/admin/system/database-target', cookieName, token, 403);
   await expectStatus('/api/properties/admin', cookieName, token, 403);
-  await verifySnapshot(cookieName, token, role);
+  await verifySnapshot(cookieName, token, role, userId);
 }
 
 for (const { role, token } of roleSessions) {
   assertSessionToken(token, role);
-  const cookieName = await resolveSessionCookieName(token, role);
-  if (role === 'admin') await verifyAdmin(cookieName, token);
-  else await verifyNonAdminBoundaries(cookieName, token, role);
+  const session = await resolveSessionCookieName(token, role);
+  if (role === 'admin') await verifyAdmin(session.cookieName, token);
+  else await verifyNonAdminBoundaries(session.cookieName, token, role, session.userId);
   console.log(`PASS authenticated read-only staging smoke: ${role} account and role-scoped GET endpoints`);
 }
 
