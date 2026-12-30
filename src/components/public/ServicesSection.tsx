@@ -82,7 +82,7 @@ export const ServicesSection: React.FC = () => {
   };
 
   return (
-    <section id="services-section" className="py-20 bg-slate-50 border-b border-slate-200">
+    <section id="services-section" className="kk-services-section py-20 bg-slate-50 border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-12 space-y-3">
@@ -148,7 +148,7 @@ export const ServicesSection: React.FC = () => {
           {filteredServices.map((service) => (
             <div
               key={service.id}
-              className="bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col overflow-hidden group"
+              className="kk-service-card bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col overflow-hidden group"
             >
               {/* Image banner */}
               <div className="relative h-48 overflow-hidden bg-slate-900">

@@ -8,9 +8,9 @@ export const Hero: React.FC = () => {
   const [showVideoModal, setShowVideoModal] = useState(false);
 
   return (
-    <div className="relative overflow-hidden bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white">
+    <div className="kk-hero-shell relative overflow-hidden bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white">
       <div className="pointer-events-none absolute inset-0 opacity-10 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:24px_24px]" />
-      <div className="relative z-10 mx-auto max-w-7xl px-4 pb-20 pt-12 sm:px-6 lg:px-8">
+      <div className="kk-hero-inner relative z-10 mx-auto max-w-7xl px-4 pb-20 pt-12 sm:px-6 lg:px-8">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex items-center gap-2 rounded-full border border-blue-500/40 bg-blue-900/50 px-3.5 py-1.5 text-xs text-blue-200">
             <span className="h-2 w-2 rounded-full bg-sky-400" />
@@ -21,11 +21,11 @@ export const Hero: React.FC = () => {
           </button>
         </div>
         <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Explore KlickKar business areas">
-          <button type="button" onClick={() => setActiveNav('prefabrication')} className="group flex items-center justify-between gap-4 rounded-2xl border border-sky-400/40 bg-sky-950/50 px-5 py-4 text-left transition-colors hover:bg-sky-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
+          <button type="button" onClick={() => setActiveNav('prefabrication')} className="kk-hero-shortcut group flex items-center justify-between gap-4 rounded-2xl border border-sky-400/40 bg-sky-950/50 px-5 py-4 text-left transition-colors hover:bg-sky-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
             <span><span className="block text-sm font-extrabold text-white">Infra &amp; Prefab Cabins</span><span className="mt-1 block text-xs text-sky-200">Prefabrication, fabrication and automation enquiries</span></span>
             <ArrowRight className="h-5 w-5 shrink-0 text-sky-300 transition-transform group-hover:translate-x-1" aria-hidden="true" />
           </button>
-          <button type="button" onClick={() => setActiveNav('klickkar-property')} className="group flex items-center justify-between gap-4 rounded-2xl border border-emerald-400/40 bg-emerald-950/50 px-5 py-4 text-left transition-colors hover:bg-emerald-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
+          <button type="button" onClick={() => setActiveNav('klickkar-property')} className="kk-hero-shortcut group flex items-center justify-between gap-4 rounded-2xl border border-emerald-400/40 bg-emerald-950/50 px-5 py-4 text-left transition-colors hover:bg-emerald-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
             <span><span className="block text-sm font-extrabold text-white">Explore Properties for Sale</span><span className="mt-1 block text-xs text-emerald-200">Residential, commercial, industrial and land listings</span></span>
             <ArrowRight className="h-5 w-5 shrink-0 text-emerald-300 transition-transform group-hover:translate-x-1" aria-hidden="true" />
           </button>
@@ -48,7 +48,7 @@ export const Hero: React.FC = () => {
             </div>
           </div>
           <div className="space-y-4 lg:col-span-5">
-            <div className="relative overflow-hidden rounded-2xl border border-slate-700 bg-slate-800/90 p-5 shadow-2xl">
+            <div className="kk-hero-feature-card relative overflow-hidden rounded-2xl border border-slate-700 bg-slate-800/90 p-5 shadow-2xl">
               <div className="mb-4 flex items-center gap-4">
                 <img src={ASSETS.mascotTools} alt="KlickKar brand mascot" className="h-20 w-20 rounded-xl border border-slate-600 bg-white/10 object-contain p-1" />
                 <div><div className="font-mono text-xs font-bold text-sky-400">HOW IT WORKS</div><h2 className="mt-1 text-base font-bold text-white">Start with your requirement</h2><p className="mt-1 text-xs text-slate-400">Project details are reviewed before scope and pricing are confirmed.</p></div>

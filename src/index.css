@@ -65,3 +65,126 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+
+/* KlickKar visual refresh: additive motion and depth; existing content and brand palette stay intact. */
+.kk-hero-shell {
+  isolation: isolate;
+  background-color: #0f172a;
+  background-image:
+    radial-gradient(ellipse at 78% 18%, rgb(14 165 233 / 18%), transparent 34%),
+    radial-gradient(ellipse at 12% 82%, rgb(37 99 235 / 16%), transparent 38%);
+}
+
+.kk-hero-shell::before,
+.kk-hero-shell::after {
+  position: absolute;
+  z-index: 0;
+  width: clamp(13rem, 28vw, 25rem);
+  aspect-ratio: 1;
+  border: 1px solid rgb(125 211 252 / 13%);
+  border-radius: 38% 62% 58% 42% / 42% 42% 58% 58%;
+  content: "";
+  pointer-events: none;
+  filter: drop-shadow(0 0 36px rgb(14 165 233 / 10%));
+  animation: kk-orbit 24s ease-in-out infinite alternate;
+}
+
+.kk-hero-shell::before {
+  top: 8%;
+  right: -9rem;
+}
+
+.kk-hero-shell::after {
+  bottom: -14rem;
+  left: 28%;
+  width: clamp(10rem, 20vw, 18rem);
+  animation-delay: -9s;
+  animation-duration: 30s;
+}
+
+.kk-hero-inner {
+  perspective: 1200px;
+}
+
+.kk-hero-shortcut {
+  transform: translateZ(0);
+  transition: transform 260ms ease, border-color 260ms ease, box-shadow 260ms ease;
+}
+
+.kk-hero-feature-card {
+  transform: rotateX(1.2deg) rotateY(-1deg);
+  transform-origin: center;
+  box-shadow: 0 24px 70px rgb(2 6 23 / 32%), inset 0 1px 0 rgb(255 255 255 / 7%);
+  transition: transform 320ms ease, box-shadow 320ms ease;
+}
+
+.kk-service-card {
+  transform: translateZ(0);
+  transform-style: preserve-3d;
+  box-shadow: 0 5px 18px rgb(15 23 42 / 5%);
+  transition: transform 280ms ease, box-shadow 280ms ease, border-color 280ms ease;
+}
+
+.kk-service-card:focus-within {
+  border-color: rgb(59 130 246 / 55%);
+  box-shadow: 0 14px 34px rgb(30 64 175 / 12%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kk-hero-shortcut:hover {
+    transform: translateY(-3px);
+    border-color: rgb(125 211 252 / 65%);
+    box-shadow: 0 14px 30px rgb(2 6 23 / 20%);
+  }
+
+  .kk-hero-feature-card:hover {
+    transform: rotateX(0deg) rotateY(0deg) translateY(-3px);
+    box-shadow: 0 30px 78px rgb(2 6 23 / 42%), inset 0 1px 0 rgb(255 255 255 / 9%);
+  }
+
+  .kk-service-card:hover {
+    transform: perspective(1000px) translateY(-7px) rotateX(1deg);
+    border-color: rgb(59 130 246 / 38%);
+    box-shadow: 0 22px 44px rgb(30 64 175 / 12%);
+  }
+}
+
+@keyframes kk-orbit {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  100% { transform: translate3d(-18px, 14px, 0) rotate(16deg); }
+}
+
+@media (max-width: 640px) {
+  .kk-hero-shell::before {
+    top: 16%;
+    right: -12rem;
+  }
+
+  .kk-hero-shell::after {
+    left: -7rem;
+    bottom: -11rem;
+  }
+
+  .kk-hero-feature-card {
+    transform: none;
+  }
+
+  .kk-service-card {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kk-hero-shell::before,
+  .kk-hero-shell::after {
+    animation: none;
+  }
+
+  .kk-hero-shortcut,
+  .kk-hero-feature-card,
+  .kk-service-card {
+    transition: none;
+    transform: none;
+  }
+}
