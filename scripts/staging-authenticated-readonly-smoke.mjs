@@ -89,6 +89,7 @@ async function verifyAdmin(cookieName, token) {
 async function verifyNonAdminBoundaries(cookieName, token, role) {
   await expectStatus('/api/admin/users', cookieName, token, 403);
   await expectStatus('/api/admin/settings', cookieName, token, 403);
+  await expectStatus('/api/admin/system/database-target', cookieName, token, 403);
   await expectStatus('/api/properties/admin', cookieName, token, 403);
   await verifySnapshot(cookieName, token, role);
 }
