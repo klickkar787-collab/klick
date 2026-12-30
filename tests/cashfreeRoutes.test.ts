@@ -760,3 +760,110 @@ test('Cashfree verification refuses a PAID gateway order when its amount differs
     }
   }
 });
+
+
+test('Cashfree verification refuses a gateway-paid amount that exceeds the remaining invoice balance', async () => {
+  const envKeys = ['CASHFREE_ENABLED', 'CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY', 'CASHFREE_ENV', 'PUBLIC_APP_URL'] as const;
+  const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
+  process.env.CASHFREE_ENABLED = 'true';
+  process.env.CASHFREE_APP_ID = 'sandbox-app-id';
+  process.env.CASHFREE_SECRET_KEY = 'sandbox-test-secret';
+  process.env.CASHFREE_ENV = 'sandbox';
+  process.env.PUBLIC_APP_URL = 'https://klickkar-security-staging.onrender.com';
+
+  const originalFetch = globalThis.fetch;
+  const token = createSessionToken();
+  const customerId = '123e4567-e89b-42d3-a456-426614174000';
+  const orderId = 'kk_1766000000000_abcdef0123456789';
+  const user = {
+    id: customerId, email: 'customer@example.com', full_name: 'Test Customer', phone: '9876543210',
+    company_name: null, role: 'customer', status: 'active', password_hash: 'not-used',
+    created_at: new Date(), last_login_at: null,
+  };
+  const transaction: string[] = [];
+  let released = false;
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      transaction.push(sql);
+      if (sql === 'BEGIN' || sql === 'ROLLBACK') return { rows: [] };
+      if (sql.includes('SELECT p.id,p.invoice_id,p.booking_id,p.amount,p.status,p.metadata,i.total,i.payment_status')) {
+        assert.deepEqual(values, [orderId]);
+        return { rows: [{
+          id: 'payment-record-id', invoice_id: 'invoice-id', booking_id: null,
+          amount: '125.50', status: 'Pending', metadata: { cashfreeOrderId: orderId },
+          total: '200.00', payment_status: 'Partially Paid',
+        }] };
+      }
+      if (sql.includes('SELECT COALESCE(SUM(amount),0) AS paid')) return { rows: [{ paid: '100.00' }] };
+      if (sql.startsWith('UPDATE ') || sql.startsWith('INSERT INTO audit_log')) {
+        throw new Error('An amount above the remaining balance must never mutate payment or invoice records.');
+      }
+      throw new Error(`Unexpected balance mismatch settlement query: ${sql}`);
+    },
+    release: () => { released = true; },
+  };
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM user_sessions s')) return { rows: [user], rowCount: 1 };
+      if (sql.includes('INSERT INTO rate_limit_counters')) return { rows: [{ hit_count: 1 }], rowCount: 1 };
+      if (sql.includes("p.metadata->>'cashfreeOrderId'")) {
+        assert.deepEqual(values, [orderId, customerId]);
+        return { rows: [{ id: 'payment-record-id' }], rowCount: 1 };
+      }
+      throw new Error(`Unexpected balance mismatch verification query: ${sql}`);
+    },
+    connect: async () => client,
+  } as any;
+
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    if (String(input).startsWith('https://sandbox.cashfree.com/pg/orders/')) {
+      assert.equal(init?.method, 'GET');
+      return {
+        ok: true,
+        json: async () => ({
+          order_id: orderId, order_status: 'PAID', order_currency: 'INR', order_amount: 125.50,
+        }),
+      } as Response;
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cashfree balance test server');
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const response = await originalFetch(`${origin}/api/cashfree/verify/${orderId}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: origin,
+        Cookie: `${SESSION_COOKIE_NAME}=${token}`,
+      },
+      body: '{}',
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      orderId, status: 'Unverified', verification: 'balance_mismatch',
+    });
+    assert.ok(transaction.includes('BEGIN'));
+    assert.ok(transaction.includes('ROLLBACK'));
+    assert.equal(transaction.some((sql) => sql === 'COMMIT'), false);
+    assert.equal(transaction.some((sql) => sql.startsWith('UPDATE ')), false);
+    assert.equal(transaction.some((sql) => sql.startsWith('INSERT INTO audit_log')), false);
+    assert.equal(released, true);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    globalThis.fetch = originalFetch;
+    for (const key of envKeys) {
+      const value = previousEnv.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
