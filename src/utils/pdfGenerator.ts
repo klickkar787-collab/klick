@@ -154,11 +154,12 @@ export function exportInvoicePDF(invoice: GSTInvoice) {
   };
 
   const invoiceItemPages = paginatePdfItems(invoice.items, 104, 34, 10, 190);
+  let invoiceItemOffset = 0;
   invoiceItemPages.forEach((pageItems, pageIndex) => {
     if (pageIndex > 0) doc.addPage();
     drawInvoiceItemsHeader(pageIndex > 0);
     pageItems.forEach((item, pageItemIndex) => {
-      const itemIndex = invoiceItemPages.slice(0, pageIndex).reduce((total, page) => total + page.length, 0) + pageItemIndex;
+      const itemIndex = invoiceItemOffset + pageItemIndex;
       doc.setFillColor(itemIndex % 2 === 0 ? 255 : 249, itemIndex % 2 === 0 ? 255 : 250, itemIndex % 2 === 0 ? 255 : 251);
       doc.rect(14, y, 182, 10, 'FD');
       doc.text((itemIndex + 1).toString(), 17, y + 6);
@@ -170,6 +171,7 @@ export function exportInvoicePDF(invoice: GSTInvoice) {
       doc.text(formatINR(item.total), 182, y + 6);
       y += 10;
     });
+    invoiceItemOffset += pageItems.length;
   });
 
   // Summary box
@@ -312,11 +314,12 @@ export function exportQuotationPDF(quote: Quotation) {
   };
 
   const quotationItemPages = paginatePdfItems(quote.items, 96, 34, 10, 200);
+  let quotationItemOffset = 0;
   quotationItemPages.forEach((pageItems, pageIndex) => {
     if (pageIndex > 0) doc.addPage();
     drawQuotationItemsHeader(pageIndex > 0);
     pageItems.forEach((item, pageItemIndex) => {
-      const itemIndex = quotationItemPages.slice(0, pageIndex).reduce((total, page) => total + page.length, 0) + pageItemIndex;
+      const itemIndex = quotationItemOffset + pageItemIndex;
       doc.setFillColor(itemIndex % 2 === 0 ? 255 : 249, itemIndex % 2 === 0 ? 255 : 250, itemIndex % 2 === 0 ? 255 : 251);
       doc.rect(14, y, 182, 10, 'FD');
       doc.text((itemIndex + 1).toString(), 17, y + 6);
@@ -326,6 +329,7 @@ export function exportQuotationPDF(quote: Quotation) {
       doc.text(formatINR(item.amount), 175, y + 6);
       y += 10;
     });
+    quotationItemOffset += pageItems.length;
   });
 
   // Total
