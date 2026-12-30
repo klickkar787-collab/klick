@@ -370,7 +370,7 @@ export const Navbar: React.FC = () => {
 
       {/* Main Bar with Logo & Customer Navigation */}
       <div className="w-full px-4 sm:px-6 lg:px-4">
-        <div className="flex h-20 items-center justify-between gap-4">
+        <div className="flex h-24 items-center justify-between gap-4">
           {/* Official KlickKar wide logo: larger, legible and aligned to the left edge. */}
           <button
             type="button"
@@ -381,7 +381,7 @@ export const Navbar: React.FC = () => {
             <img
               src={ASSETS.logoWide}
               alt="KlickKar"
-              className="h-14 sm:h-16 w-auto max-w-[220px] object-contain object-left"
+              className="h-16 sm:h-20 w-auto max-w-[320px] object-contain object-left"
             />
           </button>
 
