@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 
 import { validateManualPaymentAmount } from '../src/utils/paymentAmountValidation.ts';
 import { isCashOnSiteAvailable } from '../src/utils/cashOnSiteAvailability.ts';
