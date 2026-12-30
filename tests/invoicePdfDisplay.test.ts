@@ -30,7 +30,7 @@ test('invoice and receipt print actions isolate the printable document from the 
   assert.match(styles, /body \*\s*\{\s*visibility: hidden !important;/);
   assert.match(styles, /\.print-only-container,\s*\.print-only-container \*\s*\{\s*visibility: visible !important;/);
   assert.match(styles, /\.print-only-container\s*\{[\s\S]*?position: fixed !important;/);
-  assert.match(invoice, /id="printable-invoice"\s+className="print-only-container"/);
+  assert.match(invoice, /id="printable-invoice"\s+ref=\{printRef\}\s+className="print-only-container[^"]*"/);
   assert.match(receipt, /id="payment-receipt-print-area" className="print-only-container/);
 });
 
