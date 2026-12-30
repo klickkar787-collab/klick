@@ -1,0 +1,36 @@
+name: Staging browser smoke
+
+on:
+  pull_request:
+    branches:
+      - security-hardening-dev
+    types:
+      - opened
+      - synchronize
+      - reopened
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-browser-smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install temporary browser test runner
+        run: npm install --no-save --package-lock=false playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Check mobile and desktop staging interactions
+        run: node scripts/staging-browser-smoke.mjs
+        env:
+          STAGING_BASE_URL: https://klickkar-security-staging.onrender.com
