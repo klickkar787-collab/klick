@@ -296,7 +296,7 @@ export function createAuthRouter(pool: Pool | null): Router {
     try {
       const result = await pool.query<UserRow>(
         `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.role, u.status,
-                u.password_hash, u.created_at, u.last_login_at
+                u.created_at, u.last_login_at
          FROM user_sessions s
          JOIN user_accounts u ON u.id = s.user_id
          WHERE s.token_hash = $1
@@ -349,7 +349,7 @@ export function requireAuthenticated(pool: Pool, allowedRoles?: UserRow['role'])
     try {
       const result = await pool.query<UserRow>(
         `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.role, u.status,
-                u.password_hash, u.created_at, u.last_login_at
+                u.created_at, u.last_login_at
          FROM user_sessions s
          JOIN user_accounts u ON u.id = s.user_id
          WHERE s.token_hash = $1
