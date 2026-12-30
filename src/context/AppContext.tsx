@@ -44,6 +44,7 @@ import { addServiceWithinLimit, createUniqueServiceId, importServiceDraftsWithin
 import { addOfferWithinLimit } from '../utils/offerCatalogLimit.ts';
 import { canManuallySetInvoiceStatus } from '../utils/invoicePaymentStatus.ts';
 import { exceedsOutstandingBalance } from '../utils/money.ts';
+import { CASHFREE_RETURN_MAX_ATTEMPTS, CASHFREE_RETURN_RETRY_DELAY_MS, getCashfreeReturnAction } from '../utils/cashfreeReturn.ts';
 
 const INITIAL_AI_SESSIONS: AIChatSession[] = [
   {
@@ -719,15 +720,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const verifyReturnedOrder = async () => {
       // Gateway settlement can lag behind the browser redirect. Retry only an explicitly
       // Pending order; never treat an unverified result or an HTTP error as a payment.
-      for (let attempt = 0; attempt < 5 && active; attempt += 1) {
+      for (let attempt = 0; attempt < CASHFREE_RETURN_MAX_ATTEMPTS && active; attempt += 1) {
         try {
           const response = await fetch(`/api/cashfree/verify/${encodeURIComponent(orderId)}`, {
             method: 'POST', credentials: 'same-origin', cache: 'no-store',
             headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
           });
           const payload = await response.json().catch(() => null);
-          if (!active || !response.ok || !payload) return;
-          if (payload.status === 'Paid') {
+          if (!active) return;
+          const action = getCashfreeReturnAction(response.ok, payload, attempt);
+          if (action === 'paid') {
             const url = new URL(window.location.href);
             url.searchParams.delete('cashfree_order_id');
             window.history.replaceState({}, '', url.toString());
@@ -735,7 +737,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             window.location.reload();
             return;
           }
-          if (payload.status !== 'Pending' || attempt === 4) return;
+          if (action === 'stop') return;
         } catch (error) {
           if (active) console.error('Cashfree return verification failed:', error instanceof Error ? error.message : 'Unknown error');
           return;
@@ -747,7 +749,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             retryTimer = undefined;
             resolveRetry = undefined;
             resolve();
-          }, 2000);
+          }, CASHFREE_RETURN_RETRY_DELAY_MS);
         });
       }
     };

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { getInvoiceGstDisplayType } from '../src/utils/gstHelper.ts';
+import { CASHFREE_RETURN_MAX_ATTEMPTS, CASHFREE_RETURN_RETRY_DELAY_MS, getCashfreeReturnAction } from '../src/utils/cashfreeReturn.ts';
 
 test('invoice PDF does not assume Uttar Pradesh as the place of supply when missing', async () => {
   const { readFile } = await import('node:fs/promises');
@@ -65,8 +66,11 @@ test('customer Cashfree return verifies payment server-side before refreshing au
   assert.ok(source.includes("new URLSearchParams(window.location.search).get('cashfree_order_id')"));
   assert.ok(source.includes("fetch(`/api/cashfree/verify/${encodeURIComponent(orderId)}`"));
   assert.ok(source.includes("method: 'POST', credentials: 'same-origin', cache: 'no-store'"));
-  assert.ok(source.includes("payload.status === 'Paid'"));
-  assert.ok(source.includes("payload.status !== 'Pending'"), 'only explicitly pending orders are retried');
+  assert.ok(source.includes('getCashfreeReturnAction(response.ok, payload, attempt)'));
+  assert.ok(source.includes("action === 'paid'"));
+  assert.ok(source.includes("action === 'stop'"));
+  assert.ok(source.includes('CASHFREE_RETURN_MAX_ATTEMPTS'));
+  assert.ok(source.includes('CASHFREE_RETURN_RETRY_DELAY_MS'));
   assert.ok(source.includes('resolveRetry = resolve;'), 'the retry delay exposes a cleanup resolver');
   assert.ok(source.includes('resolveRetry?.();'), 'effect cleanup releases a pending retry delay');
   assert.ok(source.includes("url.searchParams.delete('cashfree_order_id')"));
@@ -158,4 +162,26 @@ test('each newly opened payment modal receives a fresh idempotency key for its p
   assert.ok(paymentSource.includes('const idempotencyKey = activePaymentModal.idempotencyKey;'));
   assert.ok(!paymentSource.includes('useState(() => crypto.randomUUID())'));
   assert.ok(paymentSource.includes('idempotencyKey,'));
+});
+
+
+test('Cashfree return retries only explicit Pending responses and stops at the bounded retry limit', () => {
+  assert.equal(CASHFREE_RETURN_MAX_ATTEMPTS, 5);
+  assert.equal(CASHFREE_RETURN_RETRY_DELAY_MS, 2_000);
+  assert.equal(getCashfreeReturnAction(true, { status: 'Paid' }, 0), 'paid');
+  assert.equal(getCashfreeReturnAction(true, { status: 'Paid' }, 99), 'paid');
+  for (let attempt = 0; attempt < CASHFREE_RETURN_MAX_ATTEMPTS - 1; attempt += 1) {
+    assert.equal(getCashfreeReturnAction(true, { status: 'Pending' }, attempt), 'retry', `pending attempt ${attempt + 1}`);
+  }
+  assert.equal(getCashfreeReturnAction(true, { status: 'Pending' }, CASHFREE_RETURN_MAX_ATTEMPTS - 1), 'stop');
+  assert.equal(getCashfreeReturnAction(true, { status: 'Unverified' }, 0), 'stop');
+  assert.equal(getCashfreeReturnAction(true, { status: 'Failed' }, 0), 'stop');
+  assert.equal(getCashfreeReturnAction(true, { status: 'pending' }, 0), 'stop');
+  assert.equal(getCashfreeReturnAction(false, { status: 'Paid' }, 0), 'stop', 'an HTTP error cannot confirm payment');
+  assert.equal(getCashfreeReturnAction(true, null, 0), 'stop');
+  assert.equal(getCashfreeReturnAction(true, undefined, 0), 'stop');
+  assert.equal(getCashfreeReturnAction(true, [], 0), 'stop');
+  assert.equal(getCashfreeReturnAction(true, 'Paid', 0), 'stop');
+  assert.equal(getCashfreeReturnAction(true, { status: 'Pending' }, -1), 'stop');
+  assert.equal(getCashfreeReturnAction(true, { status: 'Pending' }, Number.NaN), 'stop');
 });
