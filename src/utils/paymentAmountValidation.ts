@@ -1,3 +1,5 @@
+import { toPaise } from './money.ts';
+
 export type ManualPaymentPlan = 'Advance Payment' | 'Part Payment' | 'Full Payment';
 
 /** Validate admin-entered offline collection amounts before recording a payment. */
@@ -25,4 +27,12 @@ export function validateManualPaymentAmount(
     return 'Advance and Part Payments must be at least ₹500. Select Full Payment when the remaining balance is below ₹500.';
   }
   return null;
+}
+
+/** Suggest an advance that never exceeds the currently outstanding invoice balance. */
+export function getSuggestedAdvanceAmount(balanceDue: number, defaultAdvance: number): number {
+  const balancePaise = toPaise(balanceDue);
+  const advancePaise = toPaise(defaultAdvance);
+  if (balancePaise === null || advancePaise === null || balancePaise === 0 || advancePaise === 0) return 0;
+  return Math.min(balancePaise, advancePaise) / 100;
 }

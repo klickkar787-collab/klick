@@ -41,7 +41,7 @@ import {
 } from '../../types';
 import { formatINR } from '../../utils/gstHelper';
 import { getFullPaymentInputMinimum } from '../../utils/money.ts';
-import { validateManualPaymentAmount } from '../../utils/paymentAmountValidation.ts';
+import { getSuggestedAdvanceAmount, validateManualPaymentAmount } from '../../utils/paymentAmountValidation.ts';
 import { isCashOnSiteAvailable } from '../../utils/cashOnSiteAvailability.ts';
 import { hasCashfreeCheckoutError } from '../../utils/paymentDisplay.ts';
 import confetti from 'canvas-confetti';
@@ -108,13 +108,14 @@ export const PaymentModal: React.FC = () => {
   const balanceDue = Math.max(0, totalAmount - alreadyPaid);
 
   const defaultAdvance = Math.round(totalAmount * (settings.paymentTerms?.standardAdvancePercentage ?? 40) / 100);
+  const suggestedAdvanceAmount = getSuggestedAdvanceAmount(balanceDue, defaultAdvance);
 
   const effectiveAmount = paymentMode === 'Pay Now (Online)' ? balanceDue :
     paymentPlan === 'Full Payment'
       ? balanceDue
       : customAmount
       ? Number(customAmount)
-      : Math.min(balanceDue, defaultAdvance);
+      : suggestedAdvanceAmount;
 
   const customerName =
     invoice?.customerName || booking?.customerName || quotation?.customerName || currentUser?.name || '';
@@ -307,7 +308,7 @@ export const PaymentModal: React.FC = () => {
                 disabled={isProcessing}
                 onClick={() => {
                   setPaymentPlan('Advance Payment');
-                  setCustomAmount(String(defaultAdvance));
+                  setCustomAmount(String(suggestedAdvanceAmount));
                 }}
                 className={`p-3 rounded-2xl border text-left cursor-pointer transition-all ${
                   paymentPlan === 'Advance Payment'
@@ -320,7 +321,7 @@ export const PaymentModal: React.FC = () => {
                   {paymentPlan === 'Advance Payment' && <CheckCircle2 className="w-4 h-4 text-blue-600" />}
                 </div>
                 <div className="text-blue-700 font-mono font-bold text-base mt-1">
-                  {formatINR(defaultAdvance)}
+                  {formatINR(suggestedAdvanceAmount)}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">Order confirmation & raw material booking</div>
               </button>
