@@ -236,7 +236,12 @@ export const PaymentModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-4 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="payment-modal-title"
+        className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-4 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col"
+      >
         {/* Header */}
         <div className="bg-slate-900 text-white p-5 sm:p-6 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
@@ -252,7 +257,7 @@ export const PaymentModal: React.FC = () => {
                   {booking?.bookingNumber || invoice?.invoiceNumber || quotation?.quotationNumber || 'Order Checkout'}
                 </span>
               </div>
-              <h3 className="text-lg font-black text-white mt-0.5">
+              <h3 id="payment-modal-title" className="text-lg font-black text-white mt-0.5">
                 Complete Payment & Receive Instant Receipt
               </h3>
             </div>

@@ -80,6 +80,14 @@ test('Cash on Site is available only when enabled with a positive finite collect
 });
 
 
+test('payment modal exposes accessible dialog semantics and a labelled heading', async () => {
+  const source = await readFile(new URL('../src/components/payment/PaymentModal.tsx', import.meta.url), 'utf8');
+  assert.match(source, /role="dialog"/);
+  assert.match(source, /aria-modal="true"/);
+  assert.match(source, /aria-labelledby="payment-modal-title"/);
+  assert.match(source, /id="payment-modal-title"/);
+});
+
 test('payment receipt modal exposes accessible dialog and close-button labels', async () => {
   const source = await readFile(new URL('../src/components/payment/ReceiptModal.tsx', import.meta.url), 'utf8');
   assert.match(source, /role="dialog"/);
