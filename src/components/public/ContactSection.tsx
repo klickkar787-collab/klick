@@ -76,7 +76,7 @@ export const ContactSection: React.FC = () => {
   };
 
   return (
-    <section id="contact-section" className="py-20 bg-slate-100 border-b border-slate-200">
+    <section id="contact-section" className="kk-content-section kk-contact-section py-20 bg-slate-100 border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
           <span className="text-xs font-bold text-blue-700 uppercase tracking-widest bg-blue-50 px-3 py-1 rounded-full">
@@ -92,7 +92,7 @@ export const ContactSection: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left: Contact Info & Map Card */}
-          <div className="lg:col-span-5 bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200 space-y-6">
+          <div className="kk-contact-panel lg:col-span-5 bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200 space-y-6">
             <div className="border-b border-slate-100 pb-4">
               <h3 className="text-lg font-bold text-slate-900">
                 {OFFICIAL_COMPANY_DETAILS.companyName}
@@ -176,7 +176,7 @@ export const ContactSection: React.FC = () => {
           </div>
 
           {/* Right: Instant Direct Message Form */}
-          <div className="lg:col-span-7 bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200">
+          <div className="kk-contact-form lg:col-span-7 bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200">
             <h3 className="text-lg font-bold text-slate-900 mb-2">
               Send a Project Enquiry to KlickKar
             </h3>

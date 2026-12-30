@@ -26,7 +26,7 @@ export const GallerySection: React.FC = () => {
   if (items.length === 0) return null;
 
   return (
-    <section id="project-gallery" className="border-b border-slate-200 bg-white py-16 sm:py-20">
+    <section id="project-gallery" className="kk-content-section kk-gallery-section border-b border-slate-200 bg-white py-16 sm:py-20">
       <div className="mx-auto max-w-7xl space-y-10 px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-3xl space-y-3 text-center">
           <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-blue-700">Project Portfolio</p>
@@ -44,8 +44,8 @@ export const GallerySection: React.FC = () => {
                   const imageUrl = safeImageUrl(item.imageUrl);
                   if (!imageUrl) return null;
                   return (
-                    <figure key={item.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                      <img src={imageUrl} alt={item.title} loading="lazy" className="h-56 w-full bg-slate-100 object-cover" />
+                    <figure key={item.id} className="kk-gallery-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                      <img src={imageUrl} alt={item.title} loading="lazy" className="kk-gallery-image h-56 w-full bg-slate-100 object-cover" />
                       <figcaption className="space-y-1 p-4">
                         <h4 className="font-bold text-slate-900">{item.title}</h4>
                         {item.description && <p className="text-xs leading-relaxed text-slate-600">{item.description}</p>}

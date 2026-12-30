@@ -40,7 +40,7 @@ export const HowItWorks: React.FC = () => {
   ];
 
   return (
-    <section className="py-20 bg-white border-b border-slate-200">
+    <section className="kk-content-section kk-process-section py-20 bg-white border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
           <span className="text-xs font-bold text-blue-700 uppercase tracking-widest bg-blue-50 px-3 py-1 rounded-full">
@@ -58,7 +58,7 @@ export const HowItWorks: React.FC = () => {
           {steps.map((step, idx) => (
             <div
               key={idx}
-              className="bg-slate-50 rounded-2xl p-6 border border-slate-200 relative flex flex-col justify-between hover:border-blue-300 transition-all shadow-xs hover:shadow-md"
+              className="kk-process-card bg-slate-50 rounded-2xl p-6 border border-slate-200 relative flex flex-col justify-between hover:border-blue-300 transition-all shadow-xs hover:shadow-md"
             >
               <div>
                 <div className="flex items-center justify-between mb-4">

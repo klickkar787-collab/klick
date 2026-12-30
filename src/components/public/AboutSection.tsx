@@ -7,7 +7,7 @@ export const AboutSection: React.FC = () => {
   const { siteContent } = useApp();
 
   return (
-    <section id="about-section" className="py-20 bg-white border-b border-slate-200">
+    <section id="about-section" className="kk-content-section kk-about-section py-20 bg-white border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           {/* Left Column: Story & Vision */}
@@ -35,12 +35,12 @@ export const AboutSection: React.FC = () => {
 
             {/* Verified company registration details; no unverified performance claims */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-slate-100">
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <div className="kk-info-card bg-slate-50 p-4 rounded-xl border border-slate-200">
                 <div className="text-[11px] uppercase tracking-wide text-slate-500 font-bold">Corporate identity</div>
                 <div className="text-sm font-bold text-slate-900 mt-1">{OFFICIAL_COMPANY_DETAILS.legalEntity}</div>
                 <div className="text-xs text-slate-600 mt-1">CIN: {OFFICIAL_COMPANY_DETAILS.cin}</div>
               </div>
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <div className="kk-info-card bg-slate-50 p-4 rounded-xl border border-slate-200">
                 <div className="text-[11px] uppercase tracking-wide text-slate-500 font-bold">GST registration</div>
                 <div className="text-sm font-bold text-slate-900 mt-1">{OFFICIAL_COMPANY_DETAILS.gstin}</div>
                 <div className="text-xs text-slate-600 mt-1">Registered in Uttar Pradesh</div>
@@ -69,7 +69,7 @@ export const AboutSection: React.FC = () => {
 
           {/* Right Column: Visual Brand Card & Video Intro */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="relative rounded-2xl overflow-hidden shadow-2xl border border-slate-200 bg-slate-900 group">
+            <div className="kk-about-visual-card relative rounded-2xl overflow-hidden shadow-2xl border border-slate-200 bg-slate-900 group">
               <img
                 src={ASSETS.mascotBadge}
                 alt="KlickKar Just Click Kar"
@@ -88,7 +88,7 @@ export const AboutSection: React.FC = () => {
             </div>
 
             {/* Corporate Certification Card without stamp */}
-            <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+            <div className="kk-info-card flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
               <div className="w-12 h-12 rounded-xl bg-blue-100 flex items-center justify-center text-blue-700 shrink-0">
                 <FileCheck2 className="w-6 h-6" />
               </div>
