@@ -680,7 +680,7 @@ export const Navbar: React.FC = () => {
         <aside
           id="klickkar-primary-sidebar"
           aria-label="Primary sidebar navigation"
-          className={"fixed left-0 top-0 z-[70] flex h-dvh w-64 max-w-[88vw] flex-col overflow-y-auto overscroll-contain border-r border-slate-800 bg-slate-950 px-3 py-5 shadow-[8px_0_24px_rgba(15,23,42,0.22)] transition-[width,transform] duration-200 " + (sidebarCollapsed ? "lg:w-20 " : "lg:w-64 ") + (mobileMenuOpen ? "translate-x-0 " : "-translate-x-full lg:translate-x-0 ") + "lg:top-[13.5rem] lg:z-30 lg:h-[calc(100dvh-13.5rem)]"}
+          className={"fixed left-0 top-0 z-[70] flex h-dvh w-64 flex-col max-w-[88vw] overflow-y-auto overscroll-contain border-r border-slate-800 bg-slate-950 px-3 py-5 shadow-[8px_0_24px_rgba(15,23,42,0.22)] transition-[width,transform] duration-200 " + (sidebarCollapsed ? "lg:w-20 " : "lg:w-64 ") + (mobileMenuOpen ? "translate-x-0 " : "-translate-x-full lg:translate-x-0 ") + "lg:top-[13.5rem] lg:z-30 lg:h-[calc(100dvh-13.5rem)]"}
         >
           <div className={"mb-4 rounded-xl border border-slate-800 bg-slate-900 px-3 py-3 " + (sidebarCollapsed ? "lg:flex lg:justify-center lg:px-1" : "")}>
             <div className="flex items-center gap-2">
