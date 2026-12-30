@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { assertWorkflowSnapshotScope } from './staging-authenticated-readonly-assertions.mjs';
 
 const STAGING_ORIGIN = 'https://klickkar-security-staging.onrender.com';
 const baseUrl = process.env.STAGING_BASE_URL;
@@ -58,23 +59,7 @@ async function expectStatus(path, cookieName, token, expectedStatus) {
 async function verifySnapshot(cookieName, token, role, userId) {
   const response = await expectStatus('/api/workflows/snapshot', cookieName, token, 200);
   const payload = await response.json();
-  for (const key of ['bookings', 'quotations', 'invoices', 'payments', 'providers']) {
-    assert.ok(Array.isArray(payload?.[key]), `The ${role} workflow snapshot must include a ${key} array.`);
-  }
-  if (role === 'provider') {
-    assert.deepEqual(payload.invoices, [], 'Provider snapshots must not expose invoice collections.');
-    assert.deepEqual(payload.payments, [], 'Provider snapshots must not expose payment collections.');
-    assert.ok(payload.providers.every((provider) => provider.user_id === userId), 'Provider snapshots must contain only the authenticated provider profile.');
-    const providerIds = new Set(payload.providers.map((provider) => provider.id));
-    assert.ok(payload.bookings.every((booking) => providerIds.has(booking.assigned_provider_id)), 'Provider snapshots must contain only bookings assigned to that provider.');
-  }
-  if (role === 'customer') {
-    assert.deepEqual(payload.providers, [], 'Customer snapshots must not expose the provider directory.');
-    for (const collection of ['bookings', 'quotations', 'invoices']) {
-      assert.ok(payload[collection].every((record) => record.customer_user_id === userId), `Customer ${collection} must belong to the authenticated account.`);
-    }
-    assert.ok(payload.payments.every((payment) => payment.invoice_id !== null || payment.customer_user_id === userId), 'Uninvoiced customer payments must belong to the authenticated account.');
-  }
+  assertWorkflowSnapshotScope(payload, role, userId);
 }
 
 async function verifyAdmin(cookieName, token) {
