@@ -334,10 +334,12 @@ test('login rejects a password hash changed before the account row is locked', a
 
 test('admin authorization rejects missing, revoked, suspended, and non-admin sessions', async () => {
   let databaseQueries = 0;
+  let authorizationSql = '';
   let row: Record<string, unknown> | null = null;
   const pool = {
     query: async (sql: string) => {
       databaseQueries += 1;
+      authorizationSql = sql;
       return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
     },
   } as unknown as Pool;
@@ -358,6 +360,7 @@ test('admin authorization rejects missing, revoked, suspended, and non-admin ses
     const revoked = await fetch(`${baseUrl}/admin-only`, { headers: { Cookie: cookie } });
     assert.equal(revoked.status, 401);
     assert.equal(databaseQueries, 1);
+    assert.doesNotMatch(authorizationSql, /password_hash/i, 'authorization middleware must not fetch password hashes');
 
     row = {
       id: '923e4567-e89b-42d3-a456-426614174008',
@@ -401,6 +404,7 @@ test('expired sessions are rejected by the session lookup before exposing accoun
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.match(lookupSql, /s\.expires_at\s*>\s*now\(\)/);
     assert.match(lookupSql, /s\.revoked_at\s+IS\s+NULL/);
+    assert.doesNotMatch(lookupSql, /password_hash/i, 'session lookup must not fetch password hashes');
   }, '127.0.0.8', pool);
 });
 
