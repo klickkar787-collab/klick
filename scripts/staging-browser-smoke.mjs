@@ -112,6 +112,36 @@ try {
   assert.equal(await contactService.inputValue(), 'KlickKar Industrial Property');
   assert.equal(await contactForm.evaluate((form) => form instanceof HTMLFormElement && form.checkValidity()), true,
     'Complete valid contact details should satisfy browser form validation.');
+  console.log('PASS Contact Us: required fields, input limits and valid state without submitting an enquiry');
+
+  // Exercise the public Book Now quotation modal. Verify validation only; never create a booking or lead.
+  await sidebar.getByRole('button', { name: 'Book Now', exact: true }).click();
+  const bookingDialog = desktop.locator('.kk-booking-dialog');
+  await bookingDialog.getByRole('heading', { name: 'Request a Project Quotation' }).waitFor({ state: 'visible' });
+  const bookingForm = bookingDialog.locator('form');
+  const bookingName = bookingForm.getByPlaceholder('e.g. Ramesh Kumar');
+  const bookingPhone = bookingForm.getByPlaceholder('Enter 10-digit mobile number');
+  const bookingEmail = bookingForm.getByPlaceholder('name@company.com');
+  const bookingAddress = bookingForm.getByPlaceholder('Plot/Flat No, Sector, Landmark, Pin code');
+  const bookingDescription = bookingForm.getByPlaceholder(/Need 20x10 Porta Cabin/);
+
+  assert.equal(await bookingName.getAttribute('maxlength'), '120');
+  assert.equal(await bookingPhone.getAttribute('maxlength'), '20');
+  assert.equal(await bookingEmail.getAttribute('maxlength'), '254');
+  assert.equal(await bookingAddress.getAttribute('maxlength'), '180');
+  assert.equal(await bookingDescription.getAttribute('maxlength'), '1200');
+  assert.equal(await bookingForm.evaluate((form) => form instanceof HTMLFormElement && form.checkValidity()), false,
+    'Booking enquiry must require customer name, phone and site address before submission.');
+
+  await bookingName.fill('Browser QA Check');
+  await bookingPhone.fill('+91 98765 43210');
+  await bookingAddress.fill('Noida staging test address');
+  await bookingDescription.fill('Read-only browser QA; this request is not submitted.');
+  assert.equal(await bookingForm.evaluate((form) => form instanceof HTMLFormElement && form.checkValidity()), true,
+    'Complete booking enquiry details should satisfy browser form validation.');
+  console.log('PASS Book Now: quotation modal, required fields and input limits without submitting a booking');
+  await bookingDialog.getByRole('button', { name: 'Close quotation enquiry' }).click();
+  await bookingDialog.waitFor({ state: 'detached' });
 
   assert.deepEqual(pageErrors, [], 'No uncaught browser errors should occur during public navigation.');
   console.log('PASS mobile: hamburger, Our Services page, sticky Login/Book CTA, Escape close');
