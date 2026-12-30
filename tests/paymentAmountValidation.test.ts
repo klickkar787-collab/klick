@@ -9,7 +9,9 @@ import { exceedsOutstandingBalance } from '../src/utils/money.ts';
 test('suggested advance is capped at the remaining invoice balance', () => {
   assert.equal(getSuggestedAdvanceAmount(1_000, 4_000), 1_000);
   assert.equal(getSuggestedAdvanceAmount(7_000, 4_000), 4_000);
-  assert.equal(getSuggestedAdvanceAmount(499.99, 4_000), 499.99);
+  assert.equal(getSuggestedAdvanceAmount(499.99, 4_000), 0);
+  assert.equal(getSuggestedAdvanceAmount(500, 200), 500);
+  assert.equal(getSuggestedAdvanceAmount(600, 200), 500);
   assert.equal(getSuggestedAdvanceAmount(0, 4_000), 0);
   assert.equal(getSuggestedAdvanceAmount(Number.NaN, 4_000), 0);
 });
@@ -19,6 +21,8 @@ test('payment modal uses the capped advance amount in both the card and selected
   assert.match(source, /const suggestedAdvanceAmount = getSuggestedAdvanceAmount\(balanceDue, defaultAdvance\)/);
   assert.match(source, /setCustomAmount\(String\(suggestedAdvanceAmount\)\)/);
   assert.match(source, /formatINR\(suggestedAdvanceAmount\)/);
+  assert.match(source, /disabled=\{isProcessing \|\| suggestedAdvanceAmount <= 0\}/);
+  assert.match(source, /Balance below ₹500; select Full Payment/);
 });
 
 test('manual advance payments require at least ₹500 and cannot exceed the balance', () => {

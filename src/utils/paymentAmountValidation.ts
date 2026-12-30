@@ -29,10 +29,10 @@ export function validateManualPaymentAmount(
   return null;
 }
 
-/** Suggest an advance that never exceeds the currently outstanding invoice balance. */
+/** Suggest a valid advance without exceeding the balance; sub-₹500 balances use Full Payment. */
 export function getSuggestedAdvanceAmount(balanceDue: number, defaultAdvance: number): number {
   const balancePaise = toPaise(balanceDue);
   const advancePaise = toPaise(defaultAdvance);
-  if (balancePaise === null || advancePaise === null || balancePaise === 0 || advancePaise === 0) return 0;
-  return Math.min(balancePaise, advancePaise) / 100;
+  if (balancePaise === null || advancePaise === null || balancePaise < 50_000 || advancePaise === 0) return 0;
+  return Math.min(balancePaise, Math.max(50_000, advancePaise)) / 100;
 }

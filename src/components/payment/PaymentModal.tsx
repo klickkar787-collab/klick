@@ -305,7 +305,7 @@ export const PaymentModal: React.FC = () => {
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                disabled={isProcessing}
+                disabled={isProcessing || suggestedAdvanceAmount <= 0}
                 onClick={() => {
                   setPaymentPlan('Advance Payment');
                   setCustomAmount(String(suggestedAdvanceAmount));
@@ -317,13 +317,13 @@ export const PaymentModal: React.FC = () => {
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-900">Advance Deposit ({settings.paymentTerms?.standardAdvancePercentage ?? 40}%)</span>
+                  <span className="font-bold text-slate-900">Advance Deposit</span>
                   {paymentPlan === 'Advance Payment' && <CheckCircle2 className="w-4 h-4 text-blue-600" />}
                 </div>
                 <div className="text-blue-700 font-mono font-bold text-base mt-1">
                   {formatINR(suggestedAdvanceAmount)}
                 </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Order confirmation & raw material booking</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">{suggestedAdvanceAmount > 0 ? 'Order confirmation & raw material booking' : 'Balance below ₹500; select Full Payment'}</div>
               </button>
 
               <button
