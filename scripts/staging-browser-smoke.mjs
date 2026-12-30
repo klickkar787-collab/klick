@@ -57,6 +57,24 @@ try {
     }
   });
   await desktop.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+
+  // Verify admin-only staging APIs fail closed for an unauthenticated browser.
+  // These are read-only GET requests; no customer or operational records are mutated.
+  const protectedAdminRoutes = [
+    '/api/admin/users',
+    '/api/admin/settings',
+    '/api/admin/system/database-target',
+    '/api/cms',
+    '/api/properties/admin',
+  ];
+  for (const route of protectedAdminRoutes) {
+    const response = await desktop.request.get(new URL(route, baseUrl).toString());
+    assert.equal(response.status(), 401, `Unauthenticated request to ${route} must be rejected.`);
+    assert.equal(response.headers()['cache-control'], 'no-store',
+      `Unauthenticated response from ${route} must not be cached.`);
+  }
+  console.log('PASS staging authorization: admin, CMS and property-admin read endpoints reject unauthenticated requests');
+
   const sidebar = desktop.locator('#klickkar-primary-sidebar');
   await sidebar.waitFor({ state: 'attached' });
 
