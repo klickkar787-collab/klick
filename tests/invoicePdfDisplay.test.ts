@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import { getInvoiceGstDisplayType } from '../src/utils/gstHelper.ts';
 
 test('invoice PDF does not assume Uttar Pradesh as the place of supply when missing', async () => {
