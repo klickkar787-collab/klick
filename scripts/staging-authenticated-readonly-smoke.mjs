@@ -66,15 +66,24 @@ async function verifyAdmin(cookieName, token) {
   const usersResponse = await expectStatus('/api/admin/users', cookieName, token, 200);
   const usersPayload = await usersResponse.json();
   assert.ok(Array.isArray(usersPayload?.users), 'Admin user directory response must contain a users array.');
+  for (const user of usersPayload.users) {
+    for (const sensitiveField of ['password_hash', 'passwordHash', 'session_token', 'sessionToken']) {
+      assert.equal(Object.hasOwn(user, sensitiveField), false, `Admin user responses must not include ${sensitiveField}.`);
+    }
+  }
 
   const settingsResponse = await expectStatus('/api/admin/settings', cookieName, token, 200);
   const settingsPayload = await settingsResponse.json();
   assert.ok(Object.hasOwn(settingsPayload || {}, 'settings'), 'Admin settings response must include the settings field.');
+  assert.equal(settingsPayload?.settings?.telegram?.botToken, '', 'Admin settings responses must never expose Telegram integration credentials.');
 
   const targetResponse = await expectStatus('/api/admin/system/database-target', cookieName, token, 200);
   const targetPayload = await targetResponse.json();
-  assert.equal(targetPayload?.status, 'verified', 'Admin staging database target must be verified.');
-  assert.equal(targetPayload?.connectedToExpectedBranch, true, 'Admin staging database must match its configured expected branch.');
+  assert.deepEqual(targetPayload, {
+    status: 'verified',
+    expectedBranchConfigured: true,
+    connectedToExpectedBranch: true,
+  }, 'Admin database diagnostics must verify the expected branch without exposing branch identifiers or connection strings.');
 
   await expectStatus('/api/properties/admin', cookieName, token, 200);
   await verifySnapshot(cookieName, token, 'admin', undefined);
