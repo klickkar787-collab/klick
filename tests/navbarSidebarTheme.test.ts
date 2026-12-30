@@ -7,7 +7,8 @@ test('desktop sidebar uses branded navy accordion with full-width aligned catego
  const start = source.indexOf('aria-label="Primary sidebar navigation"');
  const end = source.indexOf('</aside>', start);
  const sidebar = source.slice(start, end);
- assert.match(sidebar, /bg-slate-950/);\n assert.match(sidebar, /w-64 flex-col/);
+ assert.match(sidebar, /bg-slate-950/);
+ assert.match(sidebar, /w-64 flex-col/);
  assert.match(sidebar, /bg-blue-600/);
  assert.match(sidebar, /w-full min-w-0 rounded-xl border border-slate-800 bg-slate-900/);
  assert.match(sidebar, /aria-expanded=\{expanded\}/);
