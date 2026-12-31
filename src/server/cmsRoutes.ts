@@ -170,13 +170,33 @@ function isClient(value: unknown): boolean {
 
 const INFO_PAGE_KEYS = ['faq', 'blog', 'terms', 'privacy', 'partner-agreement', 'disclaimers', 'subscription-plans'];
 
+function isInfoPageFaqItem(value: unknown): boolean {
+  return isRecord(value)
+    && hasOnlyKeys(value, ['question', 'answer'])
+    && isText(value.question, 300, true)
+    && isText(value.answer, 3000, true);
+}
+
+function isInfoPageBlogPost(value: unknown): boolean {
+  return isRecord(value)
+    && hasOnlyKeys(value, ['category', 'readTime', 'title', 'summary', 'imageUrl', 'content'])
+    && isText(value.category, 80, true)
+    && isText(value.readTime, 40, true)
+    && isText(value.title, 200, true)
+    && isText(value.summary, 1000, true)
+    && isOptionalHttpsUrl(value.imageUrl)
+    && isText(value.content, 12000, true);
+}
+
 function isInfoPageContent(value: unknown): boolean {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['eyebrow', 'title', 'introduction', 'heroImageUrl', 'contentText'])) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['eyebrow', 'title', 'introduction', 'heroImageUrl', 'contentText', 'faqItems', 'blogPosts'])) return false;
   return isText(value.eyebrow, 120, true)
     && isText(value.title, 200, true)
     && isText(value.introduction, 4000, true)
     && isOptionalHttpsUrl(value.heroImageUrl)
-    && isText(value.contentText, 30000, true);
+    && isText(value.contentText, 30000, true)
+    && (value.faqItems === undefined || (Array.isArray(value.faqItems) && value.faqItems.length <= 100 && value.faqItems.every(isInfoPageFaqItem)))
+    && (value.blogPosts === undefined || (Array.isArray(value.blogPosts) && value.blogPosts.length <= 100 && value.blogPosts.every(isInfoPageBlogPost)));
 }
 
 export function isBundle(value: unknown): value is Record<string, unknown> {
