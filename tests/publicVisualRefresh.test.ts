@@ -8,6 +8,7 @@ test('main website page editor is wired to public pages with safe content cards'
   const admin = read('../src/components/admin/AdminDashboard.tsx');
   const defaults = read('../src/data/sitePageDefaults.ts');
   const publicContent = read('../src/components/public/ManagedPageContent.tsx');
+  const home = read('../src/components/public/Hero.tsx');
   const componentFiles = [
     '../src/components/public/Hero.tsx',
     '../src/components/public/AboutSection.tsx',
@@ -24,9 +25,15 @@ test('main website page editor is wired to public pages with safe content cards'
   assert.ok(admin.includes('SITE_PAGE_EDITOR_OPTIONS'));
   assert.ok(admin.includes('Save Main Website Pages'));
   assert.ok(admin.includes('+ Add content card'));
+  assert.ok(admin.includes("!cmsLoaded && ['services', 'gallery', 'content_offers', 'info_pages'].includes(activeTab)"));
+  assert.ok(admin.includes('cmsSaveStatus === \'saved\' && managedPageSaved'));
+  assert.ok(admin.includes('Every page and content-card image must use a valid public HTTPS URL'));
+  assert.ok(admin.includes('Retry save'));
   assert.ok(publicContent.includes('getCredentialFreeHttpsImageUrl'));
   assert.ok(publicContent.includes('ContentText'));
   assert.ok(publicContent.includes('block.imageAlt'));
+  assert.ok(home.includes('absolute inset-0 h-full w-full object-cover opacity-20'));
+  assert.ok(home.includes('src={ASSETS.mascotTools} alt="KlickKar brand mascot"'));
   for (const component of componentFiles) assert.ok(component.includes('ManagedPageContentView'));
   for (const key of ['home', 'about', 'services', 'prefabrication', 'fabrication', 'automation', 'security', 'maintenance', 'renovation', 'construction', 'property', 'how-it-works', 'why-choose-us', 'trust', 'contact']) {
     assert.ok(defaults.includes(`value: '${key}'`), `missing editable page option ${key}`);

@@ -14,6 +14,7 @@ export const Hero: React.FC = () => {
   return (
     <>
     <div className="kk-hero-shell relative overflow-hidden bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white">
+      {heroImageUrl && <img src={heroImageUrl} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-20" />}
       <div className="pointer-events-none absolute inset-0 opacity-10 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:24px_24px]" />
       <div className="kk-hero-inner relative z-10 mx-auto max-w-7xl px-4 pb-20 pt-12 sm:px-6 lg:px-8">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
@@ -55,7 +56,7 @@ export const Hero: React.FC = () => {
           <div className="space-y-4 lg:col-span-5">
             <div className="kk-hero-feature-card relative overflow-hidden rounded-2xl border border-slate-700 bg-slate-800/90 p-5 shadow-2xl">
               <div className="mb-4 flex items-center gap-4">
-                <img src={heroImageUrl || ASSETS.mascotTools} alt={heroImageUrl ? (managedPage?.title || 'KlickKar home page visual') : 'KlickKar brand mascot'} className="h-20 w-20 rounded-xl border border-slate-600 bg-white/10 object-contain p-1" />
+                <img src={ASSETS.mascotTools} alt="KlickKar brand mascot" className="h-20 w-20 rounded-xl border border-slate-600 bg-white/10 object-contain p-1" />
                 <div><div className="font-mono text-xs font-bold text-sky-400">HOW IT WORKS</div><h2 className="mt-1 text-base font-bold text-white">Start with your requirement</h2><p className="mt-1 text-xs text-slate-400">Project details are reviewed before scope and pricing are confirmed.</p></div>
               </div>
               <ol className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/80 p-4 text-xs text-slate-300">

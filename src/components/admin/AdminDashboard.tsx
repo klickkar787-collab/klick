@@ -366,6 +366,7 @@ export const AdminDashboard: React.FC = () => {
   const [selectedManagedPage, setSelectedManagedPage] = useState<ManagedSitePageKey>('home');
   const [managedPageDrafts, setManagedPageDrafts] = useState<Record<ManagedSitePageKey, ManagedSitePageContent>>(() => buildManagedPageDrafts(siteContent));
   const [managedPageSaved, setManagedPageSaved] = useState(false);
+  const [managedPageValidationError, setManagedPageValidationError] = useState('');
 
   useEffect(() => {
     setContentForm(siteContent);
@@ -1425,7 +1426,7 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {!cmsLoaded && ['services', 'gallery', 'content_offers'].includes(activeTab) && (
+      {!cmsLoaded && ['services', 'gallery', 'content_offers', 'info_pages'].includes(activeTab) && (
         <div role={cmsSaveStatus === 'error' ? 'alert' : 'status'} aria-live="polite" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span>{cmsSaveStatus === 'error' ? (cmsSaveError || 'Website content could not be loaded. Your edits are paused to prevent overwriting unsaved changes.') : 'Loading the latest shared website content. Editing will be available once it finishes.'}</span>
@@ -1901,7 +1902,7 @@ export const AdminDashboard: React.FC = () => {
       )}
 
       {/* TAB 4: BOOKINGS & VENDOR ASSIGNMENT */}
-      {activeTab === 'info_pages' && (
+      {cmsLoaded && activeTab === 'info_pages' && (
         <section className="mt-6 space-y-5 rounded-2xl border border-blue-200 bg-white p-4 shadow-sm sm:p-6">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Main Website Pages</p>
@@ -1921,7 +1922,19 @@ export const AdminDashboard: React.FC = () => {
               <p className="text-xs leading-5 text-slate-500">Blank optional image URLs keep the existing design visual. Existing service cards, property-category cards, gallery, logos and testimonials stay in their dedicated editors below.</p>
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Company registration, tax identifiers, official contact details, live listings, prices and booking/payment rules remain controlled by their protected records—not by this copy editor.</div>
               <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs leading-5 text-slate-600">Use the content cards to add page sections with a heading, description and optional image. Unchecked cards stay hidden on the public page.</div>
-              <div className="text-xs font-semibold text-slate-600">{managedPageSaved ? 'Saved to website CMS' : 'Unsaved edits'}</div>
+              <div role="status" aria-live="polite" className={`rounded-lg border p-3 text-xs font-semibold ${
+                cmsSaveStatus === 'error' ? 'border-rose-200 bg-rose-50 text-rose-800'
+                  : cmsSaveStatus === 'saving' ? 'border-blue-200 bg-blue-50 text-blue-800'
+                    : cmsSaveStatus === 'saved' && managedPageSaved ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : 'border-slate-200 bg-white text-slate-600'
+              }`}>
+                {cmsSaveStatus === 'error' ? 'CMS save failed. Your changes are not confirmed as saved.'
+                  : cmsSaveStatus === 'saving' ? 'Saving website pages…'
+                    : cmsSaveStatus === 'saved' && managedPageSaved ? 'All page changes saved to the shared CMS.'
+                      : managedPageSaved ? 'Changes submitted. Waiting for CMS confirmation…'
+                        : 'Unsaved edits'}
+                {cmsSaveStatus === 'error' && <button type="button" onClick={retryCmsSave} className="ml-2 underline">Retry save</button>}
+              </div>
             </aside>
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -1950,9 +1963,26 @@ export const AdminDashboard: React.FC = () => {
                 {managedPageDrafts[selectedManagedPage].blocks.length === 0 && <p className="rounded-lg border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500">No extra content cards. Add a card to publish a new section on this page.</p>}
               </section>
               <SitePageDraftPreview draft={managedPageDrafts[selectedManagedPage]} />
+              {managedPageValidationError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{managedPageValidationError}</p>}
               <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
                 <button type="button" disabled={cmsSaveStatus === 'saving'} onClick={() => {
                   const pages = managedPageDrafts;
+                  const hasUnsafeImage = Object.values(pages).some((page) => [
+                    page.heroImageUrl,
+                    ...page.blocks.map((block) => block.imageUrl),
+                  ].some((url) => url.trim() && !getCredentialFreeHttpsImageUrl(url)));
+                  const hasInvalidBlockCount = Object.values(pages).some((page) => page.blocks.length > 30);
+                  const hasDuplicateBlockIds = Object.values(pages).some((page) => new Set(page.blocks.map((block) => block.id)).size !== page.blocks.length);
+                  if (hasUnsafeImage || hasInvalidBlockCount || hasDuplicateBlockIds) {
+                    setManagedPageValidationError(hasUnsafeImage
+                      ? 'Every page and content-card image must use a valid public HTTPS URL without embedded credentials.'
+                      : hasInvalidBlockCount
+                        ? 'Each page can contain up to 30 additional content cards.'
+                        : 'Each content card must have a unique ID. Remove and recreate the duplicate card.');
+                    setManagedPageSaved(false);
+                    return;
+                  }
+                  setManagedPageValidationError('');
                   updateSiteContent({ managedPages: pages, heroTagline: pages.home.eyebrow, heroHeadline: pages.home.title, heroSubheadline: pages.home.introduction, aboutHeadline: pages.about.title, aboutDescription: pages.about.introduction, propertyPageHeadline: pages.property.title, propertyPageIntroduction: pages.property.introduction });
                   setManagedPageSaved(true);
                 }} className="min-h-11 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-50">Save Main Website Pages</button>
@@ -1962,7 +1992,7 @@ export const AdminDashboard: React.FC = () => {
           </div>
         </section>
       )}
-      {activeTab === 'info_pages' && (
+      {cmsLoaded && activeTab === 'info_pages' && (
         <section className="mt-6 space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Website Content Studio</p>
