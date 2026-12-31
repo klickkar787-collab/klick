@@ -1208,7 +1208,7 @@ test('Cashfree checkout reuses a matching active pending order without creating 
           customer_phone: '9876543210',
         }], rowCount: 1 };
       }
-      if (sql.includes('SELECT id,metadata FROM payment_records')) {
+      if (sql.includes('SELECT id,amount,metadata FROM payment_records')) {
         assert.deepEqual(values, [invoiceId]);
         return { rows: [{
           id: 'existing-pending-payment',
