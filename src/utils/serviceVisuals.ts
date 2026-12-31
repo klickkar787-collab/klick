@@ -4,8 +4,8 @@ type ServiceVisualSource = {
   imageUrl?: string;
 };
 
-// CMS-approved URLs always win. These Unsplash images are free to use under
-// the Unsplash License; the photographer names are retained here for attribution.
+// CMS-approved URLs always win. Free Unsplash photos are used for the
+// service-specific defaults; photographer attribution is kept beside each URL.
 const SERVICE_VISUALS: Array<{ match: RegExp; imageUrl: string }> = [
   {
     match: /\b(?:ac|air conditioner|air conditioning|split ac|window ac)\b/i,
@@ -23,9 +23,19 @@ const SERVICE_VISUALS: Array<{ match: RegExp; imageUrl: string }> = [
     imageUrl: 'https://images.unsplash.com/photo-1741388222137-c0d3007ec173?auto=format&fit=crop&fm=jpg&q=80&w=1200',
   },
   {
+    match: /\b(?:sofa|upholstery|mattress|carpet|rug)\b/i,
+    // Giorgio Trovato — professional-style upholstery vacuum cleaning.
+    imageUrl: 'https://images.unsplash.com/photo-1686178827149-6d55c72d81df?auto=format&fit=crop&fm=jpg&q=80&w=1200',
+  },
+  {
+    match: /\b(?:kitchen|bathroom|window|glass|floor|balcony|move.in|move.out|office deep|post.construction|cleaning|sanitization)\b/i,
+    // everdrop GmbH — person cleaning a kitchen sink and counter.
+    imageUrl: 'https://images.unsplash.com/photo-1642505172378-a6f5e5b15580?auto=format&fit=crop&fm=jpg&q=80&w=1200',
+  },
+  {
     match: /\b(?:carpenter|carpentry|woodwork|woodworking|furniture repair)\b/i,
-    // Ryno Marais — woodworking with a miter saw in a workshop.
-    imageUrl: 'https://images.unsplash.com/photo-1683115099260-5d5ae7e71a09?auto=format&fit=crop&fm=jpg&q=80&w=1200',
+    // Zoshua Colah — woodworking and board finishing in a Mumbai workshop.
+    imageUrl: 'https://images.unsplash.com/photo-1769430838012-8e1270d41f46?auto=format&fit=crop&fm=jpg&q=80&w=1200',
   },
 ];
 
