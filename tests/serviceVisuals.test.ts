@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { HOME_SERVICE_DRAFTS } from '../src/data/draftServiceCatalog.ts';
 import { getServiceVisualUrl } from '../src/utils/serviceVisuals.ts';
 
 test('service visual keeps an explicitly configured CMS image', () => {
@@ -24,6 +25,16 @@ test('service-specific visuals distinguish common maintenance requirements', () 
   assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Sofa & Upholstery Cleaning' }) ?? '', /1686178827149/);
   assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Kitchen Deep Cleaning' }) ?? '', /1642505172378/);
   assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Bathroom Deep Cleaning' }) ?? '', /1642505172378/);
+});
+
+test('all 55 home-service drafts resolve to HTTPS visuals and remain unpublished Price on Request entries', () => {
+  assert.equal(HOME_SERVICE_DRAFTS.length, 55);
+  for (const service of HOME_SERVICE_DRAFTS) {
+    const imageUrl = getServiceVisualUrl(service);
+    assert.ok(imageUrl?.startsWith('https://'), `${service.name} must have an HTTPS image fallback`);
+    assert.equal(service.published, false, `${service.name} must remain unpublished`);
+    assert.equal(service.priceOnRequest, true, `${service.name} must remain Price on Request`);
+  }
 });
 
 test('unknown categories do not receive an unrelated stock image', () => {
