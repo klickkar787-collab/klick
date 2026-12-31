@@ -1703,11 +1703,30 @@ export const AdminDashboard: React.FC = () => {
           </div>
           <div className="grid gap-4 lg:grid-cols-[minmax(12rem,0.7fr)_minmax(0,2fr)]">
             <aside className="space-y-2 rounded-xl bg-slate-50 p-3">
-              <label htmlFor="info-page-select" className="text-xs font-bold text-slate-600">Select website page</label>
-              <select id="info-page-select" value={selectedInfoPage} onChange={(event) => { setSelectedInfoPage(event.target.value as InfoPageKey); setInfoPageSaved(false); }} className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900">
-                <option value="faq">FAQs</option><option value="blog">Blog & Guides</option><option value="subscription-plans">Subscription Plans</option><option value="terms">Terms & Conditions</option><option value="privacy">Privacy Policy</option><option value="partner-agreement">Partner Agreement</option><option value="disclaimers">Disclaimers</option>
-              </select>
-              <p className="text-xs leading-5 text-slate-500">Select a page to edit its heading, introduction, hero image and full page content.</p>
+              <p className="text-xs font-bold text-slate-600">Choose a page to edit</p>
+              <div role="tablist" aria-label="Website pages to edit" className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
+                {([
+                  ['faq', 'FAQs'],
+                  ['blog', 'Blog & Guides'],
+                  ['subscription-plans', 'Subscription Plans'],
+                  ['terms', 'Terms & Conditions'],
+                  ['privacy', 'Privacy Policy'],
+                  ['partner-agreement', 'Partner Agreement'],
+                  ['disclaimers', 'Disclaimers'],
+                ] as Array<[InfoPageKey, string]>).map(([pageKey, label]) => (
+                  <button
+                    key={pageKey}
+                    type="button"
+                    role="tab"
+                    aria-selected={selectedInfoPage === pageKey}
+                    onClick={() => { setSelectedInfoPage(pageKey); setInfoPageSaved(false); }}
+                    className={`kk-admin-nav-tab min-h-10 w-full rounded-lg border px-3 py-2 text-left text-xs font-bold transition-all ${selectedInfoPage === pageKey ? 'border-rose-600 bg-rose-600 text-white shadow-md' : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs leading-5 text-slate-500">Edit the selected page heading, introduction, hero image and full content. Changes remain in the CMS until saved.</p>
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Legal policies are editable drafts. Obtain qualified legal review before publishing changes. Subscription prices and commitments require separate approval.</div>
             </aside>
             <div className="space-y-4">
