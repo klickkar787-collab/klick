@@ -19,6 +19,33 @@ function safeImageUrl(value: string): string | undefined {
   }
 }
 
+const GalleryImage: React.FC<{ imageUrl: string; title: string }> = ({ imageUrl, title }) => {
+  const [failed, setFailed] = React.useState(false);
+
+  if (failed) {
+    return (
+      <div
+        role="img"
+        aria-label={`${title} image unavailable`}
+        className="flex h-56 w-full items-center justify-center bg-slate-100 px-4 text-center text-xs font-medium text-slate-500"
+      >
+        Project image currently unavailable
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={imageUrl}
+      alt={title}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed(true)}
+      className="kk-gallery-image h-56 w-full bg-slate-100 object-cover"
+    />
+  );
+};
+
 export const GallerySection: React.FC = () => {
   const { siteContent } = useApp();
   const items = (siteContent.galleryItems ?? []).filter((item) => item.active !== false && item.title.trim() && safeImageUrl(item.imageUrl));
@@ -45,7 +72,7 @@ export const GallerySection: React.FC = () => {
                   if (!imageUrl) return null;
                   return (
                     <figure key={item.id} className="kk-gallery-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                      <img src={imageUrl} alt={item.title} loading="lazy" className="kk-gallery-image h-56 w-full bg-slate-100 object-cover" />
+                      <GalleryImage key={`${item.id}:${imageUrl}`} imageUrl={imageUrl} title={item.title} />
                       <figcaption className="space-y-1 p-4">
                         <h4 className="font-bold text-slate-900">{item.title}</h4>
                         {item.description && <p className="text-xs leading-relaxed text-slate-600">{item.description}</p>}
