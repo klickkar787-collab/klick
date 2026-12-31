@@ -42,6 +42,7 @@ export const HowItWorks: React.FC = () => {
   ];
 
   return (
+    <>
     <section className="kk-content-section kk-process-section py-20 bg-white border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
@@ -100,5 +101,6 @@ export const HowItWorks: React.FC = () => {
       </div>
     </section>
     <ManagedPageContentView content={managedPage} />
+    </>
   );
 };

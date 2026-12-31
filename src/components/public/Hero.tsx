@@ -12,6 +12,7 @@ export const Hero: React.FC = () => {
   const heroImageUrl = getCredentialFreeHttpsImageUrl(managedPage?.heroImageUrl ?? '');
 
   return (
+    <>
     <div className="kk-hero-shell relative overflow-hidden bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white">
       <div className="pointer-events-none absolute inset-0 opacity-10 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:24px_24px]" />
       <div className="kk-hero-inner relative z-10 mx-auto max-w-7xl px-4 pb-20 pt-12 sm:px-6 lg:px-8">
@@ -70,5 +71,6 @@ export const Hero: React.FC = () => {
       {showVideoModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"><div className="relative w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl"><div className="flex items-center justify-between border-b border-slate-800 pb-3"><h3 className="flex items-center gap-2 text-sm font-bold text-white"><Video className="h-4 w-4 text-rose-500" /><span>KlickKar Brand Story</span></h3><button onClick={() => setShowVideoModal(false)} aria-label="Close brand story" className="cursor-pointer rounded-lg p-1 text-slate-400 hover:text-white">✕</button></div><div className="mt-4 flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-black"><video src={ASSETS.introVideo} controls autoPlay className="h-full w-full object-contain">Your browser does not support the video tag.</video></div></div></div>}
     </div>
     <ManagedPageContentView content={managedPage} showHeroImage={false} />
+    </>
   );
 };

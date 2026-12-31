@@ -23,6 +23,7 @@ export const TrustSection: React.FC = () => {
   if (!testimonials.length && !clients.length) return null;
 
   return (
+    <>
     <section className="kk-content-section kk-trust-section border-y border-slate-200 bg-slate-50 py-16 sm:py-20">
       <div className="mx-auto max-w-7xl space-y-14 px-4 sm:px-6 lg:px-8">
         {clients.length > 0 && (
@@ -80,5 +81,6 @@ export const TrustSection: React.FC = () => {
       </div>
     </section>
     <ManagedPageContentView content={managedPage} />
+    </>
   );
 };

@@ -47,7 +47,7 @@ export const ManagedPageContentView: React.FC<{ content?: ManagedSitePageContent
             </div>
           </article>;
         })}
-      })}
+      </div>}
     </section>
   );
 };

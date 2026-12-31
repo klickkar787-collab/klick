@@ -11,6 +11,7 @@ export const AboutSection: React.FC = () => {
   const aboutImageUrl = getCredentialFreeHttpsImageUrl(managedPage?.heroImageUrl ?? '');
 
   return (
+    <>
     <section id="about-section" className="kk-content-section kk-about-section py-20 bg-white border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
@@ -108,5 +109,6 @@ export const AboutSection: React.FC = () => {
       </div>
     </section>
     <ManagedPageContentView content={managedPage} showHeroImage={false} />
+    </>
   );
 };

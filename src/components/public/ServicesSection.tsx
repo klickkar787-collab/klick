@@ -88,6 +88,7 @@ export const ServicesSection: React.FC = () => {
   };
 
   return (
+    <>
     <section id="services-section" className="kk-services-section py-20 bg-slate-50 border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
@@ -219,5 +220,6 @@ export const ServicesSection: React.FC = () => {
       </div>
     </section>
     <ManagedPageContentView content={managedPage} />
+    </>
   );
 };
