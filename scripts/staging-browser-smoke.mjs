@@ -221,7 +221,7 @@ try {
   // Visit every new public information page through its real footer link.
   // These checks are read-only and do not create bookings, leads or subscriptions.
   const publicInfoPages = [
-    { link: 'FAQs', heading: 'Frequently Asked Questions', text: 'An enquiry is a request for review' },
+    { link: 'FAQs', heading: 'Frequently Asked Questions', text: 'How do I request a service or project quotation?' },
     { link: 'Blog & Guides', heading: 'Ideas, Checklists & Project Guides', text: 'Planning a gate automation project' },
     { link: 'Terms & Conditions', heading: 'Terms & Conditions', text: 'A quotation is specific to the scope' },
     { link: 'Privacy Policy', heading: 'Privacy Policy', text: 'This policy describes the categories of information' },
