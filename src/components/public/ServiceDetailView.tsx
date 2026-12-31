@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { ServiceItem } from '../../types';
 import { formatINR } from '../../utils/gstHelper';
 import { getServiceVisualUrl } from '../../utils/serviceVisuals';
+import { getServicePageContent } from '../../utils/servicePageContent';
 import { ArrowRight, CheckCircle2, ClipboardList } from 'lucide-react';
 
 interface ServiceDetailProps {
@@ -40,6 +41,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
     ? services.find((item) => item.id === serviceId && item.published !== false)
     : undefined;
   const isCategoryPage = !serviceId;
+  const pageContent = service ? getServicePageContent(service) : undefined;
   const pageTitle = service?.name || (categoryKey === 'services' ? 'Services' : category);
 
   React.useEffect(() => {
@@ -87,7 +89,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-300">KlickKar Services</p>
           <h1 className="mt-3 text-3xl font-black sm:text-5xl">{pageTitle}</h1>
           <p className="mt-4 max-w-3xl text-sm leading-relaxed text-slate-300 sm:text-base">
-            {service?.description || `Explore published ${category.toLowerCase()} services. Compare the available scope and share your requirements for a quotation based on the confirmed project details.`}
+            {pageContent?.description || `Explore published ${category.toLowerCase()} services. Compare the available scope and share your requirements for a quotation based on the confirmed project details.`}
           </p>
         </div>
       </section>
@@ -106,11 +108,11 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
                   <div className="flex flex-1 flex-col gap-4 p-6">
                     <div>
                       <h2 className="text-xl font-black text-slate-900">{item.name}</h2>
-                      <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.description}</p>
+                      <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.description || getServicePageContent(item).description}</p>
                     </div>
-                    {item.features.length > 0 && (
+                    {getServicePageContent(item).features.length > 0 && (
                       <ul className="space-y-2 border-t border-slate-100 pt-4">
-                        {item.features.slice(0, 4).map((feature, index) => (
+                        {getServicePageContent(item).features.slice(0, 4).map((feature, index) => (
                           <li key={`${item.id}-feature-${index}`} className="flex items-start gap-2 text-xs text-slate-700">
                             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                             <span>{feature}</span>
@@ -166,11 +168,11 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
                 ) : (
                   <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white text-sm text-slate-500">Project images can be shared during the enquiry.</div>
                 )}
-                {service.features.length > 0 && (
+                {pageContent && pageContent.features.length > 0 && (
                   <div className="kk-service-detail-block rounded-2xl border border-slate-200 bg-white p-6">
-                    <h2 className="text-lg font-bold text-slate-900">Published service details</h2>
+                    <h2 className="text-lg font-bold text-slate-900">Service scope & key features</h2>
                     <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-                      {service.features.map((feature, index) => (
+                      {pageContent.features.map((feature, index) => (
                         <li key={`${service.id}-feature-${index}`} className="flex items-start gap-2 text-sm text-slate-700">
                           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                           <span>{feature}</span>
@@ -180,11 +182,11 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
                   </div>
                 )}
                 {[
-                  ['Benefits', service.benefits],
-                  ["What's Included", service.included],
-                  ["What's Not Included", service.excluded],
-                  ['Service Process', service.process],
-                  ['Frequently Asked Questions', service.faqs],
+                  ['Benefits', pageContent?.benefits],
+                  ["What's Included", pageContent?.included],
+                  ["What's Not Included", pageContent?.excluded],
+                  ['Service Process', pageContent?.process],
+                  ['Frequently Asked Questions', pageContent?.faqs],
                 ].filter(([, entries]) => Array.isArray(entries) && entries.length > 0).map(([heading, entries]) => (
                   <section key={heading as string} className="kk-service-detail-block rounded-2xl border border-slate-200 bg-white p-6">
                     <h2 className="text-lg font-bold text-slate-900">{heading as string}</h2>

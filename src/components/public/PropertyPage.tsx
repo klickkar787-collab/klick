@@ -11,6 +11,21 @@ const NCR_AREAS = [
   { label: 'Yamuna Expressway', value: 'Yamuna Expressway' },
 ];
 
+
+const PROPERTY_CATEGORY_CONTENT: Array<{
+  value: PropertyCategory;
+  title: string;
+  description: string;
+  image: string;
+  alt: string;
+}> = [
+  { value: 'Residential Property', title: 'Residential', description: 'Homes, apartments, builder floors and residential plots. Share your preferred locality, configuration and possession needs.', image: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?q=80&w=900&auto=format&fit=crop', alt: 'Modern residential home exterior' },
+  { value: 'Commercial Property', title: 'Commercial', description: 'Office spaces, retail units, showrooms and business premises. Specify frontage, access, area and intended business use.', image: 'https://images.unsplash.com/photo-1497366754035-f200968a6e72?q=80&w=900&auto=format&fit=crop', alt: 'Commercial office interior' },
+  { value: 'Industrial Property', title: 'Industrial', description: 'Industrial plots, sheds, warehouses and operational facilities. Mention power, road access, zoning and logistics requirements.', image: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?q=80&w=900&auto=format&fit=crop', alt: 'Industrial warehouse facility' },
+  { value: 'Farm House', title: 'Farm House', description: 'Farmhouse properties and land with leisure or rural-use requirements. Confirm access, utilities, boundaries and permitted use independently.', image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=80&w=900&auto=format&fit=crop', alt: 'Rural green landscape' },
+  { value: 'Agricultural Property', title: 'Agricultural', description: 'Agricultural land enquiries. Location, land area, access, water availability and local land-use rules need careful verification.', image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=80&w=900&auto=format&fit=crop', alt: 'Agricultural fields' },
+];
+
 const CATEGORIES: Array<{ value: 'all' | PropertyCategory; label: string }> = [
   { value: 'all', label: 'All Properties for Sale' },
   { value: 'Residential Property', label: 'Residential' },
@@ -198,6 +213,21 @@ export const PropertyPage: React.FC = () => {
           <p className="text-amber-400 text-xs font-bold uppercase tracking-[0.2em]">KlickKar Real Estate</p>
           <h1 className="text-3xl sm:text-5xl font-black mt-3">Properties for Sale</h1>
           <p className="text-slate-300 max-w-2xl mt-4 text-sm sm:text-base">Residential, commercial, industrial, farmhouse aur agricultural property listings. Site inspection aur details ke liye enquiry bhejein.</p>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-4 pt-8">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          {PROPERTY_CATEGORY_CONTENT.map((item) => (
+            <button key={item.value} type="button" onClick={() => selectPropertyCategory(item.value)} aria-pressed={category === item.value} className={`group overflow-hidden rounded-2xl border bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg ${category === item.value ? 'border-rose-500 ring-2 ring-rose-100' : 'border-slate-200'}`}>
+              <img src={item.image} alt={item.alt} loading="lazy" className="h-36 w-full object-cover transition duration-500 group-hover:scale-[1.02]" />
+              <span className="block p-4">
+                <span className="block text-base font-black text-slate-900">{item.title}</span>
+                <span className="mt-2 block text-xs leading-relaxed text-slate-600">{item.description}</span>
+                <span className="mt-3 inline-flex text-xs font-bold text-rose-700">Explore {item.title} <span aria-hidden="true">→</span></span>
+              </span>
+            </button>
+          ))}
         </div>
       </section>
 
