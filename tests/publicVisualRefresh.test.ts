@@ -27,6 +27,9 @@ test('main website page editor is wired to public pages with safe content cards'
   assert.ok(admin.includes('+ Add content card'));
   assert.ok(admin.includes('Edit workflow steps'));
   assert.ok(admin.includes('Edit Why Choose Us cards'));
+  assert.ok(admin.includes('Move content card'));
+  assert.ok(admin.includes('Move up'));
+  assert.ok(admin.includes('Move down'));
   assert.ok(admin.includes("!cmsLoaded && ['services', 'gallery', 'content_offers', 'info_pages'].includes(activeTab)"));
   assert.ok(admin.includes('cmsSaveStatus === \'saved\' && managedPageSaved'));
   assert.ok(admin.includes('Every page and content-card image must use a valid public HTTPS URL'));
