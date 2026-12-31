@@ -102,6 +102,38 @@ const InfoPageHeroPreview: React.FC<{ imageUrl: string; title: string }> = ({ im
   );
 };
 
+const InfoPageDraftPreview: React.FC<{ page: InfoPageKey; draft: InfoPageEditorContent }> = ({ page, draft }) => {
+  const sections = draft.contentText.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean).slice(0, 8);
+  return (
+    <section aria-label="Page content preview" className="kk-admin-page-preview overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="border-b border-slate-100 bg-slate-50 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-blue-700">Live draft preview</p>
+          <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-700">{page.replace(/-/g, ' ')}</span>
+        </div>
+        <h3 className="mt-2 text-xl font-black text-slate-900">{draft.title || 'Untitled page'}</h3>
+        <p className="mt-1 text-sm leading-6 text-slate-600">{draft.introduction || 'Page introduction will appear here.'}</p>
+      </div>
+      <div className="space-y-3 p-4">
+        {sections.length === 0 ? <p className="text-xs text-slate-400">Your page content preview will appear here as you type.</p> : sections.map((section, index) => {
+          const lines = section.split('\n');
+          const heading = lines[0].startsWith('## ') ? lines.shift()?.replace(/^##\s*/, '') : '';
+          const body = lines.join('\n').trim();
+          return (
+            <article key={index} className="rounded-xl border border-slate-100 p-3">
+              {heading && <h4 className="mb-2 text-sm font-bold text-slate-900">{heading}</h4>}
+              {body.split('\n').filter(Boolean).map((line, lineIndex) => (
+                <p key={lineIndex} className="mb-1 whitespace-pre-wrap text-xs leading-6 text-slate-600">{line.replace(/^- /, '• ')}</p>
+              ))}
+            </article>
+          );
+        })}
+        {draft.contentText.length > 0 && <p className="text-[10px] text-slate-400">Preview limited to first 8 content blocks.</p>}
+      </div>
+    </section>
+  );
+};
+
 export const AdminDashboard: React.FC = () => {
   const {
     currentUser,
@@ -1759,7 +1791,7 @@ export const AdminDashboard: React.FC = () => {
               <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Page introduction</span><textarea rows={3} maxLength={4000} value={infoPageDrafts[selectedInfoPage].introduction} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], introduction: e.target.value } })); }} className="w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900" /></label>
               <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Hero image URL (public HTTPS)</span><input type="url" maxLength={2048} value={infoPageDrafts[selectedInfoPage].heroImageUrl} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], heroImageUrl: e.target.value } })); }} className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900" placeholder="https://…" /><span className="text-xs text-slate-500">Paste a direct public HTTPS image URL.</span></label>
               <InfoPageHeroPreview imageUrl={infoPageDrafts[selectedInfoPage].heroImageUrl} title={infoPageDrafts[selectedInfoPage].title} />
-              <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Full page content</span><textarea rows={18} maxLength={30000} value={infoPageDrafts[selectedInfoPage].contentText} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], contentText: e.target.value } })); }} className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs leading-6 text-slate-900" /><span className="text-[11px] text-slate-500">Blank line = new paragraph. Start a heading with ##. Lines starting with - display as bullet points. {infoPageDrafts[selectedInfoPage].contentText.length.toLocaleString()} / 30,000 characters.</span></label>
+              <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Full page content</span><textarea rows={18} maxLength={30000} value={infoPageDrafts[selectedInfoPage].contentText} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], contentText: e.target.value } })); }} className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs leading-6 text-slate-900" /><span className="text-[11px] text-slate-500">Blank line = new paragraph. Start a heading with ##. Lines starting with - display as bullet points. {infoPageDrafts[selectedInfoPage].contentText.length.toLocaleString()} / 30,000 characters.</span></label>\n              <InfoPageDraftPreview page={selectedInfoPage} draft={infoPageDrafts[selectedInfoPage]} />
               <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
                 <button type="button" onClick={() => { updateSiteContent({ infoPages: infoPageDrafts }); setInfoPageSaved(true); }} className="min-h-11 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700">Save all page changes</button>
                 {infoPageSaved && <p role="status" className="text-sm font-semibold text-emerald-700">{cmsSaveStatus === 'saved' ? 'All page changes saved.' : cmsSaveStatus === 'error' ? (cmsSaveError || 'CMS save failed. Please retry.') : cmsSaveStatus === 'saving' ? 'Saving page changes…' : 'Changes queued for CMS save.'}</p>}
