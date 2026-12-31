@@ -1,6 +1,7 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { ManagedPageContentView } from './ManagedPageContent';
+import { getCredentialFreeHttpsImageUrl } from '../../utils/safeImageUrl';
 import {
   FileText,
   Compass,
@@ -13,6 +14,8 @@ import {
 export const HowItWorks: React.FC = () => {
   const { setIsBookingModalOpen, siteContent } = useApp();
   const managedPage = siteContent.managedPages?.['how-it-works'];
+  const hasManagedSteps = (managedPage?.blocks.length ?? 0) > 0;
+  const managedSteps = (managedPage?.blocks ?? []).filter((step) => step.active !== false && (step.title.trim() || step.body.trim() || step.imageUrl.trim()));
 
   const steps = [
     {
@@ -58,7 +61,15 @@ export const HowItWorks: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 relative">
-          {steps.map((step, idx) => (
+          {hasManagedSteps ? managedSteps.map((step, idx) => {
+            const imageUrl = getCredentialFreeHttpsImageUrl(step.imageUrl);
+            return <article key={step.id} className="kk-process-card overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-6 shadow-xs transition-all hover:border-blue-300 hover:shadow-md">
+              {imageUrl && <img src={imageUrl} alt={step.imageAlt || step.title || 'Process step image'} loading="lazy" decoding="async" className="mb-4 h-36 w-full rounded-xl object-cover" />}
+              <span className="text-3xl font-black font-mono text-slate-300">{String(idx + 1).padStart(2, '0')}</span>
+              {step.title.trim() && <h3 className="mt-3 text-base font-bold text-slate-900">{step.title}</h3>}
+              {step.body.trim() && <p className="mt-2 text-xs leading-relaxed text-slate-600">{step.body}</p>}
+            </article>;
+          }) : steps.map((step, idx) => (
             <div
               key={idx}
               className="kk-process-card bg-slate-50 rounded-2xl p-6 border border-slate-200 relative flex flex-col justify-between hover:border-blue-300 transition-all shadow-xs hover:shadow-md"
@@ -100,7 +111,7 @@ export const HowItWorks: React.FC = () => {
         </div>
       </div>
     </section>
-    <ManagedPageContentView content={managedPage} />
+    <ManagedPageContentView content={managedPage} showCards={false} />
     </>
   );
 };

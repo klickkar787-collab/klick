@@ -27,10 +27,10 @@ const ContentText: React.FC<{ value: string }> = ({ value }) => {
   );
 };
 
-export const ManagedPageContentView: React.FC<{ content?: ManagedSitePageContent; showHeroImage?: boolean }> = ({ content, showHeroImage = true }) => {
+export const ManagedPageContentView: React.FC<{ content?: ManagedSitePageContent; showHeroImage?: boolean; showCards?: boolean }> = ({ content, showHeroImage = true, showCards = true }) => {
   if (!content) return null;
   const heroImage = showHeroImage ? getCredentialFreeHttpsImageUrl(content.heroImageUrl) : undefined;
-  const blocks = (content.blocks ?? []).filter((block) => block.active !== false && (block.title.trim() || block.body.trim() || block.imageUrl.trim()));
+  const blocks = showCards ? (content.blocks ?? []).filter((block) => block.active !== false && (block.title.trim() || block.body.trim() || block.imageUrl.trim())) : [];
   if (!heroImage && !content.contentText.trim() && blocks.length === 0) return null;
   return (
     <section aria-label={content.title.trim() ? `${content.title} additional content` : 'Additional page content'} className="kk-managed-page-content mx-auto w-full max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">

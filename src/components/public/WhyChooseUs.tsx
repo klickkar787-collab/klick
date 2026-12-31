@@ -2,6 +2,7 @@ import React from 'react';
 import { OFFICIAL_COMPANY_DETAILS } from '../../data/companyDetails';
 import { useApp } from '../../context/AppContext';
 import { ManagedPageContentView } from './ManagedPageContent';
+import { getCredentialFreeHttpsImageUrl } from '../../utils/safeImageUrl';
 import { Building2, ClipboardList, FileCheck, Home, MessageCircle, ShieldCheck } from 'lucide-react';
 
 const points = [
@@ -16,6 +17,8 @@ const points = [
 export const WhyChooseUs: React.FC = () => {
   const { siteContent } = useApp();
   const managedPage = siteContent.managedPages?.['why-choose-us'];
+  const hasManagedProofPoints = (managedPage?.blocks.length ?? 0) > 0;
+  const managedProofPoints = (managedPage?.blocks ?? []).filter((point) => point.active !== false && (point.title.trim() || point.body.trim() || point.imageUrl.trim()));
   return (
   <>
   <section className="kk-content-section kk-why-section relative overflow-hidden bg-slate-900 py-20 text-white">
@@ -34,12 +37,19 @@ export const WhyChooseUs: React.FC = () => {
           </div>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-8">
-          {points.map(({ title, description, icon: Icon }) => <article key={title} className="kk-proof-card space-y-3 rounded-xl border border-slate-700 bg-slate-800/60 p-5"><div className="flex items-center gap-3"><div className="rounded-lg bg-slate-700/70 p-2"><Icon className="h-5 w-5 text-sky-300" /></div><h3 className="text-sm font-bold text-white">{title}</h3></div><p className="text-xs leading-relaxed text-slate-300">{description}</p></article>)}
+          {hasManagedProofPoints ? managedProofPoints.map((point) => {
+            const imageUrl = getCredentialFreeHttpsImageUrl(point.imageUrl);
+            return <article key={point.id} className="kk-proof-card space-y-3 rounded-xl border border-slate-700 bg-slate-800/60 p-5">
+              {imageUrl && <img src={imageUrl} alt={point.imageAlt || point.title || 'KlickKar information image'} loading="lazy" decoding="async" className="h-36 w-full rounded-lg object-cover" />}
+              {point.title.trim() && <h3 className="text-sm font-bold text-white">{point.title}</h3>}
+              {point.body.trim() && <p className="text-xs leading-relaxed text-slate-300">{point.body}</p>}
+            </article>;
+          }) : points.map(({ title, description, icon: Icon }) => <article key={title} className="kk-proof-card space-y-3 rounded-xl border border-slate-700 bg-slate-800/60 p-5"><div className="flex items-center gap-3"><div className="rounded-lg bg-slate-700/70 p-2"><Icon className="h-5 w-5 text-sky-300" /></div><h3 className="text-sm font-bold text-white">{title}</h3></div><p className="text-xs leading-relaxed text-slate-300">{description}</p></article>)}
         </div>
       </div>
     </div>
   </section>
-  <ManagedPageContentView content={managedPage} />
+  <ManagedPageContentView content={managedPage} showCards={false} />
   </>
   );
 };

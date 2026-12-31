@@ -25,6 +25,8 @@ test('main website page editor is wired to public pages with safe content cards'
   assert.ok(admin.includes('SITE_PAGE_EDITOR_OPTIONS'));
   assert.ok(admin.includes('Save Main Website Pages'));
   assert.ok(admin.includes('+ Add content card'));
+  assert.ok(admin.includes('Edit workflow steps'));
+  assert.ok(admin.includes('Edit Why Choose Us cards'));
   assert.ok(admin.includes("!cmsLoaded && ['services', 'gallery', 'content_offers', 'info_pages'].includes(activeTab)"));
   assert.ok(admin.includes('cmsSaveStatus === \'saved\' && managedPageSaved'));
   assert.ok(admin.includes('Every page and content-card image must use a valid public HTTPS URL'));
@@ -58,10 +60,14 @@ test('supporting public sections receive additive responsive visual treatments',
   assert.ok(process.includes('Written Quotation'));
   assert.ok(process.includes('setIsBookingModalOpen(true)'));
   assert.ok(process.includes('kk-process-card'));
+  assert.ok(process.includes('hasManagedSteps ? managedSteps.map'));
+  assert.ok(process.includes('ManagedPageContentView content={managedPage} showCards={false}'));
 
   assert.ok(reasons.includes('OFFICIAL_COMPANY_DETAILS.cin'));
   assert.ok(reasons.includes('points.map'));
   assert.ok(reasons.includes('kk-proof-card'));
+  assert.ok(reasons.includes('hasManagedProofPoints ? managedProofPoints.map'));
+  assert.ok(reasons.includes('ManagedPageContentView content={managedPage} showCards={false}'));
 
   assert.ok(trust.includes('item.quote.trim()'));
   assert.ok(trust.includes('safeHttpUrl(client.websiteUrl)'));
