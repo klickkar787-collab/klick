@@ -167,6 +167,18 @@ function isClient(value: unknown): boolean {
     && isOptionalBoolean(value.active);
 }
 
+
+const INFO_PAGE_KEYS = ['faq', 'blog', 'terms', 'privacy', 'partner-agreement', 'disclaimers', 'subscription-plans'];
+
+function isInfoPageContent(value: unknown): boolean {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['eyebrow', 'title', 'introduction', 'heroImageUrl', 'contentText'])) return false;
+  return isText(value.eyebrow, 120, true)
+    && isText(value.title, 200, true)
+    && isText(value.introduction, 4000, true)
+    && isOptionalHttpsUrl(value.heroImageUrl)
+    && isText(value.contentText, 30000, true);
+}
+
 export function isBundle(value: unknown): value is Record<string, unknown> {
   if (!isRecord(value)) return false;
   const siteContent = value.siteContent;
@@ -181,7 +193,7 @@ export function isBundle(value: unknown): value is Record<string, unknown> {
     'aboutDescription',
     'footerNotice',
   ];
-  const optionalSiteFields = ['testimonials', 'clients', 'galleryItems'];
+  const optionalSiteFields = ['testimonials', 'clients', 'galleryItems', 'infoPages'];
   if (!Object.keys(siteContent).every((key) => siteTextFields.includes(key) || optionalSiteFields.includes(key))) return false;
   if (!siteTextFields.every((key) => isText(siteContent[key], 4000, true))) return false;
   if (siteContent.testimonials !== undefined
@@ -190,6 +202,10 @@ export function isBundle(value: unknown): value is Record<string, unknown> {
     && (!Array.isArray(siteContent.clients) || siteContent.clients.length > 100 || !siteContent.clients.every(isClient) || !hasUniqueIds(siteContent.clients))) return false;
   if (siteContent.galleryItems !== undefined
     && (!Array.isArray(siteContent.galleryItems) || siteContent.galleryItems.length > 100 || !siteContent.galleryItems.every(isGalleryItem) || !hasUniqueIds(siteContent.galleryItems))) return false;
+  if (siteContent.infoPages !== undefined
+    && (!isRecord(siteContent.infoPages)
+      || !Object.keys(siteContent.infoPages).every((key) => INFO_PAGE_KEYS.includes(key))
+      || !Object.values(siteContent.infoPages).every(isInfoPageContent))) return false;
 
   return Array.isArray(value.services)
     && value.services.length <= MAX_SERVICE_CATALOG_ITEMS
