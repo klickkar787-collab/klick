@@ -1212,6 +1212,7 @@ test('Cashfree checkout reuses a matching active pending order without creating 
         assert.deepEqual(values, [invoiceId]);
         return { rows: [{
           id: 'existing-pending-payment',
+          amount: '100.00',
           metadata: {
             cashfreeOrderId: pendingOrderId,
             cashfreePaymentSessionId: pendingSessionId,
