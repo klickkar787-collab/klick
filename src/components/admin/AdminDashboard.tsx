@@ -22,6 +22,7 @@ import {
   SiteGalleryCategory,
   InfoPageEditorContent,
   InfoPageKey,
+  InfoPageSubscriptionPlan,
 } from '../../types';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
 import { isValidGstPlaceOfSupply } from '../../utils/gstStateCodes';
@@ -105,9 +106,11 @@ const InfoPageHeroPreview: React.FC<{ imageUrl: string; title: string }> = ({ im
 const InfoPageDraftPreview: React.FC<{ page: InfoPageKey; draft: InfoPageEditorContent }> = ({ page, draft }) => {
   const sourceBlocks = page === 'faq' && draft.faqItems
     ? draft.faqItems.map((item) => '## ' + item.question + '\n' + item.answer)
-    : page === 'blog' && draft.blogPosts
+: page === 'blog' && draft.blogPosts
       ? draft.blogPosts.map((post) => '## ' + post.title + '\n' + post.summary + '\n\n' + post.content)
-      : draft.contentText.split(/\n\s*\n/);
+      : page === 'subscription-plans' && draft.subscriptionPlans
+        ? draft.subscriptionPlans.map((plan) => '## ' + plan.name + (plan.active === false ? ' (Draft)' : '') + '\nAudience: ' + plan.audience + '\n' + plan.description + '\n' + plan.examples.map((item) => '- ' + item).join('\n'))
+        : draft.contentText.split(/\n\s*\n/);
   const sections = sourceBlocks.map((part) => part.trim()).filter(Boolean).slice(0, 8);
   return (
     <section aria-label="Page content preview" className="kk-admin-page-preview overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -1785,7 +1788,7 @@ export const AdminDashboard: React.FC = () => {
                   </button>
                 ))}
               </div>
-              <p className="text-xs leading-5 text-slate-500">Edit the selected page heading, introduction, hero image and full content. Changes remain in the CMS until saved.</p>
+              <p className="text-xs leading-5 text-slate-500">Edit the selected page heading, introduction, hero image and content. Subscription plans have individual fields and a separate public visibility toggle. Changes remain in the CMS until saved.</p>
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Review legal policy text with a qualified professional before saving; saving updates the public page. Subscription prices and commitments require separate approval.</div>
             </aside>
             <div className="space-y-4">
@@ -1834,7 +1837,89 @@ export const AdminDashboard: React.FC = () => {
                   {(infoPageDrafts.blog.blogPosts ?? []).length === 0 && <p className="text-xs text-slate-500">No articles yet. Use Add article to create one.</p>}
                 </section>
               )}
-              <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Full page content</span><textarea rows={18} maxLength={30000} value={infoPageDrafts[selectedInfoPage].contentText} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], contentText: e.target.value } })); }} className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs leading-6 text-slate-900" /><span className="text-[11px] text-slate-500">Blank line = new paragraph. Start a heading with ##. Lines starting with - display as bullet points. {infoPageDrafts[selectedInfoPage].contentText.length.toLocaleString()} / 30,000 characters.</span></label>\n              <InfoPageDraftPreview page={selectedInfoPage} draft={infoPageDrafts[selectedInfoPage]} />
+              {selectedInfoPage === 'subscription-plans' && (
+                <section className="space-y-3 rounded-xl border border-slate-200 p-4" aria-label="Subscription plan editor">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-slate-900">Individual subscription plans</h3>
+                      <p className="text-xs text-slate-500">Edit each plan and its service areas separately. New plans start as drafts. Price and billing terms are intentionally not editable here.</p>
+                    </div>
+                    <button type="button" disabled={(infoPageDrafts['subscription-plans'].subscriptionPlans ?? []).length >= 20} onClick={() => {
+                      setInfoPageSaved(false);
+                      setInfoPageDrafts((drafts) => ({
+                        ...drafts,
+                        'subscription-plans': {
+                          ...drafts['subscription-plans'],
+                          subscriptionPlans: [
+                            ...(drafts['subscription-plans'].subscriptionPlans ?? []),
+                            { id: 'subscription-plan-' + Date.now(), name: '', audience: '', description: '', examples: [], active: false },
+                          ],
+                        },
+                      }));
+                    }} className="min-h-10 rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">+ Add plan</button>
+                  </div>
+                  {(infoPageDrafts['subscription-plans'].subscriptionPlans ?? []).map((plan, index) => (
+                    <article key={plan.id} className="space-y-3 rounded-lg border border-slate-100 bg-slate-50 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-600">Plan {index + 1}</span>
+                        <div className="flex items-center gap-3">
+                          <span className={plan.active === false ? 'text-xs font-semibold text-amber-700' : 'text-xs font-semibold text-emerald-700'}>{plan.active === false ? 'Draft / hidden' : 'Published'}</span>
+                          <button type="button" onClick={() => {
+                            setInfoPageSaved(false);
+                            setInfoPageDrafts((drafts) => ({
+                              ...drafts,
+                              'subscription-plans': {
+                                ...drafts['subscription-plans'],
+                                subscriptionPlans: (drafts['subscription-plans'].subscriptionPlans ?? []).filter((entry) => entry.id !== plan.id),
+                              },
+                            }));
+                          }} className="text-xs font-semibold text-rose-700">Remove</button>
+                        </div>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <label className="block space-y-1">
+                          <span className="text-xs font-semibold text-slate-600">Plan name</span>
+                          <input aria-label={\`Subscription plan \${index + 1} name\`} maxLength={120} value={plan.name} onChange={(e) => {
+                            setInfoPageSaved(false);
+                            setInfoPageDrafts((drafts) => ({ ...drafts, 'subscription-plans': { ...drafts['subscription-plans'], subscriptionPlans: (drafts['subscription-plans'].subscriptionPlans ?? []).map((entry) => entry.id === plan.id ? { ...entry, name: e.target.value } : entry) } }));
+                          }} className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900" placeholder="e.g. Home Care" />
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-xs font-semibold text-slate-600">Intended audience</span>
+                          <input aria-label={\`Subscription plan \${index + 1} audience\`} maxLength={200} value={plan.audience} onChange={(e) => {
+                            setInfoPageSaved(false);
+                            setInfoPageDrafts((drafts) => ({ ...drafts, 'subscription-plans': { ...drafts['subscription-plans'], subscriptionPlans: (drafts['subscription-plans'].subscriptionPlans ?? []).map((entry) => entry.id === plan.id ? { ...entry, audience: e.target.value } : entry) } }));
+                          }} className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900" placeholder="Residential / commercial / industrial" />
+                        </label>
+                      </div>
+                      <label className="block space-y-1">
+                        <span className="text-xs font-semibold text-slate-600">Plan description</span>
+                        <textarea aria-label={\`Subscription plan \${index + 1} description\`} rows={3} maxLength={1500} value={plan.description} onChange={(e) => {
+                          setInfoPageSaved(false);
+                          setInfoPageDrafts((drafts) => ({ ...drafts, 'subscription-plans': { ...drafts['subscription-plans'], subscriptionPlans: (drafts['subscription-plans'].subscriptionPlans ?? []).map((entry) => entry.id === plan.id ? { ...entry, description: e.target.value } : entry) } }));
+                        }} className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900" placeholder="Describe the proposed service programme." />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-xs font-semibold text-slate-600">Possible service areas (one per line, up to 20)</span>
+                        <textarea aria-label={\`Subscription plan \${index + 1} service areas\`} rows={4} maxLength={10000} value={plan.examples.join('\n')} onChange={(e) => {
+                          setInfoPageSaved(false);
+                          const examples = e.target.value.split(/\r?\n/).map((entry) => entry.trim()).filter(Boolean).slice(0, 20);
+                          setInfoPageDrafts((drafts) => ({ ...drafts, 'subscription-plans': { ...drafts['subscription-plans'], subscriptionPlans: (drafts['subscription-plans'].subscriptionPlans ?? []).map((entry) => entry.id === plan.id ? { ...entry, examples } : entry) } }));
+                        }} className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900" placeholder="One service area per line" />
+                      </label>
+                      <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                        <input type="checkbox" checked={plan.active !== false} onChange={(e) => {
+                          setInfoPageSaved(false);
+                          setInfoPageDrafts((drafts) => ({ ...drafts, 'subscription-plans': { ...drafts['subscription-plans'], subscriptionPlans: (drafts['subscription-plans'].subscriptionPlans ?? []).map((entry) => entry.id === plan.id ? { ...entry, active: e.target.checked } : entry) } }));
+                        }} />
+                        Display this plan on the public Subscription Plans page
+                      </label>
+                    </article>
+                  ))}
+                  {(infoPageDrafts['subscription-plans'].subscriptionPlans ?? []).length === 0 && <p className="text-xs text-slate-500">No plans configured. Add a plan to create the first draft.</p>}
+                </section>
+              )}
+              <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">{selectedInfoPage === 'subscription-plans' ? 'Proposal information and checklist' : 'Full page content'}</span><textarea rows={18} maxLength={30000} value={infoPageDrafts[selectedInfoPage].contentText} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], contentText: e.target.value } })); }} className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs leading-6 text-slate-900" /><span className="text-[11px] text-slate-500">Blank line = new paragraph. Start a heading with ##. Lines starting with - display as bullet points. {infoPageDrafts[selectedInfoPage].contentText.length.toLocaleString()} / 30,000 characters.</span></label>\n              <InfoPageDraftPreview page={selectedInfoPage} draft={infoPageDrafts[selectedInfoPage]} />
               <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
                 <button type="button" onClick={() => { updateSiteContent({ infoPages: infoPageDrafts }); setInfoPageSaved(true); }} className="min-h-11 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700">Save all page changes</button>
                 {infoPageSaved && <p role="status" className="text-sm font-semibold text-emerald-700">{cmsSaveStatus === 'saved' ? 'All page changes saved.' : cmsSaveStatus === 'error' ? (cmsSaveError || 'CMS save failed. Please retry.') : cmsSaveStatus === 'saving' ? 'Saving page changes…' : 'Changes queued for CMS save.'}</p>}

@@ -396,6 +396,15 @@ export interface InfoPageBlogPost {
   content: string;
 }
 
+export interface InfoPageSubscriptionPlan {
+  id: string;
+  name: string;
+  audience: string;
+  description: string;
+  examples: string[];
+  active?: boolean;
+}
+
 export interface InfoPageEditorContent {
   eyebrow: string;
   title: string;
@@ -404,6 +413,7 @@ export interface InfoPageEditorContent {
   contentText: string;
   faqItems?: InfoPageFaqItem[];
   blogPosts?: InfoPageBlogPost[];
+  subscriptionPlans?: InfoPageSubscriptionPlan[];
 }
 
 export interface SiteContent {

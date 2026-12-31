@@ -1,7 +1,7 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { ASSETS } from '../../data/companyDetails';
-import type { InfoPageKey, InfoPageEditorContent } from '../../types';
+import type { InfoPageKey, InfoPageEditorContent, InfoPageSubscriptionPlan } from '../../types';
 
 const FAQS = [
   {
@@ -205,24 +205,30 @@ const POLICY_CONTENT: Record<PolicyPageKey, PolicyContent> = {
   },
 };
 
-const PLANS = [
+const PLANS: InfoPageSubscriptionPlan[] = [
   {
+    id: 'home-care',
     name: 'Home Care',
     audience: 'Residential homes and apartments',
     description: 'A proposed format for organising recurring household maintenance and cleaning requirements.',
     examples: ['AC and appliance service coordination', 'Plumbing, electrical and carpentry requests', 'Kitchen, bathroom and periodic deep-cleaning needs'],
+    active: true,
   },
   {
+    id: 'property-care',
     name: 'Property Care',
     audience: 'Societies, offices and commercial premises',
     description: 'A proposed format for planned upkeep across shared areas, workspaces and building facilities.',
     examples: ['Recurring inspection and maintenance requests', 'Cleaning and common-area service coordination', 'Repair follow-up and service history'],
+    active: true,
   },
   {
+    id: 'facility-support',
     name: 'Facility Support',
     audience: 'Industrial sites and multi-location operations',
     description: 'A proposed format for discussing maintenance support against an agreed asset list and site schedule.',
     examples: ['Civil, fabrication and facility maintenance enquiries', 'Site-specific preventive service schedules', 'Named scope, reporting and escalation arrangements'],
+    active: true,
   },
 ];
 
@@ -256,7 +262,8 @@ export const INFO_PAGE_EDITOR_DEFAULTS: Record<InfoPageKey, InfoPageEditorConten
     eyebrow: 'Service Programmes', title: 'Subscription Plans',
     introduction: 'Explore service-plan formats that can be tailored to a home, managed property or business facility. These are planning categories, not fixed-price or automatically active subscriptions.',
     heroImageUrl: INFO_PAGE_VISUALS['subscription-plans'].src,
-    contentText: '## Important\nPlan availability, covered assets, visit frequency, response arrangements, exclusions, price, taxes, renewal and cancellation terms must be confirmed in a written proposal. Viewing this page or submitting an enquiry does not start a subscription or create a charge.\n\n' + PLANS.map((plan) => '## ' + plan.name + '\nAudience: ' + plan.audience + '\n' + plan.description + '\nPossible service areas:\n' + plan.examples.map((item) => '- ' + item).join('\n')).join('\n\n') + '\n\n## What a written plan proposal should confirm\n- Covered property, equipment or assets and the exact service scope.\n- Visit frequency, service windows and the process for requesting support.\n- Included materials, consumables, exclusions and extra-work approvals.\n- Price, applicable taxes, payment schedule, duration, renewal and cancellation terms.',
+    contentText: '## What a written plan proposal should confirm\n- Covered property, equipment or assets and the exact service scope.\n- Visit frequency, service windows and the process for requesting support.\n- Included materials, consumables, exclusions and extra-work approvals.\n- Price, applicable taxes, payment schedule, duration, renewal and cancellation terms.',
+    subscriptionPlans: PLANS.map((plan) => ({ ...plan, examples: [...plan.examples] })),
   },
   terms: { eyebrow: POLICY_CONTENT.terms.eyebrow, title: POLICY_CONTENT.terms.title, introduction: POLICY_CONTENT.terms.introduction, heroImageUrl: INFO_PAGE_VISUALS.terms.src, contentText: POLICY_CONTENT.terms.sections.map((s) => '## ' + s.heading + '\n' + s.paragraphs.join('\n\n')).join('\n\n') },
   privacy: { eyebrow: POLICY_CONTENT.privacy.eyebrow, title: POLICY_CONTENT.privacy.title, introduction: POLICY_CONTENT.privacy.introduction, heroImageUrl: INFO_PAGE_VISUALS.privacy.src, contentText: POLICY_CONTENT.privacy.sections.map((s) => '## ' + s.heading + '\n' + s.paragraphs.join('\n\n')).join('\n\n') },
@@ -453,43 +460,60 @@ export const InfoPage: React.FC<{ page: InfoPageKey }> = ({ page }) => {
   }
 
   if (page === 'subscription-plans') {
+    const planPage = override ?? INFO_PAGE_EDITOR_DEFAULTS['subscription-plans'];
+    const plans = (planPage.subscriptionPlans ?? PLANS).filter((plan) => plan.active !== false);
+    const proposalBlocks = planPage.contentText.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
+    const heroImageUrl = getSafeInfoPageImageUrl(planPage.heroImageUrl);
     return (
       <PageShell
-        eyebrow="Service Programmes"
-        title="Subscription Plans"
-        introduction="Explore service-plan formats that can be tailored to a home, managed property or business facility. These are planning categories, not fixed-price or automatically active subscriptions."
-        visual={INFO_PAGE_VISUALS['subscription-plans']}
+        eyebrow={planPage.eyebrow}
+        title={planPage.title}
+        introduction={planPage.introduction}
+        visual={heroImageUrl ? { src: heroImageUrl, alt: planPage.title } : INFO_PAGE_VISUALS['subscription-plans']}
       >
         <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-7 text-amber-950">
           <strong>Important:</strong> Plan availability, covered assets, visit frequency, response arrangements, exclusions, price, taxes, renewal and cancellation terms must be confirmed in a written proposal. Viewing this page or submitting an enquiry does not start a subscription or create a charge.
         </div>
-        <div className="grid gap-5 lg:grid-cols-3">
-          {PLANS.map((plan) => (
-            <article key={plan.name} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <p className="text-xs font-bold uppercase tracking-wide text-blue-700">{plan.audience}</p>
-              <h2 className="mt-2 text-2xl font-black text-slate-900">{plan.name}</h2>
-              <p className="mt-3 min-h-20 text-sm leading-6 text-slate-600">{plan.description}</p>
-              <h3 className="mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">Possible service areas</h3>
-              <ul className="mt-3 flex-1 space-y-3">
-                {plan.examples.map((example) => (
-                  <li key={example} className="flex gap-2 text-sm leading-6 text-slate-700">
-                    <span aria-hidden="true" className="mt-0.5 text-emerald-600">✓</span><span>{example}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-5 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-500">Illustrative scope only. Final services and schedule depend on site review and written acceptance.</p>
-            </article>
-          ))}
-        </div>
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
-          <h2 className="text-lg font-bold text-slate-900">What a written plan proposal should confirm</h2>
-          <div className="mt-3 grid gap-3 text-sm leading-6 text-slate-600 sm:grid-cols-2">
-            <p>Covered property, equipment or assets and the exact service scope.</p>
-            <p>Visit frequency, service windows and the process for requesting support.</p>
-            <p>Included materials, consumables, exclusions and extra-work approvals.</p>
-            <p>Price, applicable taxes, payment schedule, duration, renewal and cancellation terms.</p>
+        {plans.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
+            Subscription plan details are being updated. Contact the KlickKar team for current availability.
           </div>
-        </div>
+        ) : (
+          <div className="grid gap-5 lg:grid-cols-3">
+            {plans.map((plan) => (
+              <article key={plan.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <p className="text-xs font-bold uppercase tracking-wide text-blue-700">{plan.audience}</p>
+                <h2 className="mt-2 text-2xl font-black text-slate-900">{plan.name}</h2>
+                <p className="mt-3 min-h-20 text-sm leading-6 text-slate-600">{plan.description}</p>
+                <h3 className="mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">Possible service areas</h3>
+                <ul className="mt-3 flex-1 space-y-3">
+                  {plan.examples.map((example) => (
+                    <li key={example} className="flex gap-2 text-sm leading-6 text-slate-700">
+                      <span aria-hidden="true" className="mt-0.5 text-emerald-600">✓</span><span>{example}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-5 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-500">Illustrative scope only. Final services and schedule depend on site review and written acceptance.</p>
+              </article>
+            ))}
+          </div>
+        )}
+        {proposalBlocks.length > 0 && (
+          <div className="mt-6 space-y-4">
+            {proposalBlocks.map((part, index) => {
+              const lines = part.split('\n');
+              const heading = lines[0].startsWith('## ') ? lines.shift()?.replace(/^##\s*/, '') : '';
+              return (
+                <section key={index} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  {heading && <h2 className="mb-3 text-base font-bold text-slate-900">{heading}</h2>}
+                  {lines.filter(Boolean).map((line, lineIndex) => (
+                    <p key={lineIndex} className="mb-2 whitespace-pre-wrap text-sm leading-7 text-slate-600">{line.replace(/^- /, '• ')}</p>
+                  ))}
+                </section>
+              );
+            })}
+          </div>
+        )}
       </PageShell>
     );
   }

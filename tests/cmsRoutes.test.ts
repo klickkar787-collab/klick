@@ -230,10 +230,25 @@ test('CMS bundle accepts valid existing service, offer and site content shapes',
 });
 
 test('CMS bundle accepts editable information pages and rejects unsafe or oversized page content', () => {
-  const valid = structuredClone(validCmsBundle) as typeof validCmsBundle & { siteContent: typeof validCmsBundle.siteContent & { infoPages: Record<string, { eyebrow: string; title: string; introduction: string; heroImageUrl: string; contentText: string; faqItems?: Array<{ question: string; answer: string }>; blogPosts?: Array<{ category: string; readTime: string; title: string; summary: string; imageUrl: string; content: string }>; [key: string]: unknown }> } };
+  const valid = structuredClone(validCmsBundle) as typeof validCmsBundle & { siteContent: typeof validCmsBundle.siteContent & { infoPages: Record<string, { eyebrow: string; title: string; introduction: string; heroImageUrl: string; contentText: string; faqItems?: Array<{ question: string; answer: string }>; blogPosts?: Array<{ category: string; readTime: string; title: string; summary: string; imageUrl: string; content: string }>; subscriptionPlans?: Array<{ id: string; name: string; audience: string; description: string; examples: string[]; active?: boolean; [key: string]: unknown }>; [key: string]: unknown }> } };
   valid.siteContent.infoPages = {
     faq: { eyebrow: 'Help Centre', title: 'FAQs', introduction: 'Answers', heroImageUrl: 'https://example.test/faq.jpg', contentText: '## Question\nAnswer' },
     blog: { eyebrow: 'Insights', title: 'Guides', introduction: 'Guides', heroImageUrl: '', contentText: '## Article\nSummary' },
+    'subscription-plans': {
+      eyebrow: 'Service Programmes',
+      title: 'Subscription Plans',
+      introduction: 'Planning formats only.',
+      heroImageUrl: '',
+      contentText: '## Proposal checklist',
+      subscriptionPlans: [{
+        id: 'home-care',
+        name: 'Home Care',
+        audience: 'Residential homes and apartments',
+        description: 'A draft programme for recurring maintenance requests.',
+        examples: ['AC and appliance service coordination', 'Plumbing and electrical requests'],
+        active: true,
+      }],
+    },
   };
   valid.siteContent.infoPages.faq!.faqItems = [{ question: 'How do I enquire?', answer: 'Use the enquiry form.' }];
   valid.siteContent.infoPages.blog!.blogPosts = [{ category: 'Planning', readTime: '3 min read', title: 'Planning a project', summary: 'A short guide.', imageUrl: 'https://example.test/article.jpg', content: 'First paragraph.\\n\\nSecond paragraph.' }];
@@ -262,6 +277,32 @@ test('CMS bundle accepts editable information pages and rejects unsafe or oversi
   const unknownArticleField = structuredClone(valid);
   Object.assign(unknownArticleField.siteContent.infoPages.blog!.blogPosts![0], { adminToken: 'nope' });
   assert.equal(isBundle(unknownArticleField), false);
+
+  const invalidPlan = structuredClone(valid);
+  invalidPlan.siteContent.infoPages['subscription-plans']!.subscriptionPlans![0].name = 'n'.repeat(121);
+  assert.equal(isBundle(invalidPlan), false);
+
+  const duplicatePlanId = structuredClone(valid);
+  duplicatePlanId.siteContent.infoPages['subscription-plans']!.subscriptionPlans!.push({
+    ...duplicatePlanId.siteContent.infoPages['subscription-plans']!.subscriptionPlans![0],
+    name: 'Another plan',
+  });
+  assert.equal(isBundle(duplicatePlanId), false);
+
+  const unapprovedPriceField = structuredClone(valid);
+  Object.assign(unapprovedPriceField.siteContent.infoPages['subscription-plans']!.subscriptionPlans![0], { monthlyPrice: 999 });
+  assert.equal(isBundle(unapprovedPriceField), false);
+
+  const tooManyPlans = structuredClone(valid);
+  tooManyPlans.siteContent.infoPages['subscription-plans']!.subscriptionPlans = Array.from({ length: 21 }, (_, index) => ({
+    id: 'plan-' + index,
+    name: 'Plan ' + index,
+    audience: 'Residential',
+    description: 'Draft plan',
+    examples: [],
+    active: false,
+  }));
+  assert.equal(isBundle(tooManyPlans), false);
 
   const oversized = structuredClone(valid);
   oversized.siteContent.infoPages.faq!.contentText = 'x'.repeat(30001);

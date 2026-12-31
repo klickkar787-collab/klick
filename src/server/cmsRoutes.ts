@@ -188,15 +188,29 @@ function isInfoPageBlogPost(value: unknown): boolean {
     && isText(value.content, 12000, true);
 }
 
+function isInfoPageSubscriptionPlan(value: unknown): boolean {
+  return isRecord(value)
+    && hasOnlyKeys(value, ['id', 'name', 'audience', 'description', 'examples', 'active'])
+    && isText(value.id, 80)
+    && isText(value.name, 120)
+    && isText(value.audience, 200)
+    && isText(value.description, 1500)
+    && Array.isArray(value.examples)
+    && value.examples.length <= 20
+    && value.examples.every((example) => isText(example, 500))
+    && isOptionalBoolean(value.active);
+}
+
 function isInfoPageContent(value: unknown): boolean {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['eyebrow', 'title', 'introduction', 'heroImageUrl', 'contentText', 'faqItems', 'blogPosts'])) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['eyebrow', 'title', 'introduction', 'heroImageUrl', 'contentText', 'faqItems', 'blogPosts', 'subscriptionPlans'])) return false;
   return isText(value.eyebrow, 120, true)
     && isText(value.title, 200, true)
     && isText(value.introduction, 4000, true)
     && isOptionalHttpsUrl(value.heroImageUrl)
     && isText(value.contentText, 30000, true)
     && (value.faqItems === undefined || (Array.isArray(value.faqItems) && value.faqItems.length <= 100 && value.faqItems.every(isInfoPageFaqItem)))
-    && (value.blogPosts === undefined || (Array.isArray(value.blogPosts) && value.blogPosts.length <= 100 && value.blogPosts.every(isInfoPageBlogPost)));
+    && (value.blogPosts === undefined || (Array.isArray(value.blogPosts) && value.blogPosts.length <= 100 && value.blogPosts.every(isInfoPageBlogPost)))
+    && (value.subscriptionPlans === undefined || (Array.isArray(value.subscriptionPlans) && value.subscriptionPlans.length <= 20 && value.subscriptionPlans.every(isInfoPageSubscriptionPlan) && hasUniqueIds(value.subscriptionPlans)));
 }
 
 export function isBundle(value: unknown): value is Record<string, unknown> {
