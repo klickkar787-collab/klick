@@ -1,6 +1,7 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
 import type { SiteGalleryCategory } from '../../types';
+import { getCredentialFreeHttpsImageUrl } from '../../utils/safeImageUrl';
 
 const CATEGORIES: SiteGalleryCategory[] = [
   'Prefabrication',
@@ -9,15 +10,6 @@ const CATEGORIES: SiteGalleryCategory[] = [
   'Security',
   'Services',
 ];
-
-function safeImageUrl(value: string): string | undefined {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 const GalleryImage: React.FC<{ imageUrl: string; title: string; altText: string }> = ({ imageUrl, title, altText }) => {
   const [failed, setFailed] = React.useState(false);
@@ -48,7 +40,7 @@ const GalleryImage: React.FC<{ imageUrl: string; title: string; altText: string 
 
 export const GallerySection: React.FC = () => {
   const { siteContent } = useApp();
-  const items = (siteContent.galleryItems ?? []).filter((item) => item.active !== false && item.title.trim() && safeImageUrl(item.imageUrl));
+  const items = (siteContent.galleryItems ?? []).filter((item) => item.active !== false && item.title.trim() && getCredentialFreeHttpsImageUrl(item.imageUrl));
 
   if (items.length === 0) return null;
 
@@ -68,7 +60,7 @@ export const GallerySection: React.FC = () => {
               <h3 className="border-l-4 border-blue-600 pl-3 text-lg font-bold text-slate-900">{category}</h3>
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {categoryItems.map((item) => {
-                  const imageUrl = safeImageUrl(item.imageUrl);
+                  const imageUrl = getCredentialFreeHttpsImageUrl(item.imageUrl);
                   if (!imageUrl) return null;
                   return (
                     <figure key={item.id} className="kk-gallery-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

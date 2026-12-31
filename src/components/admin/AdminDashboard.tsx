@@ -32,6 +32,7 @@ import { MAX_OFFER_CATALOG_ITEMS } from '../../utils/offerCatalogLimit';
 import { getServiceDraftImportCount } from '../../utils/serviceCatalogLimit';
 import { maskBankAccountNumber } from '../../utils/bankAccountDisplay';
 import { calculateInvoiceRevenueTotals } from '../../utils/invoiceRevenue';
+import { getCredentialFreeHttpsImageUrl } from '../../utils/safeImageUrl';
 import { OFFICIAL_COMPANY_DETAILS, ASSETS, SERVICE_AREAS, GST_STATE_CODES } from '../../data/companyDetails';
 import {
   Building2,
@@ -1518,7 +1519,9 @@ export const AdminDashboard: React.FC = () => {
             </div>
             {galleryDraft.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500">No portfolio photos added. Add an approved project image URL to publish it.</p>}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {galleryDraft.map((item, index) => (
+              {galleryDraft.map((item, index) => {
+                const galleryPreviewUrl = getCredentialFreeHttpsImageUrl(item.imageUrl);
+                return (
                 <section key={item.id} className="space-y-2 rounded-xl border border-slate-200 p-3">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-slate-500">PROJECT PHOTO {index + 1}</span>
@@ -1532,11 +1535,11 @@ export const AdminDashboard: React.FC = () => {
                   <input aria-label={`Accessible image description for project photo ${index + 1}`} type="text" value={item.imageAlt ?? ''} onChange={(e) => updateGalleryDraft(index, { imageAlt: e.target.value })} placeholder="Image alt text (defaults to project title)" maxLength={300} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                   <textarea aria-label={`Description for project photo ${index + 1}`} rows={2} value={item.description ?? ''} onChange={(e) => updateGalleryDraft(index, { description: e.target.value })} placeholder="Short project description (optional)" maxLength={2000} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                   <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={item.active !== false} onChange={(e) => updateGalleryDraft(index, { active: e.target.checked })} /> Published on website</label>
-                  {item.imageUrl.startsWith('https://') && (
+                  {galleryPreviewUrl && (
                     <div className="space-y-1">
                       <img
-                        key={`${item.id}:${item.imageUrl}`}
-                        src={item.imageUrl}
+                        key={`${item.id}:${galleryPreviewUrl}`}
+                        src={galleryPreviewUrl}
                         alt={item.imageAlt?.trim() || item.title || 'Gallery preview'}
                         loading="eager"
                         onLoad={() => {
@@ -1553,7 +1556,8 @@ export const AdminDashboard: React.FC = () => {
                     </div>
                   )}
                 </section>
-              ))}
+                );
+              })}
             </div>
             {galleryValidationError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{galleryValidationError}</p>}
             <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
