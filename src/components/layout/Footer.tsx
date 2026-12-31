@@ -5,17 +5,36 @@ import {
   MapPin,
   Phone,
   Mail,
-  Globe,
   Landmark,
-  ShieldAlert,
   ExternalLink,
-  FileCheck,
   Send,
   ShieldCheck,
 } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   const { settings, setActiveNav, setIsTelegramModalOpen, siteContent } = useApp();
+
+  const navigateToPage = (page: string) => {
+    if (window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      window.dispatchEvent(new Event('hashchange'));
+    }
+    setActiveNav(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const resourceLinks = [
+    { label: 'FAQs', page: 'faq' },
+    { label: 'Blog & Guides', page: 'blog' },
+    { label: 'Subscription Plans', page: 'subscription-plans' },
+  ];
+
+  const policyLinks = [
+    { label: 'Terms & Conditions', page: 'terms' },
+    { label: 'Privacy Policy', page: 'privacy' },
+    { label: 'Partner Agreement', page: 'partner-agreement' },
+    { label: 'Disclaimers', page: 'disclaimers' },
+  ];
 
   return (
     <footer className="kk-site-footer bg-slate-950 text-slate-300 pt-16 pb-12 border-t border-slate-800">
@@ -145,6 +164,42 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
+
+        {/* Public information and policy pages */}
+        <div className="grid gap-8 border-b border-slate-800 py-8 sm:grid-cols-2">
+          <nav aria-label="Resources">
+            <h4 className="mb-3 border-l-2 border-sky-500 pl-2 text-sm font-bold uppercase tracking-wider text-white">Resources</h4>
+            <ul className="flex flex-wrap gap-x-5 gap-y-3 text-xs">
+              {resourceLinks.map((link) => (
+                <li key={link.page}>
+                  <button
+                    type="button"
+                    onClick={() => navigateToPage(link.page)}
+                    className="min-h-8 text-left text-slate-300 transition-colors hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                  >
+                    {link.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <nav aria-label="Policies and agreements">
+            <h4 className="mb-3 border-l-2 border-emerald-500 pl-2 text-sm font-bold uppercase tracking-wider text-white">Policies & Agreements</h4>
+            <ul className="flex flex-wrap gap-x-5 gap-y-3 text-xs">
+              {policyLinks.map((link) => (
+                <li key={link.page}>
+                  <button
+                    type="button"
+                    onClick={() => navigateToPage(link.page)}
+                    className="min-h-8 text-left text-slate-300 transition-colors hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  >
+                    {link.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
 
         {/* Bottom Bar */}
         <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-500">

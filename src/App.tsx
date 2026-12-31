@@ -12,6 +12,7 @@ import { AboutSection } from './components/public/AboutSection';
 import { TrustSection } from './components/public/TrustSection';
 import { ServiceDetailView } from './components/public/ServiceDetailView';
 import { PropertyPage } from './components/public/PropertyPage';
+import { InfoPage } from './components/public/InfoPages';
 import { WhatsAppWidget } from './components/common/WhatsAppWidget';
 import { AIChatbotWidget } from './components/common/AIChatbotWidget';
 
@@ -80,6 +81,20 @@ const AppContent: React.FC = () => {
             <ContactSection />
             <WhyChooseUs />
           </>
+        ) : activeNav === 'faq' ? (
+          <InfoPage page="faq" />
+        ) : activeNav === 'blog' ? (
+          <InfoPage page="blog" />
+        ) : activeNav === 'terms' ? (
+          <InfoPage page="terms" />
+        ) : activeNav === 'privacy' ? (
+          <InfoPage page="privacy" />
+        ) : activeNav === 'partner-agreement' ? (
+          <InfoPage page="partner-agreement" />
+        ) : activeNav === 'disclaimers' ? (
+          <InfoPage page="disclaimers" />
+        ) : activeNav === 'subscription-plans' ? (
+          <InfoPage page="subscription-plans" />
         ) : (
           /* Default: Home View */
           <>

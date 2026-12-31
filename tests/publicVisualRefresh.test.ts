@@ -71,3 +71,24 @@ test('property and service detail pages keep their routing and enquiry flows wit
   assert.ok(styles.includes('.kk-service-card-detail:hover'));
   assert.ok(styles.includes('@media (prefers-reduced-motion: reduce)'));
 });
+
+
+test('public information pages are routed and discoverable from the footer', () => {
+  const app = read('../src/App.tsx');
+  const footer = read('../src/components/layout/Footer.tsx');
+  const pages = read('../src/components/public/InfoPages.tsx');
+
+  for (const page of ['faq', 'blog', 'terms', 'privacy', 'partner-agreement', 'disclaimers', 'subscription-plans']) {
+    assert.ok(app.includes(`activeNav === '${page}'`), `missing App route for ${page}`);
+    assert.ok(footer.includes(`page: '${page}'`), `missing footer link for ${page}`);
+  }
+
+  assert.ok(pages.includes('Frequently Asked Questions'));
+  assert.ok(pages.includes('KlickKar Insights'));
+  assert.ok(pages.includes('Terms & Conditions'));
+  assert.ok(pages.includes('Privacy Policy'));
+  assert.ok(pages.includes('Partner Agreement'));
+  assert.ok(pages.includes('Disclaimers'));
+  assert.ok(pages.includes('Subscription Plans'));
+  assert.ok(pages.includes('does not start a subscription or create a charge'));
+});
