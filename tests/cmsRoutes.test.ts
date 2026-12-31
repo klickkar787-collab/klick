@@ -230,7 +230,7 @@ test('CMS bundle accepts valid existing service, offer and site content shapes',
 });
 
 test('CMS bundle accepts editable information pages and rejects unsafe or oversized page content', () => {
-  const valid = structuredClone(validCmsBundle) as typeof validCmsBundle & { siteContent: typeof validCmsBundle.siteContent & { infoPages: Record<string, { eyebrow: string; title: string; introduction: string; heroImageUrl: string; contentText: string }> } };
+  const valid = structuredClone(validCmsBundle) as typeof validCmsBundle & { siteContent: typeof validCmsBundle.siteContent & { infoPages: Record<string, { eyebrow: string; title: string; introduction: string; heroImageUrl: string; contentText: string; [key: string]: unknown }> } };
   valid.siteContent.infoPages = {
     faq: { eyebrow: 'Help Centre', title: 'FAQs', introduction: 'Answers', heroImageUrl: 'https://example.test/faq.jpg', contentText: '## Question\nAnswer' },
     blog: { eyebrow: 'Insights', title: 'Guides', introduction: 'Guides', heroImageUrl: '', contentText: '## Article\nSummary' },
