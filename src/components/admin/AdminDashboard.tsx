@@ -1012,12 +1012,12 @@ export const AdminDashboard: React.FC = () => {
       </div>
 
       {/* Main Navigation Tabs */}
-      <div role="tablist" aria-label="Administrator sections" className="kk-admin-nav-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 border-b border-slate-200 pb-4">
+      <div role="tablist" aria-label="Administrator sections" className="kk-admin-nav-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 gap-2.5 border-b border-slate-200 pb-4">
         <button
           role="tab"
           aria-selected={activeTab === 'overview'}
           onClick={() => setActiveTab('overview')}
-          className={`kk-admin-nav-tab w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal text-left cursor-pointer transition-all flex items-center gap-2 ${
+          className={`kk-admin-nav-tab min-w-0 w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal text-left cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'overview'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
@@ -1099,7 +1099,7 @@ export const AdminDashboard: React.FC = () => {
           <span>Website Content & Offers</span>
         </button>
 
-                <button role="tab" aria-selected={activeTab === 'info_pages'} onClick={() => setActiveTab('info_pages')} className={activeTab === 'info_pages' ? 'kk-admin-nav-tab w-full min-w-0 min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-left flex items-center gap-2 bg-rose-600 text-white shadow-sm' : 'w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-left flex items-center gap-2 text-slate-600 hover:bg-slate-100'}>
+                <button role="tab" aria-selected={activeTab === 'info_pages'} onClick={() => setActiveTab('info_pages')} className={activeTab === 'info_pages' ? 'kk-admin-nav-tab min-w-0 w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal text-left flex items-center gap-2 bg-rose-600 text-white shadow-sm' : 'kk-admin-nav-tab min-w-0 w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal text-left flex items-center gap-2 text-slate-600 hover:bg-slate-100'}>
           <FileText className="w-4 h-4" /><span>FAQs, Blog & Policies CMS</span>
         </button>
         <button
