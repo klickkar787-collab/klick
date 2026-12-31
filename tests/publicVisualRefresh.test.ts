@@ -118,7 +118,7 @@ test('information pages expose editable defaults and administrator content contr
   for (const label of ['FAQs', 'Blog & Guides', 'Subscription Plans', 'Terms & Conditions', 'Privacy Policy', 'Partner Agreement', 'Disclaimers']) {
     assert.ok(admin.includes(`['${label === 'FAQs' ? 'faq' : label === 'Blog & Guides' ? 'blog' : label === 'Subscription Plans' ? 'subscription-plans' : label === 'Terms & Conditions' ? 'terms' : label === 'Privacy Policy' ? 'privacy' : label === 'Partner Agreement' ? 'partner-agreement' : 'disclaimers'}', '${label}']`), `missing editable page tab for ${label}`);
   }
-  assert.ok(admin.includes('grid grid-cols-2 gap-2'));
+  assert.ok(admin.includes('grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4'));
   assert.ok(!admin.includes('overflow-x-auto no-scrollbar border-b border-slate-200 pb-2'));
   assert.ok(types.includes('infoPages?: Partial<Record<InfoPageKey, InfoPageEditorContent>>'));
 });
