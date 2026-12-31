@@ -218,6 +218,25 @@ try {
   assert.equal(leadSubmissionRequests.length, 0,
     'No contact-leads API write may occur during invalid-phone browser validation.');
   console.log('PASS invalid mobile guard: Contact Us and Book Now rejected before any contact-leads API POST');
+  // Visit every new public information page through its real footer link.
+  // These checks are read-only and do not create bookings, leads or subscriptions.
+  const publicInfoPages = [
+    { link: 'FAQs', heading: 'Frequently Asked Questions', text: 'An enquiry is a request for review' },
+    { link: 'Blog & Guides', heading: 'Ideas, Checklists & Project Guides', text: 'Planning a gate automation project' },
+    { link: 'Terms & Conditions', heading: 'Terms & Conditions', text: 'A quotation is specific to the scope' },
+    { link: 'Privacy Policy', heading: 'Privacy Policy', text: 'This policy describes the categories of information' },
+    { link: 'Partner Agreement', heading: 'Partner Agreement', text: 'Submitting an application does not guarantee approval' },
+    { link: 'Disclaimers', heading: 'Disclaimers', text: 'Website descriptions, articles, photographs' },
+    { link: 'Subscription Plans', heading: 'Subscription Plans', text: 'does not start a subscription or create a charge' },
+  ];
+  for (const infoPage of publicInfoPages) {
+    const footerLink = desktop.getByRole('button', { name: infoPage.link, exact: true });
+    await footerLink.click();
+    await desktop.getByRole('heading', { name: infoPage.heading, exact: true }).waitFor({ state: 'visible' });
+    await desktop.getByText(infoPage.text, { exact: false }).first().waitFor({ state: 'visible' });
+    console.log(`PASS public page: ${infoPage.heading} opens from the footer with its page content`);
+  }
+
   assert.deepEqual(pageErrors, [], 'No uncaught browser errors should occur during public navigation.');
   console.log('PASS mobile: hamburger, Our Services page, sticky Login/Book CTA, Escape close');
   console.log('PASS desktop: sidebar collapse and expand');
