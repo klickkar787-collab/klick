@@ -230,7 +230,7 @@ test('CMS bundle accepts valid existing service, offer and site content shapes',
 });
 
 test('CMS bundle accepts editable information pages and rejects unsafe or oversized page content', () => {
-  const valid = structuredClone(validCmsBundle) as typeof validCmsBundle & { siteContent: typeof validCmsBundle.siteContent & { infoPages: Record<string, { eyebrow: string; title: string; introduction: string; heroImageUrl: string; contentText: string; faqItems?: Array<{ question: string; answer: string }>; blogPosts?: Array<{ category: string; readTime: string; title: string; summary: string; imageUrl: string; content: string }>; subscriptionPlans?: Array<{ id: string; name: string; audience: string; description: string; examples: string[]; active?: boolean; [key: string]: unknown }>; [key: string]: unknown }> } };
+  const valid = structuredClone(validCmsBundle) as typeof validCmsBundle & { siteContent: typeof validCmsBundle.siteContent & { propertyPageHeadline?: string; propertyPageIntroduction?: string; propertyCategories?: Array<{ value: string; title: string; description: string; imageUrl: string; imageAlt: string; [key: string]: unknown }>; infoPages: Record<string, { eyebrow: string; title: string; introduction: string; heroImageUrl: string; contentText: string; faqItems?: Array<{ question: string; answer: string }>; blogPosts?: Array<{ category: string; readTime: string; title: string; summary: string; imageUrl: string; content: string }>; subscriptionPlans?: Array<{ id: string; name: string; audience: string; description: string; examples: string[]; active?: boolean; [key: string]: unknown }>; [key: string]: unknown }> } };
   valid.siteContent.infoPages = {
     faq: { eyebrow: 'Help Centre', title: 'FAQs', introduction: 'Answers', heroImageUrl: 'https://example.test/faq.jpg', contentText: '## Question\nAnswer' },
     blog: { eyebrow: 'Insights', title: 'Guides', introduction: 'Guides', heroImageUrl: '', contentText: '## Article\nSummary' },
@@ -250,6 +250,15 @@ test('CMS bundle accepts editable information pages and rejects unsafe or oversi
       }],
     },
   };
+  valid.siteContent.propertyPageHeadline = 'Properties for Sale';
+  valid.siteContent.propertyPageIntroduction = 'Explore property categories.';
+  valid.siteContent.propertyCategories = [
+    { value: 'Residential Property', title: 'Residential', description: 'Homes and apartments.', imageUrl: 'https://example.test/residential.jpg', imageAlt: 'Residential home' },
+    { value: 'Commercial Property', title: 'Commercial', description: 'Office and retail spaces.', imageUrl: 'https://example.test/commercial.jpg', imageAlt: 'Commercial space' },
+    { value: 'Industrial Property', title: 'Industrial', description: 'Warehouses and industrial plots.', imageUrl: 'https://example.test/industrial.jpg', imageAlt: 'Industrial warehouse' },
+    { value: 'Farm House', title: 'Farm House', description: 'Farmhouse properties.', imageUrl: 'https://example.test/farm.jpg', imageAlt: 'Farmhouse property' },
+    { value: 'Agricultural Property', title: 'Agricultural', description: 'Agricultural land enquiries.', imageUrl: 'https://example.test/agricultural.jpg', imageAlt: 'Agricultural land' },
+  ];
   valid.siteContent.infoPages.faq!.faqItems = [{ question: 'How do I enquire?', answer: 'Use the enquiry form.' }];
   valid.siteContent.infoPages.blog!.blogPosts = [{ category: 'Planning', readTime: '3 min read', title: 'Planning a project', summary: 'A short guide.', imageUrl: 'https://example.test/article.jpg', content: 'First paragraph.\\n\\nSecond paragraph.' }];
   assert.equal(isBundle(valid), true);
@@ -303,6 +312,22 @@ test('CMS bundle accepts editable information pages and rejects unsafe or oversi
     active: false,
   }));
   assert.equal(isBundle(tooManyPlans), false);
+
+  const unsafePropertyImage = structuredClone(valid);
+  unsafePropertyImage.siteContent.propertyCategories![0].imageUrl = 'javascript:alert(1)';
+  assert.equal(isBundle(unsafePropertyImage), false);
+
+  const duplicatePropertyCategory = structuredClone(valid);
+  duplicatePropertyCategory.siteContent.propertyCategories![4].value = 'Farm House';
+  assert.equal(isBundle(duplicatePropertyCategory), false);
+
+  const unknownPropertyField = structuredClone(valid);
+  Object.assign(unknownPropertyField.siteContent.propertyCategories![0], { internalNote: 'private' });
+  assert.equal(isBundle(unknownPropertyField), false);
+
+  const oversizedPropertyIntroduction = structuredClone(valid);
+  oversizedPropertyIntroduction.siteContent.propertyPageIntroduction = 'x'.repeat(1501);
+  assert.equal(isBundle(oversizedPropertyIntroduction), false);
 
   const oversized = structuredClone(valid);
   oversized.siteContent.infoPages.faq!.contentText = 'x'.repeat(30001);

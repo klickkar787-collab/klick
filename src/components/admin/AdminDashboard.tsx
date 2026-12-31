@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { PropertyAdminPanel } from './PropertyAdminPanel';
 import { INFO_PAGE_EDITOR_DEFAULTS } from '../public/InfoPages';
 import { HOME_SERVICE_DRAFTS } from '../../data/draftServiceCatalog';
+import { INITIAL_PROPERTY_CATEGORY_CONTENT } from '../../data/propertyCategoryContent';
 
 import {
   Booking,
@@ -20,6 +21,7 @@ import {
   SiteClient,
   SiteGalleryItem,
   SiteGalleryCategory,
+  SitePropertyCategoryContent,
   InfoPageEditorContent,
   InfoPageKey,
 } from '../../types';
@@ -303,6 +305,7 @@ export const AdminDashboard: React.FC = () => {
   const [contentForm, setContentForm] = useState(siteContent);
   const [testimonialsDraft, setTestimonialsDraft] = useState<SiteTestimonial[]>(siteContent.testimonials ?? []);
   const [clientsDraft, setClientsDraft] = useState<SiteClient[]>(siteContent.clients ?? []);
+  const [propertyCategoryDraft, setPropertyCategoryDraft] = useState<SitePropertyCategoryContent[]>(() => (siteContent.propertyCategories ?? INITIAL_PROPERTY_CATEGORY_CONTENT).map((item) => ({ ...item })));
   const [galleryDraft, setGalleryDraft] = useState<SiteGalleryItem[]>(siteContent.galleryItems ?? []);
   const [galleryPreviewStatuses, setGalleryPreviewStatuses] = useState<Record<string, { url: string; status: 'loaded' | 'error' }>>({});
   const [galleryValidationError, setGalleryValidationError] = useState('');
@@ -316,6 +319,7 @@ export const AdminDashboard: React.FC = () => {
     setContentForm(siteContent);
     setTestimonialsDraft(siteContent.testimonials ?? []);
     setClientsDraft(siteContent.clients ?? []);
+    setPropertyCategoryDraft((siteContent.propertyCategories ?? INITIAL_PROPERTY_CATEGORY_CONTENT).map((item) => ({ ...item })));
     setGalleryDraft(siteContent.galleryItems ?? []);
     setInfoPageDrafts(Object.fromEntries(Object.entries(INFO_PAGE_EDITOR_DEFAULTS).map(([key, value]) => [key, { ...value, ...(siteContent.infoPages?.[key as InfoPageKey] ?? {}) }])) as Record<InfoPageKey, InfoPageEditorContent>);
     // A refreshed CMS payload may reuse gallery IDs with changed image URLs.
@@ -794,6 +798,14 @@ export const AdminDashboard: React.FC = () => {
     e.preventDefault();
     const testimonials = testimonialsDraft.map((item) => ({ ...item, id: item.id.trim(), quote: item.quote.trim(), author: item.author.trim() }));
     const clients = clientsDraft.map((item) => ({ ...item, id: item.id.trim(), name: item.name.trim() }));
+    const propertyCategories = propertyCategoryDraft.map((item) => ({
+      ...item,
+      title: item.title.trim(),
+      description: item.description.trim(),
+      imageUrl: item.imageUrl.trim(),
+      imageAlt: item.imageAlt.trim(),
+    }));
+    const expectedPropertyCategories = INITIAL_PROPERTY_CATEGORY_CONTENT.map((item) => item.value);
     const hasDuplicateIds = (items: Array<{ id: string }>) => new Set(items.map((item) => item.id)).size !== items.length;
     if (testimonials.length > 100 || clients.length > 100) {
       setContentValidationError('You can publish up to 100 testimonials and 100 clients.');
@@ -815,7 +827,37 @@ export const AdminDashboard: React.FC = () => {
       setContentSavedMsg(false);
       return;
     }
-    updateSiteContent({ ...contentForm, testimonials, clients });
+    const categoryValues = propertyCategories.map((item) => item.value);
+    if (propertyCategories.length !== expectedPropertyCategories.length
+      || new Set(categoryValues).size !== expectedPropertyCategories.length
+      || expectedPropertyCategories.some((value) => !categoryValues.includes(value))) {
+      setContentValidationError('All five property categories must be present exactly once.');
+      setContentSavedMsg(false);
+      return;
+    }
+    const invalidPropertyCategory = propertyCategories.some((item) => {
+      if (!item.title || item.title.length > 120 || !item.description || item.description.length > 1500 || !item.imageAlt || item.imageAlt.length > 200) return true;
+      try {
+        const url = new URL(item.imageUrl);
+        return url.protocol !== 'https:' || !!url.username || !!url.password;
+      } catch { return true; }
+    });
+    if (invalidPropertyCategory) {
+      setContentValidationError('Each property category needs a title, description, image alt text and a valid public HTTPS image URL.');
+      setContentSavedMsg(false);
+      return;
+    }
+    if (contentForm.propertyPageHeadline && contentForm.propertyPageHeadline.length > 200) {
+      setContentValidationError('Property page headline must be 200 characters or fewer.');
+      setContentSavedMsg(false);
+      return;
+    }
+    if (contentForm.propertyPageIntroduction && contentForm.propertyPageIntroduction.length > 1500) {
+      setContentValidationError('Property page introduction must be 1,500 characters or fewer.');
+      setContentSavedMsg(false);
+      return;
+    }
+    updateSiteContent({ ...contentForm, testimonials, clients, propertyCategories });
     setContentValidationError('');
     setContentSavedMsg(true);
     setTimeout(() => setContentSavedMsg(false), 3000);
@@ -1631,6 +1673,52 @@ export const AdminDashboard: React.FC = () => {
                   />
                 </div>
               </div>
+
+              <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+                <div>
+                  <h3 className="font-bold text-slate-700 uppercase">KlickKar Property page heading</h3>
+                  <p className="text-[11px] text-slate-500">Update the public property page introduction without changing listing records or search categories.</p>
+                </div>
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-bold text-slate-600">Page headline</span>
+                  <input maxLength={200} value={contentForm.propertyPageHeadline ?? 'Properties for Sale'} onChange={(e) => setContentForm({ ...contentForm, propertyPageHeadline: e.target.value })} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-bold text-slate-600">Page introduction</span>
+                  <textarea rows={3} maxLength={1500} value={contentForm.propertyPageIntroduction ?? 'Residential, commercial, industrial, farmhouse aur agricultural property listings. Site inspection aur details ke liye enquiry bhejein.'} onChange={(e) => setContentForm({ ...contentForm, propertyPageIntroduction: e.target.value })} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                </label>
+              </section>
+
+              <section className="space-y-3 rounded-xl border border-slate-200 p-4" aria-label="Property category card editor">
+                <div>
+                  <h3 className="font-bold text-slate-700 uppercase">Property category cards</h3>
+                  <p className="text-[11px] text-slate-500">Edit the five category-card titles, descriptions and public HTTPS images. Category values and listing filters stay fixed.</p>
+                </div>
+                <div className="grid gap-3 lg:grid-cols-2">
+                  {propertyCategoryDraft.map((item, index) => (
+                    <article key={item.value} className="space-y-2 rounded-xl border border-slate-200 p-3">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-blue-700">{item.value}</p>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-semibold text-slate-600">Card title</span>
+                        <input aria-label={'Property category ' + (index + 1) + ' title'} maxLength={120} value={item.title} onChange={(e) => setPropertyCategoryDraft((items) => items.map((entry, itemIndex) => itemIndex === index ? { ...entry, title: e.target.value } : entry))} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-semibold text-slate-600">Description</span>
+                        <textarea aria-label={'Property category ' + (index + 1) + ' description'} rows={3} maxLength={1500} value={item.description} onChange={(e) => setPropertyCategoryDraft((items) => items.map((entry, itemIndex) => itemIndex === index ? { ...entry, description: e.target.value } : entry))} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-semibold text-slate-600">Image URL (public HTTPS)</span>
+                        <input aria-label={'Property category ' + (index + 1) + ' image URL'} type="url" maxLength={2048} value={item.imageUrl} onChange={(e) => setPropertyCategoryDraft((items) => items.map((entry, itemIndex) => itemIndex === index ? { ...entry, imageUrl: e.target.value } : entry))} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" placeholder="https://…" />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-semibold text-slate-600">Image alt text</span>
+                        <input aria-label={'Property category ' + (index + 1) + ' image alt text'} maxLength={200} value={item.imageAlt} onChange={(e) => setPropertyCategoryDraft((items) => items.map((entry, itemIndex) => itemIndex === index ? { ...entry, imageAlt: e.target.value } : entry))} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                      </label>
+                      <InfoPageHeroPreview imageUrl={item.imageUrl} title={item.title} />
+                    </article>
+                  ))}
+                </div>
+              </section>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
                 <section className="space-y-3">

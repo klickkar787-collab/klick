@@ -168,6 +168,25 @@ function isClient(value: unknown): boolean {
 }
 
 
+const PROPERTY_CATEGORY_VALUES = [
+  'Residential Property',
+  'Commercial Property',
+  'Industrial Property',
+  'Farm House',
+  'Agricultural Property',
+] as const;
+
+function isPropertyCategoryContent(value: unknown): boolean {
+  return isRecord(value)
+    && hasOnlyKeys(value, ['value', 'title', 'description', 'imageUrl', 'imageAlt'])
+    && PROPERTY_CATEGORY_VALUES.includes(value.value as typeof PROPERTY_CATEGORY_VALUES[number])
+    && isText(value.title, 120)
+    && isText(value.description, 1500)
+    && isText(value.imageUrl, 2048)
+    && isOptionalHttpsUrl(value.imageUrl)
+    && isText(value.imageAlt, 200);
+}
+
 const INFO_PAGE_KEYS = ['faq', 'blog', 'terms', 'privacy', 'partner-agreement', 'disclaimers', 'subscription-plans'];
 
 function isInfoPageFaqItem(value: unknown): boolean {
@@ -227,15 +246,23 @@ export function isBundle(value: unknown): value is Record<string, unknown> {
     'aboutDescription',
     'footerNotice',
   ];
-  const optionalSiteFields = ['testimonials', 'clients', 'galleryItems', 'infoPages'];
+  const optionalSiteFields = ['testimonials', 'clients', 'galleryItems', 'infoPages', 'propertyPageHeadline', 'propertyPageIntroduction', 'propertyCategories'];
   if (!Object.keys(siteContent).every((key) => siteTextFields.includes(key) || optionalSiteFields.includes(key))) return false;
   if (!siteTextFields.every((key) => isText(siteContent[key], 4000, true))) return false;
+  if (!isOptionalText(siteContent.propertyPageHeadline, 200)
+    || !isOptionalText(siteContent.propertyPageIntroduction, 1500)) return false;
   if (siteContent.testimonials !== undefined
     && (!Array.isArray(siteContent.testimonials) || siteContent.testimonials.length > 100 || !siteContent.testimonials.every(isTestimonial) || !hasUniqueIds(siteContent.testimonials))) return false;
   if (siteContent.clients !== undefined
     && (!Array.isArray(siteContent.clients) || siteContent.clients.length > 100 || !siteContent.clients.every(isClient) || !hasUniqueIds(siteContent.clients))) return false;
   if (siteContent.galleryItems !== undefined
     && (!Array.isArray(siteContent.galleryItems) || siteContent.galleryItems.length > 100 || !siteContent.galleryItems.every(isGalleryItem) || !hasUniqueIds(siteContent.galleryItems))) return false;
+  if (siteContent.propertyCategories !== undefined) {
+    if (!Array.isArray(siteContent.propertyCategories) || siteContent.propertyCategories.length !== PROPERTY_CATEGORY_VALUES.length
+      || !siteContent.propertyCategories.every(isPropertyCategoryContent)) return false;
+    const values = siteContent.propertyCategories.map((item) => isRecord(item) ? item.value : undefined);
+    if (new Set(values).size !== PROPERTY_CATEGORY_VALUES.length) return false;
+  }
   if (siteContent.infoPages !== undefined
     && (!isRecord(siteContent.infoPages)
       || !Object.keys(siteContent.infoPages).every((key) => INFO_PAGE_KEYS.includes(key))

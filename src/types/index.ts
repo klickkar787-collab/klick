@@ -380,6 +380,14 @@ export interface SiteGalleryItem {
   active?: boolean;
 }
 
+export interface SitePropertyCategoryContent {
+  value: PropertyCategory;
+  title: string;
+  description: string;
+  imageUrl: string;
+  imageAlt: string;
+}
+
 export type InfoPageKey = 'faq' | 'blog' | 'terms' | 'privacy' | 'partner-agreement' | 'disclaimers' | 'subscription-plans';
 
 export interface InfoPageFaqItem {
@@ -427,6 +435,9 @@ export interface SiteContent {
   testimonials?: SiteTestimonial[];
   clients?: SiteClient[];
   galleryItems?: SiteGalleryItem[];
+  propertyPageHeadline?: string;
+  propertyPageIntroduction?: string;
+  propertyCategories?: SitePropertyCategoryContent[];
   infoPages?: Partial<Record<InfoPageKey, InfoPageEditorContent>>;
 }
 
