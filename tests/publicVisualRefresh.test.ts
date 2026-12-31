@@ -39,6 +39,10 @@ test('supporting public sections receive additive responsive visual treatments',
   assert.ok(gallery.includes('item.description'));
   assert.ok(gallery.includes('safeImageUrl(item.imageUrl)'));
   assert.ok(gallery.includes('kk-gallery-card'));
+  assert.ok(gallery.includes('decoding="async"'));
+  assert.ok(gallery.includes('onError={() => setFailed(true)}'));
+  assert.ok(gallery.includes('Project image currently unavailable'));
+  assert.ok(gallery.includes('aria-label={\`${title} image unavailable\`}'));
 
   assert.ok(styles.includes('@media (hover: hover) and (pointer: fine)'));
   assert.ok(styles.includes('@media (max-width: 640px)'));
