@@ -96,3 +96,19 @@ test('public information pages are routed and discoverable from the footer', () 
   assert.ok(pages.includes('Subscription Plans'));
   assert.ok(pages.includes('does not start a subscription or create a charge'));
 });
+
+
+test('information pages expose editable defaults and administrator content controls', () => {
+  const pages = read('../src/components/public/InfoPages.tsx');
+  const admin = read('../src/components/admin/AdminDashboard.tsx');
+  const types = read('../src/types/index.ts');
+  assert.ok(pages.includes('INFO_PAGE_EDITOR_DEFAULTS'));
+  assert.ok(pages.includes('siteContent.infoPages?.[page]'));
+  assert.ok(pages.includes('override.contentText'));
+  assert.ok(admin.includes('Information Pages Manager'));
+  assert.ok(admin.includes('FAQs, Blog & Policies CMS'));
+  assert.ok(admin.includes('Save all page changes'));
+  assert.ok(admin.includes('grid grid-cols-2 gap-2'));
+  assert.ok(!admin.includes('overflow-x-auto no-scrollbar border-b border-slate-200 pb-2'));
+  assert.ok(types.includes('infoPages?: Partial<Record<InfoPageKey, InfoPageEditorContent>>'));
+});
