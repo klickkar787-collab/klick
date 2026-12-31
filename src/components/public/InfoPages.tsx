@@ -323,6 +323,47 @@ function PageShell({
 export const InfoPage: React.FC<{ page: InfoPageKey }> = ({ page }) => {
   const { siteContent } = useApp();
   const override = siteContent.infoPages?.[page];
+  if (page === 'faq' && override?.faqItems) {
+    return (
+      <PageShell eyebrow={override.eyebrow} title={override.title} introduction={override.introduction} visual={override.heroImageUrl ? { src: override.heroImageUrl, alt: override.title } : INFO_PAGE_VISUALS.faq}>
+        <div className="space-y-3">
+          {override.faqItems.filter((item) => item.question.trim() && item.answer.trim()).map((item, index) => (
+            <details key={index} className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm open:border-blue-200">
+              <summary className="flex cursor-pointer list-none items-start justify-between gap-4 text-left text-sm font-bold text-slate-900 marker:hidden">
+                <span><span className="mr-2 text-blue-700">{String(index + 1).padStart(2, '0')}.</span>{item.question}</span>
+                <span aria-hidden="true" className="text-xl leading-none text-blue-700 transition-transform group-open:rotate-45">+</span>
+              </summary>
+              <p className="mt-4 border-t border-slate-100 pt-4 text-sm leading-7 text-slate-600">{item.answer}</p>
+            </details>
+          ))}
+        </div>
+      </PageShell>
+    );
+  }
+  if (page === 'blog' && override?.blogPosts) {
+    return (
+      <PageShell eyebrow={override.eyebrow} title={override.title} introduction={override.introduction} visual={override.heroImageUrl ? { src: override.heroImageUrl, alt: override.title } : INFO_PAGE_VISUALS.blog}>
+        <div className="grid gap-5 md:grid-cols-2">
+          {override.blogPosts.filter((post) => post.title.trim() && post.summary.trim()).map((post, index) => {
+            let imageUrl = '';
+            try { const parsed = new URL(post.imageUrl); if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) imageUrl = parsed.toString(); } catch { imageUrl = ''; }
+            return (
+              <article key={index} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                {imageUrl ? <img src={imageUrl} alt={post.title} loading="lazy" decoding="async" className="h-44 w-full object-cover" /> : <div role="img" aria-label="Article image unavailable" className="flex h-44 items-center justify-center bg-slate-100 text-xs text-slate-500">Article image unavailable</div>}
+                <div className="p-6">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-blue-700"><span>{post.category}</span><span aria-hidden="true">•</span><span className="text-slate-500">{post.readTime}</span></div>
+                  <h2 className="mt-3 text-xl font-black leading-snug text-slate-900">{post.title}</h2>
+                  <p className="mt-2 text-sm leading-6 text-slate-600">{post.summary}</p>
+                  <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">{post.content.split(/\n\s*\n/).map((paragraph, paragraphIndex) => paragraph.trim() && <p key={paragraphIndex} className="text-sm leading-7 text-slate-600">{paragraph.trim()}</p>)}</div>
+                  <p className="mt-4 text-xs font-semibold text-slate-400">KlickKar Guide {String(index + 1).padStart(2, '0')}</p>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </PageShell>
+    );
+  }
   if (override) {
     let imageUrl = '';
     try {
