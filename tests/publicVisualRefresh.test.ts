@@ -169,7 +169,7 @@ test('admin CMS exposes individual FAQ and blog article management', () => {
   assert.ok(admin.includes('Blog & Guides articles'));
   assert.ok(admin.includes('+ Add article'));
   assert.ok(admin.includes('image URL'));
-  assert.ok(admin.includes('Article content'));
+  assert.ok(admin.includes('full article text separately'));
   assert.ok(types.includes('export interface InfoPageFaqItem'));
   assert.ok(types.includes('export interface InfoPageBlogPost'));
   assert.ok(publicPages.includes('override.faqItems'));
