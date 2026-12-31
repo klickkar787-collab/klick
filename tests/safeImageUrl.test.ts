@@ -26,5 +26,5 @@ test('rejects empty, malformed and hostless URLs', () => {
   assert.equal(getCredentialFreeHttpsImageUrl(''), undefined);
   assert.equal(getCredentialFreeHttpsImageUrl('   '), undefined);
   assert.equal(getCredentialFreeHttpsImageUrl('https://'), undefined);
-  assert.equal(getCredentialFreeHttpsImageUrl('https:///photo.jpg'), undefined);
+  assert.equal(getCredentialFreeHttpsImageUrl('https://%/photo.jpg'), undefined);
 });
