@@ -1015,7 +1015,7 @@ export const AdminDashboard: React.FC = () => {
       <div role="tablist" aria-label="Administrator sections" className="grid grid-cols-2 gap-2 border-b border-slate-200 pb-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         <button
           onClick={() => setActiveTab('overview')}
-          className={`kk-admin-nav-tab w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal text-left cursor-pointer transition-all flex items-center gap-2 ${
+          className={`kk-admin-nav-tab kk-admin-nav-tab w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal text-left cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'overview'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
