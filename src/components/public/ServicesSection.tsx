@@ -66,15 +66,15 @@ export const ServicesSection: React.FC = () => {
       case 'prefabrication':
         return <Layers className="w-5 h-5 text-blue-500" />;
       case 'fabrication':
-        return <Wrench className="w-5 h-5 text-amber-500" />;
+        return <Wrench className="w-5 h-5 text-blue-600" />;
       case 'automation':
-        return <Cpu className="w-5 h-5 text-indigo-500" />;
+        return <Cpu className="w-5 h-5 text-sky-600" />;
       case 'security':
-        return <Camera className="w-5 h-5 text-rose-500" />;
+        return <Camera className="w-5 h-5 text-blue-700" />;
       case 'renovation':
-        return <Hammer className="w-5 h-5 text-emerald-500" />;
+        return <Hammer className="w-5 h-5 text-blue-600" />;
       case 'maintenance':
-        return <Clock className="w-5 h-5 text-purple-500" />;
+        return <Clock className="w-5 h-5 text-sky-700" />;
       case 'klickkar property':
         return <Building className="w-5 h-5 text-sky-500" />;
       default:
