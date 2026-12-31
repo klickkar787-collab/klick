@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatINR } from '../../utils/gstHelper';
+import { getServiceVisualUrl } from '../../utils/serviceVisuals';
 import {
   CheckCircle2,
   ArrowRight,
@@ -152,7 +153,7 @@ export const ServicesSection: React.FC = () => {
             >
               {/* Image banner */}
               <div className="relative h-48 overflow-hidden bg-slate-900">
-                {service.imageUrl ? <img src={service.imageUrl} alt={service.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90" /> : <div className="flex h-full items-center justify-center text-sm font-semibold text-slate-400">Service image available on request</div>}
+                {getServiceVisualUrl(service) ? <img src={getServiceVisualUrl(service)} alt={`${service.name} — ${service.category}`} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90" /> : <div className="flex h-full items-center justify-center text-sm font-semibold text-slate-400">Project image will be added after category review</div>}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"></div>
                 <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-xs text-slate-900 text-xs font-bold px-2.5 py-1 rounded-md flex items-center gap-1.5 shadow-xs">
                   {getIconForCategory(service.category)}

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
+import { ASSETS } from '../../data/companyDetails';
 
 export type InfoPageKey =
   | 'faq'
@@ -233,26 +234,51 @@ const PLANS = [
   },
 ];
 
+
+const INFO_PAGE_VISUALS: Record<InfoPageKey, { src: string; alt: string }> = {
+  faq: { src: ASSETS.mascotTools, alt: 'KlickKar service assistant mascot' },
+  blog: { src: 'https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?q=80&w=1000&auto=format&fit=crop', alt: 'Metal fabrication and project planning' },
+  terms: { src: ASSETS.stampSeal, alt: 'KlickKar company seal' },
+  privacy: { src: ASSETS.stampSeal, alt: 'KlickKar company seal' },
+  'partner-agreement': { src: ASSETS.stampSeal, alt: 'KlickKar company seal' },
+  disclaimers: { src: ASSETS.stampSeal, alt: 'KlickKar company seal' },
+  'subscription-plans': { src: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?q=80&w=1000&auto=format&fit=crop', alt: 'Property and facility maintenance planning' },
+};
+
+const BLOG_CATEGORY_VISUALS: Record<string, string> = {
+  'Project Planning': 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?q=80&w=900&auto=format&fit=crop',
+  Prefabrication: 'https://images.unsplash.com/photo-1587293852726-70cdb56c2866?q=80&w=900&auto=format&fit=crop',
+  Fabrication: 'https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?q=80&w=900&auto=format&fit=crop',
+  'Home Maintenance': 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?q=80&w=900&auto=format&fit=crop',
+  Property: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=80&w=900&auto=format&fit=crop',
+  'Facility Care': 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?q=80&w=900&auto=format&fit=crop',
+};
+
 function PageShell({
   eyebrow,
   title,
   introduction,
   children,
+  visual,
 }: {
   eyebrow: string;
   title: string;
   introduction: string;
   children: React.ReactNode;
+  visual?: { src: string; alt: string };
 }) {
   const { setActiveNav } = useApp();
 
   return (
     <div className="min-h-[55vh] bg-slate-50">
       <section className="bg-slate-950 px-4 py-14 text-white sm:px-6 lg:px-8 lg:py-16">
-        <div className="mx-auto max-w-5xl">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-300">{eyebrow}</p>
-          <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{title}</h1>
-          <p className="mt-4 max-w-3xl text-sm leading-7 text-slate-300 sm:text-base">{introduction}</p>
+        <div className={`mx-auto grid max-w-5xl items-center gap-8 ${visual ? 'lg:grid-cols-[minmax(0,1fr)_16rem]' : ''}`}>
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-300">{eyebrow}</p>
+            <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{title}</h1>
+            <p className="mt-4 max-w-3xl text-sm leading-7 text-slate-300 sm:text-base">{introduction}</p>
+          </div>
+          {visual && <img src={visual.src} alt={visual.alt} loading="lazy" className="h-44 w-full rounded-2xl border border-white/10 bg-white/5 object-contain p-2 sm:h-56 lg:h-52" />}
         </div>
       </section>
       <section className="px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
@@ -282,6 +308,7 @@ export const InfoPage: React.FC<{ page: InfoPageKey }> = ({ page }) => {
         eyebrow="Help Centre"
         title="Frequently Asked Questions"
         introduction="Find answers about service enquiries, quotations, bookings, property requests, partner onboarding and service-plan proposals. If your question is project-specific, contact the team with your reference details."
+        visual={INFO_PAGE_VISUALS.faq}
       >
         <div className="space-y-3">
           {FAQS.map((item, index) => (
@@ -304,10 +331,13 @@ export const InfoPage: React.FC<{ page: InfoPageKey }> = ({ page }) => {
         eyebrow="KlickKar Insights"
         title="Ideas, Checklists & Project Guides"
         introduction="Practical reading for people planning property improvements, fabrication, automation and everyday maintenance. Each article is general information; site-specific decisions should be checked with a qualified professional."
+        visual={INFO_PAGE_VISUALS.blog}
       >
         <div className="grid gap-5 md:grid-cols-2">
           {BLOG_POSTS.map((post, index) => (
-            <article key={post.title} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <article key={post.title} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <img src={BLOG_CATEGORY_VISUALS[post.category] || INFO_PAGE_VISUALS.blog.src} alt={`${post.category} project guide`} loading="lazy" className="h-44 w-full object-cover" />
+              <div className="p-6">
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-blue-700">
                 <span>{post.category}</span><span aria-hidden="true">•</span><span className="text-slate-500">{post.readTime}</span>
               </div>
@@ -317,6 +347,7 @@ export const InfoPage: React.FC<{ page: InfoPageKey }> = ({ page }) => {
                 {post.paragraphs.map((paragraph) => <p key={paragraph} className="text-sm leading-7 text-slate-600">{paragraph}</p>)}
               </div>
               <p className="mt-4 text-xs font-semibold text-slate-400">KlickKar Guide {String(index + 1).padStart(2, '0')}</p>
+              </div>
             </article>
           ))}
         </div>
@@ -330,6 +361,7 @@ export const InfoPage: React.FC<{ page: InfoPageKey }> = ({ page }) => {
         eyebrow="Service Programmes"
         title="Subscription Plans"
         introduction="Explore service-plan formats that can be tailored to a home, managed property or business facility. These are planning categories, not fixed-price or automatically active subscriptions."
+        visual={INFO_PAGE_VISUALS['subscription-plans']}
       >
         <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-7 text-amber-950">
           <strong>Important:</strong> Plan availability, covered assets, visit frequency, response arrangements, exclusions, price, taxes, renewal and cancellation terms must be confirmed in a written proposal. Viewing this page or submitting an enquiry does not start a subscription or create a charge.
@@ -367,7 +399,7 @@ export const InfoPage: React.FC<{ page: InfoPageKey }> = ({ page }) => {
 
   const policy = POLICY_CONTENT[page];
   return (
-    <PageShell eyebrow={policy.eyebrow} title={policy.title} introduction={policy.introduction}>
+    <PageShell eyebrow={policy.eyebrow} title={policy.title} introduction={policy.introduction} visual={INFO_PAGE_VISUALS[page]}>
       <div className="mb-6 rounded-2xl border border-blue-100 bg-blue-50 p-5 text-sm leading-7 text-blue-950">
         This page provides general website information. The accepted quotation, work order, warranty document or signed agreement for a particular project controls where it contains project-specific terms. For legal interpretation, obtain independent professional advice.
       </div>

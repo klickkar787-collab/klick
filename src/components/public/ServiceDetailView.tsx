@@ -2,6 +2,7 @@ import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { ServiceItem } from '../../types';
 import { formatINR } from '../../utils/gstHelper';
+import { getServiceVisualUrl } from '../../utils/serviceVisuals';
 import { ArrowRight, CheckCircle2, ClipboardList } from 'lucide-react';
 
 interface ServiceDetailProps {
@@ -97,8 +98,8 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
               {categoryServices.map((item) => (
                 <article key={item.id} className="kk-service-card-detail flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                  {item.imageUrl ? (
-                    <img src={item.imageUrl} alt={item.name} loading="lazy" className="kk-service-card-image h-48 w-full object-cover" />
+                  {getServiceVisualUrl(item) ? (
+                    <img src={getServiceVisualUrl(item)} alt={`${item.name} — ${item.category}`} loading="lazy" className="kk-service-card-image h-48 w-full object-cover" />
                   ) : (
                     <div className="flex h-48 items-center justify-center bg-slate-100 text-sm text-slate-500">Project images can be shared during the enquiry.</div>
                   )}
@@ -160,8 +161,8 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
           <div className="space-y-6 lg:col-span-8">
             {service ? (
               <>
-                {service.imageUrl ? (
-                  <img src={service.imageUrl} alt={service.name} className="h-64 w-full rounded-2xl border border-slate-200 object-cover sm:h-80" />
+                {getServiceVisualUrl(service) ? (
+                  <img src={getServiceVisualUrl(service)} alt={`${service.name} — ${service.category}`} loading="lazy" className="h-64 w-full rounded-2xl border border-slate-200 object-cover sm:h-80" />
                 ) : (
                   <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white text-sm text-slate-500">Project images can be shared during the enquiry.</div>
                 )}
