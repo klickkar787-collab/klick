@@ -229,6 +229,31 @@ test('CMS bundle accepts valid existing service, offer and site content shapes',
   assert.equal(isBundle(validCmsBundle), true);
 });
 
+test('CMS bundle accepts editable information pages and rejects unsafe or oversized page content', () => {
+  const valid = structuredClone(validCmsBundle);
+  valid.siteContent.infoPages = {
+    faq: { eyebrow: 'Help Centre', title: 'FAQs', introduction: 'Answers', heroImageUrl: 'https://example.test/faq.jpg', contentText: '## Question\nAnswer' },
+    blog: { eyebrow: 'Insights', title: 'Guides', introduction: 'Guides', heroImageUrl: '', contentText: '## Article\nSummary' },
+  };
+  assert.equal(isBundle(valid), true);
+
+  const unsafeImage = structuredClone(valid);
+  unsafeImage.siteContent.infoPages.faq.heroImageUrl = 'javascript:alert(1)';
+  assert.equal(isBundle(unsafeImage), false);
+
+  const extraField = structuredClone(valid);
+  extraField.siteContent.infoPages.faq.privateToken = 'nope';
+  assert.equal(isBundle(extraField), false);
+
+  const unknownPage = structuredClone(valid);
+  unknownPage.siteContent.infoPages.unknown = { eyebrow: '', title: '', introduction: '', heroImageUrl: '', contentText: '' };
+  assert.equal(isBundle(unknownPage), false);
+
+  const oversized = structuredClone(valid);
+  oversized.siteContent.infoPages.faq.contentText = 'x'.repeat(30001);
+  assert.equal(isBundle(oversized), false);
+});
+
 test('CMS bundle permits image-less inactive gallery drafts but requires images for active items', () => {
   const inactiveDraft = structuredClone(validCmsBundle);
   inactiveDraft.siteContent.galleryItems![0].active = false;
