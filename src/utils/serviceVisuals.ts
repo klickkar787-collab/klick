@@ -11,7 +11,7 @@ const SERVICE_VISUALS: Array<{ match: RegExp; imageUrl: string }> = [
   { match: /\b(?:smart home|home automation|smart automation|automated lighting|smart switch)\b/i, imageUrl: '/assets/services/smart-home-automation.svg' },
   { match: /\b(?:video door phone|biometric|rfid|door sensor|motion detector|smoke alarm|fire alarm|alarm monitoring|access control|security access)\b/i, imageUrl: '/assets/services/access-control-security.svg' },
   { match: /\b(?:cctv|security camera|surveillance camera)\b/i, imageUrl: '/assets/services/cctv-security.svg' },
-  { match: /\b(?:metal structure|metal shed|metal fabrication|front elevation|balcony grill|grill|railing|stair|welding|fabrication shed|sliding gate|swing gate|steel gate)\b/i, imageUrl: '/assets/services/metal-fabrication.svg' },
+  { match: /\b(?:metal structure|metal shed|metal fabrication|front elevation|balcony grills?|grills?|railings?|stairs?|welding|fabrication shed|main gate|sliding gates?|swing gates?|steel gates?)\b/i, imageUrl: '/assets/services/metal-fabrication.svg' },
   { match: /\b(?:water tank|tank cleaning|rooftop tank|underground tank)\b/i, imageUrl: '/assets/services/water-tank-cleaning.svg' },
   { match: /\b(?:geyser|inverter|microwave|refrigerator|washing machine|water purifier|ro|appliance repair)\b/i, imageUrl: '/assets/services/home-appliance-repair.svg' },
   { match: /\b(?:pest control|pest inspection|termite treatment)\b/i, imageUrl: '/assets/services/pest-control.svg' },
