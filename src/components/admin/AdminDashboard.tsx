@@ -1087,8 +1087,11 @@ export const AdminDashboard: React.FC = () => {
           <span>Website Content & Offers</span>
         </button>
 
+                <button role="tab" aria-selected={activeTab === 'info_pages'} onClick={() => setActiveTab('info_pages')} className={activeTab === 'info_pages' ? 'w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-left flex items-center gap-2 bg-rose-600 text-white shadow-sm' : 'w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-left flex items-center gap-2 text-slate-600 hover:bg-slate-100'}>
+          <FileText className="w-4 h-4" /><span>FAQs, Blog & Policies CMS</span>
+        </button>
         <button
-          onClick={() => setActiveTab('bookings')}
+          onClick={() => setActiveTab('bookings')
           className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'bookings'
               ? 'bg-rose-600 text-white shadow-sm'
@@ -1669,6 +1672,40 @@ export const AdminDashboard: React.FC = () => {
       )}
 
       {/* TAB 4: BOOKINGS & VENDOR ASSIGNMENT */}
+      {activeTab === 'info_pages' && (
+        <section className="mt-6 space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Website Content Studio</p>
+            <h2 className="mt-1 text-xl font-black text-slate-900">Information Pages Manager</h2>
+            <p className="mt-1 max-w-3xl text-sm text-slate-600">FAQs, Blog & Guides, Subscription Plans and all policy pages can be updated here. Changes save to the website CMS and appear on the matching public page.</p>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-[minmax(12rem,0.7fr)_minmax(0,2fr)]">
+            <aside className="space-y-2 rounded-xl bg-slate-50 p-3">
+              <label htmlFor="info-page-select" className="text-xs font-bold text-slate-600">Select website page</label>
+              <select id="info-page-select" value={selectedInfoPage} onChange={(event) => { setSelectedInfoPage(event.target.value as InfoPageKey); setInfoPageSaved(false); }} className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900">
+                <option value="faq">FAQs</option><option value="blog">Blog & Guides</option><option value="subscription-plans">Subscription Plans</option><option value="terms">Terms & Conditions</option><option value="privacy">Privacy Policy</option><option value="partner-agreement">Partner Agreement</option><option value="disclaimers">Disclaimers</option>
+              </select>
+              <p className="text-xs leading-5 text-slate-500">Select a page to edit its heading, introduction, hero image and full page content.</p>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Legal policies are editable drafts. Obtain qualified legal review before publishing changes. Subscription prices and commitments require separate approval.</div>
+            </aside>
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Eyebrow / small heading</span><input maxLength={120} value={infoPageDrafts[selectedInfoPage].eyebrow} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], eyebrow: e.target.value } })); }} className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900" /></label>
+                <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Page title</span><input maxLength={200} value={infoPageDrafts[selectedInfoPage].title} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], title: e.target.value } })); }} className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900" /></label>
+              </div>
+              <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Page introduction</span><textarea rows={3} maxLength={4000} value={infoPageDrafts[selectedInfoPage].introduction} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], introduction: e.target.value } })); }} className="w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900" /></label>
+              <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Hero image URL (public HTTPS)</span><input type="url" maxLength={2048} value={infoPageDrafts[selectedInfoPage].heroImageUrl} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], heroImageUrl: e.target.value } })); }} className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900" placeholder="https://…" /><span className="text-xs text-slate-500">Paste a direct public HTTPS image URL.</span></label>
+              <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Full page content</span><textarea rows={18} maxLength={30000} value={infoPageDrafts[selectedInfoPage].contentText} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], contentText: e.target.value } })); }} className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs leading-6 text-slate-900" /><span className="text-[11px] text-slate-500">Blank line = new paragraph. Start a heading with ##. Lines starting with - display as bullet points. {infoPageDrafts[selectedInfoPage].contentText.length.toLocaleString()} / 30,000 characters.</span></label>
+              <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+                <button type="button" onClick={() => { updateSiteContent({ infoPages: infoPageDrafts }); setInfoPageSaved(true); }} className="min-h-11 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700">Save all page changes</button>
+                {infoPageSaved && <p role="status" className="text-sm font-semibold text-emerald-700">Changes queued for CMS save.</p>}
+                <p className="text-xs text-slate-500">Public page updates after the CMS confirms the save.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       {activeTab === 'bookings' && (
         <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
