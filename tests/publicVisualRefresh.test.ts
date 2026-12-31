@@ -108,6 +108,10 @@ test('information pages expose editable defaults and administrator content contr
   assert.ok(admin.includes('Information Pages Manager'));
   assert.ok(admin.includes('FAQs, Blog & Policies CMS'));
   assert.ok(admin.includes('Save all page changes'));
+  assert.ok(admin.includes('grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4'));
+  assert.ok(admin.includes('kk-admin-nav-tab min-w-0'));
+  assert.ok(admin.includes('whitespace-normal'));
+  assert.ok(!admin.includes('xl:grid-cols-6'));
   assert.ok(admin.includes('grid grid-cols-2 gap-2'));
   assert.ok(!admin.includes('overflow-x-auto no-scrollbar border-b border-slate-200 pb-2'));
   assert.ok(types.includes('infoPages?: Partial<Record<InfoPageKey, InfoPageEditorContent>>'));
