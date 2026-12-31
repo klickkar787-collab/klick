@@ -1727,7 +1727,7 @@ export const AdminDashboard: React.FC = () => {
                 ))}
               </div>
               <p className="text-xs leading-5 text-slate-500">Edit the selected page heading, introduction, hero image and full content. Changes remain in the CMS until saved.</p>
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Legal policies are editable drafts. Obtain qualified legal review before publishing changes. Subscription prices and commitments require separate approval.</div>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Review legal policy text with a qualified professional before saving; saving updates the public page. Subscription prices and commitments require separate approval.</div>
             </aside>
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
