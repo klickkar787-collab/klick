@@ -158,3 +158,21 @@ test('administrator navigation and information-page editor stay directly accessi
   assert.ok(styles.includes('grid-template-columns: repeat(4, minmax(0, 1fr))'));
   assert.ok(styles.includes('overflow-wrap: anywhere'));
 });
+
+test('admin CMS exposes individual FAQ and blog article management', () => {
+  const admin = read('../src/components/admin/AdminDashboard.tsx');
+  const publicPages = read('../src/components/public/InfoPages.tsx');
+  const types = read('../src/types/index.ts');
+  assert.ok(admin.includes('FAQ entries'));
+  assert.ok(admin.includes('+ Add FAQ'));
+  assert.ok(admin.includes('FAQ question'));
+  assert.ok(admin.includes('Blog & Guides articles'));
+  assert.ok(admin.includes('+ Add article'));
+  assert.ok(admin.includes('Article image URL'));
+  assert.ok(admin.includes('Article content'));
+  assert.ok(types.includes('export interface InfoPageFaqItem'));
+  assert.ok(types.includes('export interface InfoPageBlogPost'));
+  assert.ok(publicPages.includes('override.faqItems'));
+  assert.ok(publicPages.includes('override.blogPosts'));
+  assert.ok(publicPages.includes('Article image unavailable'));
+});
