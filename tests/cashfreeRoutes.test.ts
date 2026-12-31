@@ -1155,3 +1155,150 @@ test('Cashfree checkout happy path creates only a pending INR record and release
     }
   }
 });
+
+
+test('Cashfree checkout reuses a matching active pending order without creating a duplicate payment', async () => {
+  const envKeys = ['CASHFREE_ENABLED', 'CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY', 'CASHFREE_ENV', 'PUBLIC_APP_URL'] as const;
+  const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
+  process.env.CASHFREE_ENABLED = 'true';
+  process.env.CASHFREE_APP_ID = 'sandbox-app-id';
+  process.env.CASHFREE_SECRET_KEY = 'sandbox-test-secret';
+  process.env.CASHFREE_ENV = 'sandbox';
+  process.env.PUBLIC_APP_URL = 'https://klickkar-security-staging.onrender.com';
+
+  const originalFetch = globalThis.fetch;
+  const token = createSessionToken();
+  const customerId = '123e4567-e89b-42d3-a456-426614174000';
+  const invoiceId = '123e4567-e89b-42d3-a456-426614174001';
+  const pendingOrderId = 'kk_1766000000000_abcdef0123456789';
+  const pendingSessionId = 'existing-sandbox-session';
+  const user = {
+    id: customerId,
+    email: 'customer@example.com',
+    full_name: 'Test Customer',
+    phone: '9876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    created_at: new Date(),
+    last_login_at: null,
+  };
+  const transaction: string[] = [];
+  let gatewayFetches = 0;
+  let released = false;
+
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      transaction.push(sql);
+      if (sql.includes('pg_try_advisory_lock')) {
+        assert.deepEqual(values, ['klickkar:cashfree-checkout:' + invoiceId]);
+        return { rows: [{ locked: true }], rowCount: 1 };
+      }
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [], rowCount: 1 };
+      if (sql.includes('SELECT i.id,i.invoice_number,i.booking_id,i.total,i.customer_user_id')) {
+        assert.deepEqual(values, [invoiceId, customerId]);
+        return { rows: [{
+          id: invoiceId,
+          invoice_number: 'KK-INV-STAGING-002',
+          booking_id: null,
+          total: '100.00',
+          customer_user_id: customerId,
+          status: 'Issued',
+          payment_status: 'Unpaid',
+          customer_phone: '9876543210',
+        }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT id,metadata FROM payment_records')) {
+        assert.deepEqual(values, [invoiceId]);
+        return { rows: [{
+          id: 'existing-pending-payment',
+          metadata: {
+            cashfreeOrderId: pendingOrderId,
+            cashfreePaymentSessionId: pendingSessionId,
+          },
+        }], rowCount: 1 };
+      }
+      if (sql.includes('pg_advisory_unlock')) {
+        assert.deepEqual(values, ['klickkar:cashfree-checkout:' + invoiceId]);
+        return { rows: [{ pg_advisory_unlock: true }], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO payment_records') || sql.startsWith('UPDATE payment_records')
+        || sql.startsWith('UPDATE invoices')) {
+        throw new Error('An active matching checkout must be reused without inserting or mutating payment records.');
+      }
+      throw new Error('Unexpected database query in Cashfree pending-order reuse test: ' + sql);
+    },
+    release: () => { released = true; },
+  };
+
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM user_sessions s')) {
+        assert.equal(values?.[0], hashSessionToken(token));
+        return { rows: [user], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO rate_limit_counters')) return { rows: [{ hit_count: 1 }], rowCount: 1 };
+      throw new Error('Unexpected pool query in Cashfree pending-order reuse test: ' + sql);
+    },
+    connect: async () => client,
+  } as any;
+
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    gatewayFetches += 1;
+    assert.equal(String(input), 'https://sandbox.cashfree.com/pg/orders/' + pendingOrderId);
+    assert.equal(init?.method, 'GET', 'an existing pending order must be verified with a read-only gateway lookup');
+    assert.equal(init?.redirect, 'error');
+    return {
+      ok: true,
+      json: async () => ({
+        order_id: pendingOrderId,
+        order_status: 'ACTIVE',
+        order_currency: 'INR',
+        order_amount: 100,
+      }),
+    } as Response;
+  }) as typeof fetch;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cashfree pending-order reuse test server');
+  const origin = 'http://127.0.0.1:' + address.port;
+
+  try {
+    const response = await originalFetch(origin + '/api/cashfree/orders', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: origin,
+        Cookie: SESSION_COOKIE_NAME + '=' + token,
+      },
+      body: JSON.stringify({ invoiceId }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+      orderId: pendingOrderId,
+      paymentSessionId: pendingSessionId,
+      environment: 'sandbox',
+      reused: true,
+    });
+    assert.equal(gatewayFetches, 1, 'the existing order must be checked at Cashfree before reuse');
+    assert.equal(transaction.some((sql) => sql.includes('INSERT INTO payment_records')), false);
+    assert.equal(transaction.some((sql) => sql.startsWith('UPDATE payment_records')), false);
+    assert.ok(transaction.includes('COMMIT'));
+    assert.ok(transaction.some((sql) => sql.includes('pg_advisory_unlock')));
+    assert.equal(released, true, 'the dedicated invoice-lock session must always be released');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    globalThis.fetch = originalFetch;
+    for (const key of envKeys) {
+      const value = previousEnv.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
