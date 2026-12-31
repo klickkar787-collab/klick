@@ -1012,8 +1012,10 @@ export const AdminDashboard: React.FC = () => {
       </div>
 
       {/* Main Navigation Tabs */}
-      <div role="tablist" aria-label="Administrator sections" className="grid grid-cols-2 gap-2 border-b border-slate-200 pb-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+      <div role="tablist" aria-label="Administrator sections" className="kk-admin-nav-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 border-b border-slate-200 pb-4">
         <button
+          role="tab"
+          aria-selected={activeTab === 'overview'}
           onClick={() => setActiveTab('overview')}
           className={`kk-admin-nav-tab w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal text-left cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'overview'
@@ -1026,6 +1028,8 @@ export const AdminDashboard: React.FC = () => {
         </button>
 
         <button
+          role="tab"
+          aria-selected={activeTab === 'property'}
           onClick={() => setActiveTab('property')}
           className={`kk-admin-nav-tab w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal text-left cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'property'
@@ -1038,8 +1042,10 @@ export const AdminDashboard: React.FC = () => {
         </button>
 
         <button
+          role="tab"
+          aria-selected={activeTab === 'leads'}
           onClick={() => setActiveTab('leads')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+          className={`kk-admin-nav-tab px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal min-w-0 cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'leads'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
@@ -1050,8 +1056,10 @@ export const AdminDashboard: React.FC = () => {
         </button>
 
         <button
+          role="tab"
+          aria-selected={activeTab === 'services'}
           onClick={() => setActiveTab('services')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+          className={`kk-admin-nav-tab px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal min-w-0 cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'services'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
@@ -1064,8 +1072,10 @@ export const AdminDashboard: React.FC = () => {
 
 
         <button
+          role="tab"
+          aria-selected={activeTab === 'gallery'}
           onClick={() => setActiveTab('gallery')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+          className={`kk-admin-nav-tab px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal min-w-0 cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'gallery'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
@@ -1076,8 +1086,10 @@ export const AdminDashboard: React.FC = () => {
         </button>
 
         <button
+          role="tab"
+          aria-selected={activeTab === 'content_offers'}
           onClick={() => setActiveTab('content_offers')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+          className={`kk-admin-nav-tab px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal min-w-0 cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'content_offers'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
@@ -1087,12 +1099,14 @@ export const AdminDashboard: React.FC = () => {
           <span>Website Content & Offers</span>
         </button>
 
-                <button role="tab" aria-selected={activeTab === 'info_pages'} onClick={() => setActiveTab('info_pages')} className={activeTab === 'info_pages' ? 'w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-left flex items-center gap-2 bg-rose-600 text-white shadow-sm' : 'w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-left flex items-center gap-2 text-slate-600 hover:bg-slate-100'}>
+                <button role="tab" aria-selected={activeTab === 'info_pages'} onClick={() => setActiveTab('info_pages')} className={activeTab === 'info_pages' ? 'kk-admin-nav-tab w-full min-w-0 min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-left flex items-center gap-2 bg-rose-600 text-white shadow-sm' : 'w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-left flex items-center gap-2 text-slate-600 hover:bg-slate-100'}>
           <FileText className="w-4 h-4" /><span>FAQs, Blog & Policies CMS</span>
         </button>
         <button
+          role="tab"
+          aria-selected={activeTab === 'bookings'}
           onClick={() => setActiveTab('bookings')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+          className={`kk-admin-nav-tab px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal min-w-0 cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'bookings'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
@@ -1103,8 +1117,10 @@ export const AdminDashboard: React.FC = () => {
         </button>
 
         <button
+          role="tab"
+          aria-selected={activeTab === 'invoices'}
           onClick={() => setActiveTab('invoices')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+          className={`kk-admin-nav-tab px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal min-w-0 cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'invoices'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
@@ -1115,8 +1131,10 @@ export const AdminDashboard: React.FC = () => {
         </button>
 
         <button
+          role="tab"
+          aria-selected={activeTab === 'quotations'}
           onClick={() => setActiveTab('quotations')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+          className={`kk-admin-nav-tab px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal min-w-0 cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'quotations'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
@@ -1129,8 +1147,10 @@ export const AdminDashboard: React.FC = () => {
 
 
         <button
+          role="tab"
+          aria-selected={activeTab === 'users_rbac'}
           onClick={() => setActiveTab('users_rbac')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+          className={`kk-admin-nav-tab px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal min-w-0 cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'users_rbac'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
@@ -1141,8 +1161,10 @@ export const AdminDashboard: React.FC = () => {
         </button>
 
         <button
+          role="tab"
+          aria-selected={activeTab === 'settings'}
           onClick={() => setActiveTab('settings')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+          className={`kk-admin-nav-tab px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal min-w-0 cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'settings'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
