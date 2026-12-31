@@ -4,7 +4,7 @@ import { getServiceVisualUrl } from '../src/utils/serviceVisuals.ts';
 
 test('service visual keeps an explicitly configured CMS image', () => {
   const image = 'https://cdn.example.test/custom-service.jpg';
-  assert.equal(getServiceVisualUrl({ category: 'Fabrication', imageUrl: image }), image);
+  assert.equal(getServiceVisualUrl({ category: 'Fabrication', name: 'Carpenter Work', imageUrl: image }), image);
 });
 
 test('service visual supplies category-matched defaults for the public catalogue', () => {
@@ -14,6 +14,13 @@ test('service visual supplies category-matched defaults for the public catalogue
   assert.match(getServiceVisualUrl({ category: 'AC Services' }) ?? '', /1581578731548/);
   assert.match(getServiceVisualUrl({ category: 'Construction' }) ?? '', /1503387762/);
   assert.match(getServiceVisualUrl({ category: 'KlickKar Property' }) ?? '', /1486406146926/);
+});
+
+test('service-specific visuals distinguish common maintenance requirements', () => {
+  assert.match(getServiceVisualUrl({ category: 'AC Services', name: 'Split AC Cleaning' }) ?? '', /1792799881226/);
+  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Plumber' }) ?? '', /1676210133055/);
+  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Electrical Work' }) ?? '', /1741388222137/);
+  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Carpenter Work' }) ?? '', /1683115099260/);
 });
 
 test('unknown categories do not receive an unrelated stock image', () => {
