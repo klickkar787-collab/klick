@@ -403,3 +403,31 @@
 .kk-ai-panel { height: min(32.5rem, calc(100dvh - 10rem)); min-height: min(24rem, calc(100dvh - 10rem)); }
 @media (max-width: 640px) { .kk-ai-widget { right: 1rem; bottom: 6rem; } .kk-ai-panel { height: min(32.5rem, calc(100dvh - 8.5rem)); } }
 @media (prefers-reduced-motion: reduce) { .kk-ai-panel { transition: none; } }
+
+
+/* Administrator workspace: responsive, no-scroll navigation with restrained depth. */
+.kk-admin-nav-tab {
+  transform: perspective(900px) translateZ(0);
+  transform-origin: center bottom;
+  transition: transform 220ms cubic-bezier(.2,.7,.2,1), box-shadow 220ms ease, background-color 180ms ease;
+  will-change: transform;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kk-admin-nav-tab:hover {
+    transform: perspective(900px) translateY(-2px) rotateX(1deg);
+  }
+}
+.kk-admin-nav-tab:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kk-admin-nav-tab {
+    transition: none;
+    transform: none;
+    will-change: auto;
+  }
+  .kk-admin-nav-tab:hover {
+    transform: none;
+  }
+}
