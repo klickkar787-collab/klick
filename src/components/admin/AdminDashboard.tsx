@@ -1015,7 +1015,7 @@ export const AdminDashboard: React.FC = () => {
       <div role="tablist" aria-label="Administrator sections" className="grid grid-cols-2 gap-2 border-b border-slate-200 pb-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         <button
           onClick={() => setActiveTab('overview')}
-          className={`w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal text-left cursor-pointer transition-all flex items-center gap-2 ${
+          className={`kk-admin-nav-tab w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal text-left cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'overview'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
@@ -1698,7 +1698,7 @@ export const AdminDashboard: React.FC = () => {
               <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Full page content</span><textarea rows={18} maxLength={30000} value={infoPageDrafts[selectedInfoPage].contentText} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], contentText: e.target.value } })); }} className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs leading-6 text-slate-900" /><span className="text-[11px] text-slate-500">Blank line = new paragraph. Start a heading with ##. Lines starting with - display as bullet points. {infoPageDrafts[selectedInfoPage].contentText.length.toLocaleString()} / 30,000 characters.</span></label>
               <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
                 <button type="button" onClick={() => { updateSiteContent({ infoPages: infoPageDrafts }); setInfoPageSaved(true); }} className="min-h-11 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700">Save all page changes</button>
-                {infoPageSaved && <p role="status" className="text-sm font-semibold text-emerald-700">Changes queued for CMS save.</p>}
+                {infoPageSaved && <p role="status" className="text-sm font-semibold text-emerald-700">{cmsSaveStatus === 'saved' ? 'All page changes saved.' : cmsSaveStatus === 'error' ? (cmsSaveError || 'CMS save failed. Please retry.') : cmsSaveStatus === 'saving' ? 'Saving page changes…' : 'Changes queued for CMS save.'}</p>}
                 <p className="text-xs text-slate-500">Public page updates after the CMS confirms the save.</p>
               </div>
             </div>
