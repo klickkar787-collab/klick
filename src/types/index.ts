@@ -382,12 +382,28 @@ export interface SiteGalleryItem {
 
 export type InfoPageKey = 'faq' | 'blog' | 'terms' | 'privacy' | 'partner-agreement' | 'disclaimers' | 'subscription-plans';
 
+export interface InfoPageFaqItem {
+  question: string;
+  answer: string;
+}
+
+export interface InfoPageBlogPost {
+  category: string;
+  readTime: string;
+  title: string;
+  summary: string;
+  imageUrl: string;
+  content: string;
+}
+
 export interface InfoPageEditorContent {
   eyebrow: string;
   title: string;
   introduction: string;
   heroImageUrl: string;
   contentText: string;
+  faqItems?: InfoPageFaqItem[];
+  blogPosts?: InfoPageBlogPost[];
 }
 
 export interface SiteContent {
