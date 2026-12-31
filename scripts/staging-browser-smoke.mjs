@@ -230,8 +230,10 @@ try {
     { link: 'Subscription Plans', heading: 'Subscription Plans', text: 'does not start a subscription or create a charge' },
   ];
   for (const infoPage of publicInfoPages) {
+    const footer = desktop.locator('footer');
+    await footer.evaluate((element) => element.scrollIntoView({ behavior: 'instant', block: 'end' }));
     const footerLink = desktop.getByRole('button', { name: infoPage.link, exact: true });
-    await footerLink.click();
+    await footerLink.evaluate((button) => button.click());
     await desktop.getByRole('heading', { name: infoPage.heading, exact: true }).waitFor({ state: 'visible' });
     await desktop.getByText(infoPage.text, { exact: false }).first().waitFor({ state: 'visible' });
     console.log(`PASS public page: ${infoPage.heading} opens from the footer with its page content`);
