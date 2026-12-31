@@ -1034,7 +1034,7 @@ test('Cashfree checkout happy path creates only a pending INR record and release
           customer_phone: '+91 98765 43210',
         }], rowCount: 1 };
       }
-      if (sql.includes('SELECT id,metadata FROM payment_records')) return { rows: [], rowCount: 0 };
+      if (sql.includes('SELECT id,amount,metadata FROM payment_records')) return { rows: [], rowCount: 0 };
       if (sql.includes('SELECT COALESCE(SUM(amount),0) AS paid')) {
         assert.deepEqual(values, [invoiceId]);
         return { rows: [{ paid: '25.25' }], rowCount: 1 };
