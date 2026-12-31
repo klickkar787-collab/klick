@@ -380,6 +380,16 @@ export interface SiteGalleryItem {
   active?: boolean;
 }
 
+export type InfoPageKey = 'faq' | 'blog' | 'terms' | 'privacy' | 'partner-agreement' | 'disclaimers' | 'subscription-plans';
+
+export interface InfoPageEditorContent {
+  eyebrow: string;
+  title: string;
+  introduction: string;
+  heroImageUrl: string;
+  contentText: string;
+}
+
 export interface SiteContent {
   heroTagline: string;
   heroHeadline: string;
@@ -391,6 +401,7 @@ export interface SiteContent {
   testimonials?: SiteTestimonial[];
   clients?: SiteClient[];
   galleryItems?: SiteGalleryItem[];
+  infoPages?: Partial<Record<InfoPageKey, InfoPageEditorContent>>;
 }
 
 
