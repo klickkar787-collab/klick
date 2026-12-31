@@ -1,7 +1,7 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { ASSETS } from '../../data/companyDetails';
-import type { InfoPageKey } from '../../types';
+import type { InfoPageKey, InfoPageEditorContent } from '../../types';
 
 const FAQS = [
   {
@@ -237,18 +237,20 @@ const INFO_PAGE_VISUALS: Record<InfoPageKey, { src: string; alt: string }> = {
   'subscription-plans': { src: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?q=80&w=1000&auto=format&fit=crop', alt: 'Property and facility maintenance planning' },
 };
 
-export const INFO_PAGE_EDITOR_DEFAULTS: Record<InfoPageKey, { eyebrow: string; title: string; introduction: string; heroImageUrl: string; contentText: string }> = {
+export const INFO_PAGE_EDITOR_DEFAULTS: Record<InfoPageKey, InfoPageEditorContent> = {
   faq: {
     eyebrow: 'Help Centre', title: 'Frequently Asked Questions',
     introduction: 'Find answers about service enquiries, quotations, bookings, property requests, partner onboarding and service-plan proposals. If your question is project-specific, contact the team with your reference details.',
     heroImageUrl: INFO_PAGE_VISUALS.faq.src,
     contentText: FAQS.map((item, index) => '## ' + String(index + 1).padStart(2, '0') + '. ' + item.question + '\n' + item.answer).join('\n\n'),
+    faqItems: FAQS.map((item) => ({ ...item })),
   },
   blog: {
     eyebrow: 'KlickKar Insights', title: 'Ideas, Checklists & Project Guides',
     introduction: 'Practical reading for people planning property improvements, fabrication, automation and everyday maintenance. Each article is general information; site-specific decisions should be checked with a qualified professional.',
     heroImageUrl: INFO_PAGE_VISUALS.blog.src,
     contentText: BLOG_POSTS.map((post) => '## ' + post.title + '\nCategory: ' + post.category + ' | ' + post.readTime + '\n' + post.summary + '\n\n' + post.paragraphs.join('\n\n')).join('\n\n---\n\n'),
+    blogPosts: BLOG_POSTS.map((post) => ({ category: post.category, readTime: post.readTime, title: post.title, summary: post.summary, imageUrl: BLOG_CATEGORY_VISUALS[post.category] || INFO_PAGE_VISUALS.blog.src, content: post.paragraphs.join('\n\n') })),
   },
   'subscription-plans': {
     eyebrow: 'Service Programmes', title: 'Subscription Plans',
