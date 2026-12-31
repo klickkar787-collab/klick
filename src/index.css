@@ -431,3 +431,28 @@
     transform: none;
   }
 }
+
+
+/* Admin navigation stays fully visible; grid items may wrap instead of forcing a swipe strip. */
+.kk-admin-nav-grid {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: visible;
+}
+.kk-admin-nav-grid > .kk-admin-nav-tab {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+  .kk-admin-nav-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .kk-admin-nav-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) {
+  .kk-admin-nav-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
