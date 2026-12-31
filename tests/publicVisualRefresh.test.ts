@@ -136,6 +136,6 @@ test('administrator navigation and information-page editor stay directly accessi
   }
   assert.ok(admin.includes('aria-label="Website pages to edit"'));
   assert.ok(styles.includes('.kk-admin-nav-grid > .kk-admin-nav-tab'));
-  assert.ok(styles.includes('grid-template-columns: repeat(6, minmax(0, 1fr))'));
+  assert.ok(styles.includes('grid-template-columns: repeat(4, minmax(0, 1fr))'));
   assert.ok(styles.includes('overflow-wrap: anywhere'));
 });
