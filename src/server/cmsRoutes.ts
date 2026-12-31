@@ -146,7 +146,7 @@ function isTestimonial(value: unknown): boolean {
 }
 
 function isGalleryItem(value: unknown): boolean {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'title', 'category', 'imageUrl', 'description', 'active'])) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'title', 'category', 'imageUrl', 'imageAlt', 'description', 'active'])) return false;
   return isText(value.id, 120)
     && isText(value.title, 200)
     && ['Prefabrication', 'Fabrication', 'Automation', 'Security', 'Services'].includes(String(value.category))
@@ -154,6 +154,7 @@ function isGalleryItem(value: unknown): boolean {
     // Published (or unspecified-active) items must still have a valid image URL.
     && (value.active === false ? isText(value.imageUrl, 2048, true) : isText(value.imageUrl, 2048))
     && isOptionalHttpsUrl(value.imageUrl)
+    && isOptionalText(value.imageAlt, 300)
     && isOptionalText(value.description, 2000)
     && isOptionalBoolean(value.active);
 }

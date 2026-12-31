@@ -19,7 +19,7 @@ function safeImageUrl(value: string): string | undefined {
   }
 }
 
-const GalleryImage: React.FC<{ imageUrl: string; title: string }> = ({ imageUrl, title }) => {
+const GalleryImage: React.FC<{ imageUrl: string; title: string; altText: string }> = ({ imageUrl, title, altText }) => {
   const [failed, setFailed] = React.useState(false);
 
   if (failed) {
@@ -37,7 +37,7 @@ const GalleryImage: React.FC<{ imageUrl: string; title: string }> = ({ imageUrl,
   return (
     <img
       src={imageUrl}
-      alt={title}
+      alt={altText.trim() || title}
       loading="lazy"
       decoding="async"
       onError={() => setFailed(true)}
@@ -72,7 +72,7 @@ export const GallerySection: React.FC = () => {
                   if (!imageUrl) return null;
                   return (
                     <figure key={item.id} className="kk-gallery-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                      <GalleryImage key={`${item.id}:${imageUrl}`} imageUrl={imageUrl} title={item.title} />
+                      <GalleryImage key={`${item.id}:${imageUrl}`} imageUrl={imageUrl} title={item.title} altText={item.imageAlt ?? ''} />
                       <figcaption className="space-y-1 p-4">
                         <h4 className="font-bold text-slate-900">{item.title}</h4>
                         {item.description && <p className="text-xs leading-relaxed text-slate-600">{item.description}</p>}

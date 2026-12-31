@@ -762,6 +762,7 @@ export const AdminDashboard: React.FC = () => {
       id: item.id.trim(),
       title: item.title.trim(),
       imageUrl: item.imageUrl.trim(),
+      imageAlt: item.imageAlt?.trim() || item.title.trim(),
       description: item.description?.trim() || '',
     }));
     const ids = galleryItems.map((item) => item.id);
@@ -1512,7 +1513,7 @@ export const AdminDashboard: React.FC = () => {
               <p className="text-xs text-slate-600">Five portfolio categories: Prefabrication, Fabrication, Automation, Security and Services.</p>
               <button type="button" onClick={() => setGalleryDraft((items) => [...items, {
                 id: `gallery-${Date.now()}-${items.length}`, title: '', category: 'Prefabrication',
-                imageUrl: '', description: '', active: true,
+                imageUrl: '', imageAlt: '', description: '', active: true,
               }])} disabled={galleryDraft.length >= 100} className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">Add project photo</button>
             </div>
             {galleryDraft.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500">No portfolio photos added. Add an approved project image URL to publish it.</p>}
@@ -1528,6 +1529,7 @@ export const AdminDashboard: React.FC = () => {
                     {(['Prefabrication', 'Fabrication', 'Automation', 'Security', 'Services'] as SiteGalleryCategory[]).map((category) => <option key={category} value={category}>{category}</option>)}
                   </select>
                   <input aria-label={`Public HTTPS image URL for project photo ${index + 1}`} type="url" maxLength={2048} value={item.imageUrl} onChange={(e) => updateGalleryDraft(index, { imageUrl: e.target.value })} placeholder="https://… public image URL" className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
+                  <input aria-label={`Accessible image description for project photo ${index + 1}`} type="text" value={item.imageAlt ?? ''} onChange={(e) => updateGalleryDraft(index, { imageAlt: e.target.value })} placeholder="Image alt text (defaults to project title)" maxLength={300} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                   <textarea aria-label={`Description for project photo ${index + 1}`} rows={2} value={item.description ?? ''} onChange={(e) => updateGalleryDraft(index, { description: e.target.value })} placeholder="Short project description (optional)" maxLength={2000} className="w-full rounded-lg border border-slate-300 p-2 text-xs text-slate-900" />
                   <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={item.active !== false} onChange={(e) => updateGalleryDraft(index, { active: e.target.checked })} /> Published on website</label>
                   {item.imageUrl.startsWith('https://') && (
@@ -1535,7 +1537,7 @@ export const AdminDashboard: React.FC = () => {
                       <img
                         key={`${item.id}:${item.imageUrl}`}
                         src={item.imageUrl}
-                        alt={item.title || 'Gallery preview'}
+                        alt={item.imageAlt?.trim() || item.title || 'Gallery preview'}
                         loading="eager"
                         onLoad={() => {
                           setGalleryPreviewStatuses((statuses) => ({ ...statuses, [item.id]: { url: item.imageUrl.trim(), status: 'loaded' } }));

@@ -351,6 +351,27 @@ test('CMS bundle permits image-less inactive gallery drafts but requires images 
   assert.equal(isBundle(inactiveWithUnsafeImage), false);
 });
 
+test('CMS gallery supports optional accessible image descriptions with legacy title fallback', () => {
+  const legacyGalleryItem = structuredClone(validCmsBundle);
+  assert.equal(isBundle(legacyGalleryItem), true);
+
+  const describedGalleryItem = structuredClone(validCmsBundle);
+  describedGalleryItem.siteContent.galleryItems![0].imageAlt = 'Portable office installed at a customer site';
+  assert.equal(isBundle(describedGalleryItem), true);
+
+  const emptyAltText = structuredClone(validCmsBundle);
+  emptyAltText.siteContent.galleryItems![0].imageAlt = '';
+  assert.equal(isBundle(emptyAltText), true);
+
+  const oversizedAltText = structuredClone(validCmsBundle);
+  oversizedAltText.siteContent.galleryItems![0].imageAlt = 'x'.repeat(301);
+  assert.equal(isBundle(oversizedAltText), false);
+
+  const invalidAltText = structuredClone(validCmsBundle);
+  Object.assign(invalidAltText.siteContent.galleryItems![0], { imageAlt: { text: 'not a string' } });
+  assert.equal(isBundle(invalidAltText), false);
+});
+
 test('CMS bundle accepts explicit draft publication state and rejects invalid values', () => {
   const unpublishedDraft = structuredClone(validCmsBundle);
   Object.assign(unpublishedDraft.services[0], { published: false });

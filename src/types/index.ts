@@ -376,6 +376,7 @@ export interface SiteGalleryItem {
   title: string;
   category: SiteGalleryCategory;
   imageUrl: string;
+  imageAlt?: string;
   description?: string;
   active?: boolean;
 }
