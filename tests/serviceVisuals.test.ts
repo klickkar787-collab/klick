@@ -88,3 +88,11 @@ test('all 55 home-service drafts resolve to HTTPS or site-hosted visuals and rem
 test('unknown categories do not receive an unrelated stock image', () => {
   assert.equal(getServiceVisualUrl({ category: 'Unmapped Category' }), undefined);
 });
+
+test('service category badges use semantically matched icons in the KlickKar palette', () => {
+  const source = readFileSync(new URL('../src/components/public/ServicesSection.tsx', import.meta.url), 'utf8');
+  assert.match(source, /case 'ac services':\s*return <Snowflake className="w-5 h-5 text-sky-600"/);
+  assert.match(source, /case 'fabrication':\s*return <Hammer className="w-5 h-5 text-blue-600"/);
+  assert.match(source, /case 'maintenance':\s*return <Wrench className="w-5 h-5 text-sky-700"/);
+  assert.match(source, /case 'renovation':\s*return <Paintbrush className="w-5 h-5 text-blue-600"/);
+});
