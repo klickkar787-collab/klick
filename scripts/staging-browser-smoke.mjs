@@ -18,10 +18,10 @@ try {
 
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
   await page.locator('#root').waitFor({ state: 'attached', timeout: 20_000 });
-  await page.locator('#klickkar-primary-sidebar').waitFor({ state: 'attached' });
+  // The mobile sidebar is mounted only after the navigation menu is opened.
   await page.getByRole('button', { name: 'Open navigation menu' }).click();
-
   const mobileSidebar = page.locator('#klickkar-primary-sidebar');
+  await mobileSidebar.waitFor({ state: 'attached', timeout: 20_000 });
   const servicesButton = mobileSidebar.getByRole('button', { name: 'Our Services', exact: true });
   await servicesButton.waitFor({ state: 'visible' });
   await servicesButton.click();
