@@ -112,3 +112,20 @@ test('information pages expose editable defaults and administrator content contr
   assert.ok(!admin.includes('overflow-x-auto no-scrollbar border-b border-slate-200 pb-2'));
   assert.ok(types.includes('infoPages?: Partial<Record<InfoPageKey, InfoPageEditorContent>>'));
 });
+
+
+test('administrator navigation and information-page editor stay directly accessible', () => {
+  const admin = read('../src/components/admin/AdminDashboard.tsx');
+  const styles = read('../src/index.css');
+
+  assert.ok(admin.includes('kk-admin-nav-grid'));
+  assert.ok(admin.includes('role="tablist" aria-label="Administrator sections"'));
+  assert.ok(admin.includes("['faq', 'FAQs']") || admin.includes("['faq', 'FAQs'],"));
+  for (const page of ['FAQs', 'Blog & Guides', 'Subscription Plans', 'Terms & Conditions', 'Privacy Policy', 'Partner Agreement', 'Disclaimers']) {
+    assert.ok(admin.includes(page), `missing direct editor navigation for ${page}`);
+  }
+  assert.ok(admin.includes('aria-label="Website pages to edit"'));
+  assert.ok(styles.includes('.kk-admin-nav-grid > .kk-admin-nav-tab'));
+  assert.ok(styles.includes('grid-template-columns: repeat(6, minmax(0, 1fr))'));
+  assert.ok(styles.includes('overflow-wrap: anywhere'));
+});
