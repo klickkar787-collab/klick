@@ -77,6 +77,16 @@ test('property and service detail pages keep their routing and enquiry flows wit
 });
 
 
+test('admin information page editor previews only safe public HTTPS hero images', () => {
+  const admin = read('../src/components/admin/AdminDashboard.tsx');
+  assert.ok(admin.includes('const InfoPageHeroPreview'));
+  assert.ok(admin.includes("parsed.protocol === 'https:'"));
+  assert.ok(admin.includes('decoding="async"'));
+  assert.ok(admin.includes('onError={() => setFailedUrl(safeUrl)}'));
+  assert.ok(admin.includes('Live image preview'));
+  assert.ok(admin.includes('Image preview could not load'));
+});
+
 test('public information pages are routed and discoverable from the footer', () => {
   const app = read('../src/App.tsx');
   const footer = read('../src/components/layout/Footer.tsx');
