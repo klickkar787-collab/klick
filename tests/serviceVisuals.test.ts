@@ -17,6 +17,15 @@ test('service visual supplies category-matched defaults for the public catalogue
   assert.match(getServiceVisualUrl({ category: 'KlickKar Property' }) ?? '', /1486406146926/);
 });
 
+test('service-specific visuals use original illustrations for uncovered service families', () => {
+  assert.equal(getServiceVisualUrl({ category: 'Maintenance', name: 'Home Water Tank Cleaning' }), '/assets/services/water-tank-cleaning.svg');
+  assert.equal(getServiceVisualUrl({ category: 'Maintenance', name: 'Geyser Repair' }), '/assets/services/home-appliance-repair.svg');
+  assert.equal(getServiceVisualUrl({ category: 'Maintenance', name: 'Pest Control' }), '/assets/services/pest-control.svg');
+  assert.equal(getServiceVisualUrl({ category: 'Security', name: 'CCTV Installation & Repair' }), '/assets/services/cctv-security.svg');
+  assert.equal(getServiceVisualUrl({ category: 'Renovation', name: 'House Paint' }), '/assets/services/renovation-painting.svg');
+  assert.equal(getServiceVisualUrl({ category: 'Construction', name: 'Masonry Work' }), '/assets/services/civil-construction.svg');
+});
+
 test('service-specific visuals distinguish common maintenance requirements', () => {
   assert.match(getServiceVisualUrl({ category: 'AC Services', name: 'Split AC Cleaning' }) ?? '', /1792799881226/);
   assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Plumber' }) ?? '', /1676210133055/);
@@ -27,11 +36,14 @@ test('service-specific visuals distinguish common maintenance requirements', () 
   assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Bathroom Deep Cleaning' }) ?? '', /1642505172378/);
 });
 
-test('all 55 home-service drafts resolve to HTTPS visuals and remain unpublished Price on Request entries', () => {
+test('all 55 home-service drafts resolve to HTTPS or site-hosted visuals and remain unpublished Price on Request entries', () => {
   assert.equal(HOME_SERVICE_DRAFTS.length, 55);
   for (const service of HOME_SERVICE_DRAFTS) {
     const imageUrl = getServiceVisualUrl(service);
-    assert.ok(imageUrl?.startsWith('https://'), `${service.name} must have an HTTPS image fallback`);
+    assert.ok(
+      imageUrl?.startsWith('https://') || imageUrl?.startsWith('/assets/services/'),
+      `${service.name} must have a valid image fallback`,
+    );
     assert.equal(service.published, false, `${service.name} must remain unpublished`);
     assert.equal(service.priceOnRequest, true, `${service.name} must remain Price on Request`);
   }
