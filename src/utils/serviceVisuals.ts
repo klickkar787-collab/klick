@@ -5,34 +5,22 @@ type ServiceVisualSource = {
 };
 
 const SERVICE_VISUALS: Array<{ match: RegExp; imageUrl: string }> = [
+  { match: /\b(?:portable toilet|mobile toilet|toilet cabin)\b/i, imageUrl: '/assets/services/portable-toilet.svg' },
+  { match: /\b(?:porta cabin|portable cabin|guard cabin|portable office|prefabricated|prefab cabin|modular cabin)\b/i, imageUrl: '/assets/services/prefabricated-cabin.svg' },
+  { match: /\b(?:sliding gate motor|swing gate motor|shutter motor|boom barrier|gate automation|automatic gate)\b/i, imageUrl: '/assets/services/gate-automation.svg' },
+  { match: /\b(?:smart home|home automation|smart automation|automated lighting|smart switch)\b/i, imageUrl: '/assets/services/smart-home-automation.svg' },
+  { match: /\b(?:video door phone|biometric|rfid|door sensor|motion detector|smoke alarm|fire alarm|alarm monitoring|access control|security access)\b/i, imageUrl: '/assets/services/access-control-security.svg' },
+  { match: /\b(?:cctv|security camera|surveillance camera)\b/i, imageUrl: '/assets/services/cctv-security.svg' },
+  { match: /\b(?:metal structure|metal shed|metal fabrication|front elevation|balcony grill|grill|railing|stair|welding|fabrication shed|sliding gate|swing gate|steel gate)\b/i, imageUrl: '/assets/services/metal-fabrication.svg' },
+  { match: /\b(?:water tank|tank cleaning|rooftop tank|underground tank)\b/i, imageUrl: '/assets/services/water-tank-cleaning.svg' },
+  { match: /\b(?:geyser|inverter|microwave|refrigerator|washing machine|water purifier|ro|appliance repair)\b/i, imageUrl: '/assets/services/home-appliance-repair.svg' },
+  { match: /\b(?:pest control|pest inspection|termite treatment)\b/i, imageUrl: '/assets/services/pest-control.svg' },
+  { match: /\b(?:paint|painting|false ceiling|pop work|remodel|renovation|waterproofing|seepage)\b/i, imageUrl: '/assets/services/renovation-painting.svg' },
+  { match: /\b(?:civil work|masonry|brickwork|plastering|foundation|boundary wall|flooring|turnkey|rcc|construction)\b/i, imageUrl: '/assets/services/civil-construction.svg' },
   {
     match: /\b(?:ac|air conditioner|air conditioning|split ac|window ac)\b/i,
     // Joel Muniz — AC technician servicing an outdoor unit.
     imageUrl: 'https://images.unsplash.com/photo-1792799881226-e841c0f9c125?auto=format&fit=crop&fm=jpg&q=80&w=1200',
-  },
-  {
-    match: /\b(?:water tank|tank cleaning|rooftop tank|underground tank)\b/i,
-    imageUrl: '/assets/services/water-tank-cleaning.svg',
-  },
-  {
-    match: /\b(?:geyser|inverter|microwave|refrigerator|washing machine|water purifier|ro|appliance repair)\b/i,
-    imageUrl: '/assets/services/home-appliance-repair.svg',
-  },
-  {
-    match: /\b(?:pest control|pest inspection|termite treatment)\b/i,
-    imageUrl: '/assets/services/pest-control.svg',
-  },
-  {
-    match: /\b(?:cctv|video door phone|security camera|alarm monitoring|biometric|rfid|door sensor|motion detector|smoke alarm|fire alarm|boom barrier)\b/i,
-    imageUrl: '/assets/services/cctv-security.svg',
-  },
-  {
-    match: /\b(?:paint|painting|false ceiling|pop work|remodel|renovation|waterproofing|seepage)\b/i,
-    imageUrl: '/assets/services/renovation-painting.svg',
-  },
-  {
-    match: /\b(?:civil work|masonry|brickwork|plastering|foundation|boundary wall|flooring|turnkey|rcc|construction)\b/i,
-    imageUrl: '/assets/services/civil-construction.svg',
   },
   {
     match: /\b(?:plumb|plumber|pipe repair|drainage|faucet)\b/i,
@@ -62,14 +50,14 @@ const SERVICE_VISUALS: Array<{ match: RegExp; imageUrl: string }> = [
 ];
 
 const CATEGORY_VISUALS: Record<string, string> = {
-  prefabrication: 'https://images.unsplash.com/photo-1587293852726-70cdb56c2866?q=80&w=1200&auto=format&fit=crop',
-  fabrication: 'https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?q=80&w=1200&auto=format&fit=crop',
-  automation: 'https://images.unsplash.com/photo-1558002038-1055907df827?q=80&w=1200&auto=format&fit=crop',
-  security: 'https://images.unsplash.com/photo-1557597774-9d273605dfa9?q=80&w=1200&auto=format&fit=crop',
+  prefabrication: '/assets/services/prefabricated-cabin.svg',
+  fabrication: '/assets/services/metal-fabrication.svg',
+  automation: '/assets/services/gate-automation.svg',
+  security: '/assets/services/cctv-security.svg',
   'ac services': 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?q=80&w=1200&auto=format&fit=crop',
   maintenance: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?q=80&w=1200&auto=format&fit=crop',
-  renovation: 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?q=80&w=1200&auto=format&fit=crop',
-  construction: 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?q=80&w=1200&auto=format&fit=crop',
+  renovation: '/assets/services/renovation-painting.svg',
+  construction: '/assets/services/civil-construction.svg',
   'klickkar property': 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=80&w=1200&auto=format&fit=crop',
   services: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?q=80&w=1200&auto=format&fit=crop',
 };
@@ -77,12 +65,10 @@ const CATEGORY_VISUALS: Record<string, string> = {
 export function getServiceVisualUrl(service: ServiceVisualSource): string | undefined {
   const suppliedImage = service.imageUrl?.trim();
   if (suppliedImage) return suppliedImage;
-
   const serviceName = service.name?.trim();
   if (serviceName) {
     const specificVisual = SERVICE_VISUALS.find(({ match }) => match.test(serviceName));
     if (specificVisual) return specificVisual.imageUrl;
   }
-
   return CATEGORY_VISUALS[service.category.trim().toLowerCase()];
 }
