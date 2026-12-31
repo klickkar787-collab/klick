@@ -1,10 +1,34 @@
 type ServiceVisualSource = {
   category: string;
+  name?: string;
   imageUrl?: string;
 };
 
-// Reuse the approved image set already present in the public service catalogue.
-// Explicit CMS image URLs always take priority over these category-level defaults.
+// CMS-approved URLs always win. These Unsplash images are free to use under
+// the Unsplash License; the photographer names are retained here for attribution.
+const SERVICE_VISUALS: Array<{ match: RegExp; imageUrl: string }> = [
+  {
+    match: /\b(?:ac|air conditioner|air conditioning|split ac|window ac)\b/i,
+    // Joel Muniz — technician servicing an outdoor air-conditioning unit.
+    imageUrl: 'https://images.unsplash.com/photo-1792799881226-e841c0f9c125?auto=format&fit=crop&fm=jpg&q=80&w=1200',
+  },
+  {
+    match: /\b(?:plumb|plumber|pipe repair|drainage|faucet)\b/i,
+    // Timur Shakerzianov — plumbing pipe repair under a sink.
+    imageUrl: 'https://images.unsplash.com/photo-1676210133055-eab6ef033ce3?auto=format&fit=crop&fm=jpg&q=80&w=1200',
+  },
+  {
+    match: /\b(?:electric|electrical|wiring|light fitting)\b/i,
+    // Rendy Novantino — electrician working on indoor wiring and lighting.
+    imageUrl: 'https://images.unsplash.com/photo-1741388222137-c0d3007ec173?auto=format&fit=crop&fm=jpg&q=80&w=1200',
+  },
+  {
+    match: /\b(?:carpenter|carpentry|woodwork|woodworking|furniture repair)\b/i,
+    // Ryno Marais — woodworking with a miter saw in a workshop.
+    imageUrl: 'https://images.unsplash.com/photo-1683115099260-5d5ae7e71a09?auto=format&fit=crop&fm=jpg&q=80&w=1200',
+  },
+];
+
 const CATEGORY_VISUALS: Record<string, string> = {
   prefabrication: 'https://images.unsplash.com/photo-1587293852726-70cdb56c2866?q=80&w=1200&auto=format&fit=crop',
   fabrication: 'https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?q=80&w=1200&auto=format&fit=crop',
@@ -21,5 +45,12 @@ const CATEGORY_VISUALS: Record<string, string> = {
 export function getServiceVisualUrl(service: ServiceVisualSource): string | undefined {
   const suppliedImage = service.imageUrl?.trim();
   if (suppliedImage) return suppliedImage;
+
+  const serviceName = service.name?.trim();
+  if (serviceName) {
+    const specificVisual = SERVICE_VISUALS.find(({ match }) => match.test(serviceName));
+    if (specificVisual) return specificVisual.imageUrl;
+  }
+
   return CATEGORY_VISUALS[service.category.trim().toLowerCase()];
 }
