@@ -235,6 +235,8 @@ test('CMS bundle accepts editable information pages and rejects unsafe or oversi
     faq: { eyebrow: 'Help Centre', title: 'FAQs', introduction: 'Answers', heroImageUrl: 'https://example.test/faq.jpg', contentText: '## Question\nAnswer' },
     blog: { eyebrow: 'Insights', title: 'Guides', introduction: 'Guides', heroImageUrl: '', contentText: '## Article\nSummary' },
   };
+  valid.siteContent.infoPages.faq!.faqItems = [{ question: 'How do I enquire?', answer: 'Use the enquiry form.' }];
+  valid.siteContent.infoPages.blog!.blogPosts = [{ category: 'Planning', readTime: '3 min read', title: 'Planning a project', summary: 'A short guide.', imageUrl: 'https://example.test/article.jpg', content: 'First paragraph.\\n\\nSecond paragraph.' }];
   assert.equal(isBundle(valid), true);
 
   const unsafeImage = structuredClone(valid);
@@ -248,6 +250,18 @@ test('CMS bundle accepts editable information pages and rejects unsafe or oversi
   const unknownPage = structuredClone(valid);
   unknownPage.siteContent.infoPages.unknown = { eyebrow: '', title: '', introduction: '', heroImageUrl: '', contentText: '' };
   assert.equal(isBundle(unknownPage), false);
+
+  const invalidFaq = structuredClone(valid);
+  invalidFaq.siteContent.infoPages.faq!.faqItems![0].question = 'q'.repeat(301);
+  assert.equal(isBundle(invalidFaq), false);
+
+  const unsafeArticleImage = structuredClone(valid);
+  unsafeArticleImage.siteContent.infoPages.blog!.blogPosts![0].imageUrl = 'javascript:alert(1)';
+  assert.equal(isBundle(unsafeArticleImage), false);
+
+  const unknownArticleField = structuredClone(valid);
+  Object.assign(unknownArticleField.siteContent.infoPages.blog!.blogPosts![0], { adminToken: 'nope' });
+  assert.equal(isBundle(unknownArticleField), false);
 
   const oversized = structuredClone(valid);
   oversized.siteContent.infoPages.faq!.contentText = 'x'.repeat(30001);
