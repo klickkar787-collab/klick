@@ -22,7 +22,6 @@ import {
   SiteGalleryCategory,
   InfoPageEditorContent,
   InfoPageKey,
-  InfoPageSubscriptionPlan,
 } from '../../types';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
 import { isValidGstPlaceOfSupply } from '../../utils/gstStateCodes';
@@ -106,7 +105,7 @@ const InfoPageHeroPreview: React.FC<{ imageUrl: string; title: string }> = ({ im
 const InfoPageDraftPreview: React.FC<{ page: InfoPageKey; draft: InfoPageEditorContent }> = ({ page, draft }) => {
   const sourceBlocks = page === 'faq' && draft.faqItems
     ? draft.faqItems.map((item) => '## ' + item.question + '\n' + item.answer)
-: page === 'blog' && draft.blogPosts
+    : page === 'blog' && draft.blogPosts
       ? draft.blogPosts.map((post) => '## ' + post.title + '\n' + post.summary + '\n\n' + post.content)
       : page === 'subscription-plans' && draft.subscriptionPlans
         ? draft.subscriptionPlans.map((plan) => '## ' + plan.name + (plan.active === false ? ' (Draft)' : '') + '\nAudience: ' + plan.audience + '\n' + plan.description + '\n' + plan.examples.map((item) => '- ' + item).join('\n'))
@@ -1852,7 +1851,7 @@ export const AdminDashboard: React.FC = () => {
                           ...drafts['subscription-plans'],
                           subscriptionPlans: [
                             ...(drafts['subscription-plans'].subscriptionPlans ?? []),
-                            { id: 'subscription-plan-' + Date.now(), name: '', audience: '', description: '', examples: [], active: false },
+                            { id: 'subscription-plan-' + Date.now() + '-' + (drafts['subscription-plans'].subscriptionPlans ?? []).length, name: '', audience: '', description: '', examples: [], active: false },
                           ],
                         },
                       }));
@@ -1879,14 +1878,14 @@ export const AdminDashboard: React.FC = () => {
                       <div className="grid gap-2 sm:grid-cols-2">
                         <label className="block space-y-1">
                           <span className="text-xs font-semibold text-slate-600">Plan name</span>
-                          <input aria-label={\`Subscription plan \${index + 1} name\`} maxLength={120} value={plan.name} onChange={(e) => {
+                          <input aria-label={`Subscription plan ${index + 1} name`} maxLength={120} value={plan.name} onChange={(e) => {
                             setInfoPageSaved(false);
                             setInfoPageDrafts((drafts) => ({ ...drafts, 'subscription-plans': { ...drafts['subscription-plans'], subscriptionPlans: (drafts['subscription-plans'].subscriptionPlans ?? []).map((entry) => entry.id === plan.id ? { ...entry, name: e.target.value } : entry) } }));
                           }} className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900" placeholder="e.g. Home Care" />
                         </label>
                         <label className="block space-y-1">
                           <span className="text-xs font-semibold text-slate-600">Intended audience</span>
-                          <input aria-label={\`Subscription plan \${index + 1} audience\`} maxLength={200} value={plan.audience} onChange={(e) => {
+                          <input aria-label={`Subscription plan ${index + 1} audience`} maxLength={200} value={plan.audience} onChange={(e) => {
                             setInfoPageSaved(false);
                             setInfoPageDrafts((drafts) => ({ ...drafts, 'subscription-plans': { ...drafts['subscription-plans'], subscriptionPlans: (drafts['subscription-plans'].subscriptionPlans ?? []).map((entry) => entry.id === plan.id ? { ...entry, audience: e.target.value } : entry) } }));
                           }} className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900" placeholder="Residential / commercial / industrial" />
@@ -1894,14 +1893,14 @@ export const AdminDashboard: React.FC = () => {
                       </div>
                       <label className="block space-y-1">
                         <span className="text-xs font-semibold text-slate-600">Plan description</span>
-                        <textarea aria-label={\`Subscription plan \${index + 1} description\`} rows={3} maxLength={1500} value={plan.description} onChange={(e) => {
+                        <textarea aria-label={`Subscription plan ${index + 1} description`} rows={3} maxLength={1500} value={plan.description} onChange={(e) => {
                           setInfoPageSaved(false);
                           setInfoPageDrafts((drafts) => ({ ...drafts, 'subscription-plans': { ...drafts['subscription-plans'], subscriptionPlans: (drafts['subscription-plans'].subscriptionPlans ?? []).map((entry) => entry.id === plan.id ? { ...entry, description: e.target.value } : entry) } }));
                         }} className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900" placeholder="Describe the proposed service programme." />
                       </label>
                       <label className="block space-y-1">
                         <span className="text-xs font-semibold text-slate-600">Possible service areas (one per line, up to 20)</span>
-                        <textarea aria-label={\`Subscription plan \${index + 1} service areas\`} rows={4} maxLength={10000} value={plan.examples.join('\n')} onChange={(e) => {
+                        <textarea aria-label={`Subscription plan ${index + 1} service areas`} rows={4} maxLength={10000} value={plan.examples.join('\n')} onChange={(e) => {
                           setInfoPageSaved(false);
                           const examples = e.target.value.split(/\r?\n/).map((entry) => entry.trim()).filter(Boolean).slice(0, 20);
                           setInfoPageDrafts((drafts) => ({ ...drafts, 'subscription-plans': { ...drafts['subscription-plans'], subscriptionPlans: (drafts['subscription-plans'].subscriptionPlans ?? []).map((entry) => entry.id === plan.id ? { ...entry, examples } : entry) } }));
