@@ -4,6 +4,9 @@ import { ServiceItem } from '../../types';
 import { formatINR } from '../../utils/gstHelper';
 import { getServiceVisualUrl } from '../../utils/serviceVisuals';
 import { getServicePageContent } from '../../utils/servicePageContent';
+import type { ManagedSitePageKey } from '../../types';
+import { getCredentialFreeHttpsImageUrl } from '../../utils/safeImageUrl';
+import { ManagedPageContentView } from './ManagedPageContent';
 import { ArrowRight, CheckCircle2, ClipboardList } from 'lucide-react';
 
 interface ServiceDetailProps {
@@ -34,7 +37,7 @@ function servicePrice(service: ServiceItem): string {
 }
 
 export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, serviceId }) => {
-  const { services, openBookingForService, setIsBookingModalOpen, setActiveNav } = useApp();
+  const { services, openBookingForService, setIsBookingModalOpen, setActiveNav, siteContent } = useApp();
   const category = CATEGORY_LABELS[categoryKey] || categoryKey;
   const categoryServices = getPublishedServices(services, categoryKey);
   const service = serviceId
@@ -43,12 +46,20 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
   const isCategoryPage = !serviceId;
   const pageContent = service ? getServicePageContent(service) : undefined;
   const pageTitle = service?.name || (categoryKey === 'services' ? 'Services' : category);
+  const managedPageKeyByCategory: Partial<Record<string, ManagedSitePageKey>> = {
+    services: 'services', prefabrication: 'prefabrication', fabrication: 'fabrication', automation: 'automation',
+    security: 'security', maintenance: 'maintenance', renovation: 'renovation', construction: 'construction',
+  };
+  const managedPageKey = !serviceId ? managedPageKeyByCategory[categoryKey] : undefined;
+  const managedPage = managedPageKey ? siteContent.managedPages?.[managedPageKey] : undefined;
+  const managedHeroImage = getCredentialFreeHttpsImageUrl(managedPage?.heroImageUrl ?? '');
+  const publicPageTitle = managedPage?.title?.trim() || pageTitle;
 
   React.useEffect(() => {
     const previousTitle = document.title;
     const descriptionMeta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
     const previousDescription = descriptionMeta?.content ?? null;
-    document.title = `${pageTitle} | KlickKar`;
+    document.title = `${publicPageTitle} | KlickKar`;
     if (descriptionMeta) {
       descriptionMeta.content = service?.description ||
         `Explore published ${pageTitle.toLowerCase()} options and request a quotation from KlickKar.`;
@@ -57,7 +68,7 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
       document.title = previousTitle;
       if (descriptionMeta && previousDescription !== null) descriptionMeta.content = previousDescription;
     };
-  }, [pageTitle, service?.description]);
+  }, [publicPageTitle, service?.description]);
 
   const requestQuote = (item?: ServiceItem) => {
     if (item) openBookingForService(item.id);
@@ -72,8 +83,9 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
 
   return (
     <div className="kk-service-page min-h-screen bg-slate-50">
-      <section className="kk-public-hero kk-service-hero bg-slate-950 px-4 py-14 text-white sm:py-20">
-        <div className="kk-public-hero-content mx-auto max-w-7xl">
+      <section className="kk-public-hero kk-service-hero relative overflow-hidden bg-slate-950 px-4 py-14 text-white sm:py-20">
+        {managedHeroImage && <img src={managedHeroImage} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-20" />}
+        <div className="kk-public-hero-content relative z-10 mx-auto max-w-7xl">
           <button type="button" onClick={() => {
             if (service?.category) {
               const categoryRoute = `#services-category/${encodeURIComponent(service.category)}`;
@@ -86,13 +98,14 @@ export const ServiceDetailView: React.FC<ServiceDetailProps> = ({ categoryKey, s
               setActiveNav('services');
             }
           }} className="mb-3 text-xs font-bold text-sky-300 hover:text-white">← Back to Services</button>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-300">KlickKar Services</p>
-          <h1 className="mt-3 text-3xl font-black sm:text-5xl">{pageTitle}</h1>
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-300">{managedPage?.eyebrow?.trim() || 'KlickKar Services'}</p>
+          <h1 className="mt-3 text-3xl font-black sm:text-5xl">{publicPageTitle}</h1>
           <p className="mt-4 max-w-3xl text-sm leading-relaxed text-slate-300 sm:text-base">
-            {pageContent?.description || `Explore published ${category.toLowerCase()} services. Compare the available scope and share your requirements for a quotation based on the confirmed project details.`}
+            {managedPage?.introduction?.trim() || pageContent?.description || `Explore published ${category.toLowerCase()} services. Compare the available scope and share your requirements for a quotation based on the confirmed project details.`}
           </p>
         </div>
       </section>
+      {managedPage && <ManagedPageContentView content={managedPage} showHeroImage={false} />}
 
       {isCategoryPage ? (
         <section className="mx-auto max-w-7xl px-4 py-10">

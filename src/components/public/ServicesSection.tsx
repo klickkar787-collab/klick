@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatINR } from '../../utils/gstHelper';
 import { getServiceVisualUrl } from '../../utils/serviceVisuals';
+import { ManagedPageContentView } from './ManagedPageContent';
 import {
   CheckCircle2,
   ArrowRight,
@@ -18,7 +19,8 @@ import {
 } from 'lucide-react';
 
 export const ServicesSection: React.FC = () => {
-  const { services, cmsLoaded, cmsSaveStatus, cmsSaveError, retryCmsSave, openBookingForService, setIsBookingModalOpen, setActiveNav } = useApp();
+  const { services, cmsLoaded, cmsSaveStatus, cmsSaveError, retryCmsSave, openBookingForService, setIsBookingModalOpen, setActiveNav, siteContent } = useApp();
+  const managedPage = siteContent.managedPages?.services;
   const publishedServices = services.filter((service) => service.published !== false);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
@@ -91,13 +93,13 @@ export const ServicesSection: React.FC = () => {
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-12 space-y-3">
           <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest text-blue-700 bg-blue-100/70 px-3 py-1 rounded-full">
-            <span>Explore KlickKar Services</span>
+            <span>{managedPage?.eyebrow?.trim() || 'Explore KlickKar Services'}</span>
           </div>
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-            Services for Projects, Homes & Businesses
+            {managedPage?.title?.trim() || 'Services for Projects, Homes & Businesses'}
           </h2>
           <p className="text-sm sm:text-base text-slate-600">
-            Browse the currently published service categories. Share your requirements to receive details and a quotation based on the confirmed scope.
+            {managedPage?.introduction?.trim() || 'Browse the currently published service categories. Share your requirements to receive details and a quotation based on the confirmed scope.'}
           </p>
         </div>
 
@@ -216,5 +218,6 @@ export const ServicesSection: React.FC = () => {
         )}
       </div>
     </section>
+    <ManagedPageContentView content={managedPage} />
   );
 };

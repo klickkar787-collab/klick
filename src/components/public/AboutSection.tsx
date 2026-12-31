@@ -2,9 +2,13 @@ import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { ASSETS, OFFICIAL_COMPANY_DETAILS } from '../../data/companyDetails';
 import { Building2, FileCheck2 } from 'lucide-react';
+import { getCredentialFreeHttpsImageUrl } from '../../utils/safeImageUrl';
+import { ManagedPageContentView } from './ManagedPageContent';
 
 export const AboutSection: React.FC = () => {
   const { siteContent } = useApp();
+  const managedPage = siteContent.managedPages?.about;
+  const aboutImageUrl = getCredentialFreeHttpsImageUrl(managedPage?.heroImageUrl ?? '');
 
   return (
     <section id="about-section" className="kk-content-section kk-about-section py-20 bg-white border-b border-slate-200">
@@ -14,15 +18,15 @@ export const AboutSection: React.FC = () => {
           <div className="lg:col-span-7 space-y-6">
             <div>
               <span className="text-xs font-bold text-blue-700 uppercase tracking-widest bg-blue-50 px-3 py-1 rounded-full">
-                About KlickKar.com
+                {managedPage?.eyebrow?.trim() || 'About KlickKar.com'}
               </span>
               <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight mt-3">
-                {siteContent?.aboutHeadline || "Building Tomorrow's Modular & Automated Infrastructure Today"}
+                {managedPage?.title?.trim() || siteContent?.aboutHeadline || "Building Tomorrow's Modular & Automated Infrastructure Today"}
               </h2>
             </div>
 
             <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-              {siteContent?.aboutDescription || (
+              {managedPage?.introduction?.trim() || siteContent?.aboutDescription || (
                 <>
                   <strong className="text-slate-900">KlickKar.com</strong> brings service enquiries and property listings together in one place. Explore the relevant category and share your requirements for review.
                 </>
@@ -71,8 +75,8 @@ export const AboutSection: React.FC = () => {
           <div className="lg:col-span-5 space-y-6">
             <div className="kk-about-visual-card relative rounded-2xl overflow-hidden shadow-2xl border border-slate-200 bg-slate-900 group">
               <img
-                src={ASSETS.mascotBadge}
-                alt="KlickKar Just Click Kar"
+                src={aboutImageUrl || ASSETS.mascotBadge}
+                alt={aboutImageUrl ? (managedPage?.title || 'About KlickKar visual') : 'KlickKar Just Click Kar'}
                 className="w-full h-80 object-cover opacity-90 group-hover:scale-105 transition-transform duration-500"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent"></div>
@@ -103,5 +107,6 @@ export const AboutSection: React.FC = () => {
         </div>
       </div>
     </section>
+    <ManagedPageContentView content={managedPage} showHeroImage={false} />
   );
 };

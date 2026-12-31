@@ -425,6 +425,28 @@ export interface InfoPageEditorContent {
   subscriptionPlans?: InfoPageSubscriptionPlan[];
 }
 
+export type ManagedSitePageKey =
+  | 'home' | 'about' | 'services' | 'how-it-works' | 'why-choose-us' | 'trust' | 'contact'
+  | 'prefabrication' | 'fabrication' | 'automation' | 'security' | 'maintenance' | 'renovation' | 'construction' | 'property';
+
+export interface ManagedSitePageBlock {
+  id: string;
+  title: string;
+  body: string;
+  imageUrl: string;
+  imageAlt: string;
+  active?: boolean;
+}
+
+export interface ManagedSitePageContent {
+  eyebrow: string;
+  title: string;
+  introduction: string;
+  heroImageUrl: string;
+  contentText: string;
+  blocks: ManagedSitePageBlock[];
+}
+
 export interface SiteContent {
   heroTagline: string;
   heroHeadline: string;
@@ -440,6 +462,7 @@ export interface SiteContent {
   propertyPageIntroduction?: string;
   propertyCategories?: SitePropertyCategoryContent[];
   infoPages?: Partial<Record<InfoPageKey, InfoPageEditorContent>>;
+  managedPages?: Partial<Record<ManagedSitePageKey, ManagedSitePageContent>>;
 }
 
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
+import { ManagedPageContentView } from './ManagedPageContent';
 
 function safeHttpUrl(value?: string): string | undefined {
   if (!value) return undefined;
@@ -15,6 +16,7 @@ function safeHttpUrl(value?: string): string | undefined {
 
 export const TrustSection: React.FC = () => {
   const { siteContent } = useApp();
+  const managedPage = siteContent.managedPages?.trust;
   const testimonials = (siteContent.testimonials ?? []).filter((item) => item.active !== false && item.quote.trim() && item.author.trim());
   const clients = (siteContent.clients ?? []).filter((item) => item.active !== false && item.name.trim());
 
@@ -26,8 +28,9 @@ export const TrustSection: React.FC = () => {
         {clients.length > 0 && (
           <div>
             <div className="mb-7 text-center">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-700">Our Network</p>
-              <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Clients & Partners</h2>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-700">{managedPage?.eyebrow?.trim() || 'Our Network'}</p>
+              <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{managedPage?.title?.trim() || 'Clients & Partners'}</h2>
+              {managedPage?.introduction?.trim() && <p className="mt-2 text-sm text-slate-600">{managedPage.introduction}</p>}
             </div>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
               {clients.map((client) => {
@@ -76,5 +79,6 @@ export const TrustSection: React.FC = () => {
         )}
       </div>
     </section>
+    <ManagedPageContentView content={managedPage} />
   );
 };

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { ManagedPageContentView } from './ManagedPageContent';
 import { OFFICIAL_COMPANY_DETAILS, ASSETS } from '../../data/companyDetails';
 import { normalizeIndianMobile } from '../../utils/indianMobile.ts';
 import {
@@ -13,7 +14,8 @@ import {
 } from 'lucide-react';
 
 export const ContactSection: React.FC = () => {
-  const { addTelegramLead } = useApp();
+  const { addTelegramLead, siteContent } = useApp();
+  const managedPage = siteContent.managedPages?.contact;
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('+91 ');
@@ -80,13 +82,13 @@ export const ContactSection: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
           <span className="text-xs font-bold text-blue-700 uppercase tracking-widest bg-blue-50 px-3 py-1 rounded-full">
-            Connect With KlickKar
+            {managedPage?.eyebrow?.trim() || 'Connect With KlickKar'}
           </span>
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-            Contact KlickKar.com
+            {managedPage?.title?.trim() || 'Contact KlickKar.com'}
           </h2>
           <p className="text-sm text-slate-600">
-            KlickKar's registered office is in Noida. Service availability is reviewed against the project location and confirmed scope.
+            {managedPage?.introduction?.trim() || "KlickKar's registered office is in Noida. Service availability is reviewed against the project location and confirmed scope."}
           </p>
         </div>
 
@@ -312,5 +314,6 @@ export const ContactSection: React.FC = () => {
         </div>
       </div>
     </section>
+    <ManagedPageContentView content={managedPage} />
   );
 };

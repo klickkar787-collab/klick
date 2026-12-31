@@ -4,6 +4,35 @@ import { readFileSync } from 'node:fs';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
+test('main website page editor is wired to public pages with safe content cards', () => {
+  const admin = read('../src/components/admin/AdminDashboard.tsx');
+  const defaults = read('../src/data/sitePageDefaults.ts');
+  const publicContent = read('../src/components/public/ManagedPageContent.tsx');
+  const componentFiles = [
+    '../src/components/public/Hero.tsx',
+    '../src/components/public/AboutSection.tsx',
+    '../src/components/public/ServicesSection.tsx',
+    '../src/components/public/HowItWorks.tsx',
+    '../src/components/public/WhyChooseUs.tsx',
+    '../src/components/public/TrustSection.tsx',
+    '../src/components/public/ContactSection.tsx',
+    '../src/components/public/ServiceDetailView.tsx',
+    '../src/components/public/PropertyPage.tsx',
+  ].map(read);
+
+  assert.ok(admin.includes('Website Pages & Sections Editor'));
+  assert.ok(admin.includes('SITE_PAGE_EDITOR_OPTIONS'));
+  assert.ok(admin.includes('Save Main Website Pages'));
+  assert.ok(admin.includes('+ Add content card'));
+  assert.ok(publicContent.includes('getCredentialFreeHttpsImageUrl'));
+  assert.ok(publicContent.includes('ContentText'));
+  assert.ok(publicContent.includes('block.imageAlt'));
+  for (const component of componentFiles) assert.ok(component.includes('ManagedPageContentView'));
+  for (const key of ['home', 'about', 'services', 'prefabrication', 'fabrication', 'automation', 'security', 'maintenance', 'renovation', 'construction', 'property', 'how-it-works', 'why-choose-us', 'trust', 'contact']) {
+    assert.ok(defaults.includes(`value: '${key}'`), `missing editable page option ${key}`);
+  }
+});
+
 test('supporting public sections receive additive responsive visual treatments', () => {
   const about = read('../src/components/public/AboutSection.tsx');
   const process = read('../src/components/public/HowItWorks.tsx');

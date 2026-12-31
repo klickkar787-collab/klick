@@ -1,5 +1,6 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
+import { ManagedPageContentView } from './ManagedPageContent';
 import {
   FileText,
   Compass,
@@ -10,7 +11,8 @@ import {
 } from 'lucide-react';
 
 export const HowItWorks: React.FC = () => {
-  const { setIsBookingModalOpen } = useApp();
+  const { setIsBookingModalOpen, siteContent } = useApp();
+  const managedPage = siteContent.managedPages?.['how-it-works'];
 
   const steps = [
     {
@@ -47,10 +49,10 @@ export const HowItWorks: React.FC = () => {
             Transparent Workflow
           </span>
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-            How KlickKar Works
+            {managedPage?.title?.trim() || 'How KlickKar Works'}
           </h2>
           <p className="text-sm text-slate-600">
-            From the first enquiry to the agreed next steps, the process is based on clear requirements and written confirmation.
+            {managedPage?.introduction?.trim() || 'From the first enquiry to the agreed next steps, the process is based on clear requirements and written confirmation.'}
           </p>
         </div>
 
@@ -97,5 +99,6 @@ export const HowItWorks: React.FC = () => {
         </div>
       </div>
     </section>
+    <ManagedPageContentView content={managedPage} />
   );
 };

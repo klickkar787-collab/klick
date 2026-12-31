@@ -4,6 +4,7 @@ import { PropertyAdminPanel } from './PropertyAdminPanel';
 import { INFO_PAGE_EDITOR_DEFAULTS } from '../public/InfoPages';
 import { HOME_SERVICE_DRAFTS } from '../../data/draftServiceCatalog';
 import { INITIAL_PROPERTY_CATEGORY_CONTENT } from '../../data/propertyCategoryContent';
+import { SITE_PAGE_EDITOR_DEFAULTS, SITE_PAGE_EDITOR_OPTIONS } from '../../data/sitePageDefaults';
 
 import {
   Booking,
@@ -22,6 +23,9 @@ import {
   SiteGalleryItem,
   SiteGalleryCategory,
   SitePropertyCategoryContent,
+  ManagedSitePageContent,
+  ManagedSitePageKey,
+  SiteContent,
   InfoPageEditorContent,
   InfoPageKey,
 } from '../../types';
@@ -102,6 +106,50 @@ const InfoPageHeroPreview: React.FC<{ imageUrl: string; title: string }> = ({ im
       <img src={safeUrl} alt={title ? title + ' page banner preview' : 'Page banner preview'} loading="lazy" decoding="async" onError={() => setFailedUrl(safeUrl)} className="h-40 w-full object-cover sm:h-52" />
       <figcaption className="px-3 py-2 text-[11px] text-slate-500">Live image preview · {title || 'Untitled page'}</figcaption>
     </figure>
+  );
+};
+
+const buildManagedPageDrafts = (siteContent: SiteContent): Record<ManagedSitePageKey, ManagedSitePageContent> => {
+  const result = {} as Record<ManagedSitePageKey, ManagedSitePageContent>;
+  for (const option of SITE_PAGE_EDITOR_OPTIONS) {
+    const key = option.value;
+    const base = SITE_PAGE_EDITOR_DEFAULTS[key];
+    const stored = siteContent.managedPages?.[key];
+    result[key] = {
+      ...base,
+      ...(key === 'home' ? { eyebrow: siteContent.heroTagline, title: siteContent.heroHeadline, introduction: siteContent.heroSubheadline } : {}),
+      ...(key === 'about' ? { title: siteContent.aboutHeadline, introduction: siteContent.aboutDescription } : {}),
+      ...(key === 'property' ? { title: siteContent.propertyPageHeadline ?? base.title, introduction: siteContent.propertyPageIntroduction ?? base.introduction } : {}),
+      ...stored,
+      blocks: (stored?.blocks ?? base.blocks).map((block) => ({ ...block })),
+    };
+  }
+  return result;
+};
+
+const SitePageDraftPreview: React.FC<{ draft: ManagedSitePageContent }> = ({ draft }) => {
+  const imageUrl = getCredentialFreeHttpsImageUrl(draft.heroImageUrl);
+  const blocks = (draft.blocks ?? []).filter((block) => block.active !== false && (block.title.trim() || block.body.trim() || block.imageUrl.trim())).slice(0, 3);
+  return (
+    <section aria-label="Main website page preview" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="border-b border-slate-100 bg-slate-50 p-4">
+        <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-blue-700">Live draft preview</p>
+        <p className="mt-2 text-xs font-bold uppercase text-slate-500">{draft.eyebrow || 'Page eyebrow'}</p>
+        <h3 className="mt-1 text-xl font-black text-slate-900">{draft.title || 'Untitled page'}</h3>
+        <p className="mt-2 text-sm leading-6 text-slate-600">{draft.introduction || 'Page introduction will appear here.'}</p>
+      </div>
+      {imageUrl && <img src={imageUrl} alt={draft.title || 'Page preview'} loading="lazy" decoding="async" className="max-h-48 w-full object-cover" />}
+      <div className="space-y-3 p-4">
+        {draft.contentText.trim() && <p className="whitespace-pre-wrap text-xs leading-6 text-slate-600">{draft.contentText.split(/\n\s*\n/)[0].slice(0, 360)}</p>}
+        {blocks.map((block) => {
+          const blockImage = getCredentialFreeHttpsImageUrl(block.imageUrl);
+          return <article key={block.id} className="flex gap-3 rounded-lg border border-slate-100 p-3">
+            {blockImage && <img src={blockImage} alt={block.imageAlt || block.title || 'Content card preview'} className="h-16 w-20 rounded-md object-cover" />}
+            <div><p className="text-xs font-bold text-slate-800">{block.title || 'Untitled content card'}</p><p className="mt-1 line-clamp-3 text-xs text-slate-600">{block.body || 'Card text will appear here.'}</p></div>
+          </article>;
+        })}
+      </div>
+    </section>
   );
 };
 
@@ -315,6 +363,9 @@ export const AdminDashboard: React.FC = () => {
   const [selectedInfoPage, setSelectedInfoPage] = useState<InfoPageKey>('faq');
   const [infoPageDrafts, setInfoPageDrafts] = useState<Record<InfoPageKey, InfoPageEditorContent>>(() => Object.fromEntries(Object.entries(INFO_PAGE_EDITOR_DEFAULTS).map(([key, value]) => [key, { ...value, ...(siteContent.infoPages?.[key as InfoPageKey] ?? {}) }])) as Record<InfoPageKey, InfoPageEditorContent>);
   const [infoPageSaved, setInfoPageSaved] = useState(false);
+  const [selectedManagedPage, setSelectedManagedPage] = useState<ManagedSitePageKey>('home');
+  const [managedPageDrafts, setManagedPageDrafts] = useState<Record<ManagedSitePageKey, ManagedSitePageContent>>(() => buildManagedPageDrafts(siteContent));
+  const [managedPageSaved, setManagedPageSaved] = useState(false);
 
   useEffect(() => {
     setContentForm(siteContent);
@@ -323,6 +374,7 @@ export const AdminDashboard: React.FC = () => {
     setPropertyCategoryDraft((siteContent.propertyCategories ?? INITIAL_PROPERTY_CATEGORY_CONTENT).map((item) => ({ ...item })));
     setGalleryDraft(siteContent.galleryItems ?? []);
     setInfoPageDrafts(Object.fromEntries(Object.entries(INFO_PAGE_EDITOR_DEFAULTS).map(([key, value]) => [key, { ...value, ...(siteContent.infoPages?.[key as InfoPageKey] ?? {}) }])) as Record<InfoPageKey, InfoPageEditorContent>);
+    setManagedPageDrafts(buildManagedPageDrafts(siteContent));
     // A refreshed CMS payload may reuse gallery IDs with changed image URLs.
     // Clear prior preview results so Save cannot trust a stale successful load.
     setGalleryPreviewStatuses({});
@@ -1849,6 +1901,67 @@ export const AdminDashboard: React.FC = () => {
       )}
 
       {/* TAB 4: BOOKINGS & VENDOR ASSIGNMENT */}
+      {activeTab === 'info_pages' && (
+        <section className="mt-6 space-y-5 rounded-2xl border border-blue-200 bg-white p-4 shadow-sm sm:p-6">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Main Website Pages</p>
+            <h2 className="mt-1 text-xl font-black text-slate-900">Website Pages & Sections Editor</h2>
+            <p className="mt-1 max-w-3xl text-sm text-slate-600">Home, About, Services, every main service category, Property, Contact and homepage sections can be updated here. Edit headings, introductions, page images, extra copy and image cards. Save publishes the changes through the website CMS.</p>
+          </div>
+          <div className="grid gap-5 lg:grid-cols-[minmax(12rem,0.7fr)_minmax(0,2fr)]">
+            <aside className="space-y-3 rounded-xl bg-slate-50 p-3">
+              <label className="block space-y-1">
+                <span className="text-xs font-bold text-slate-600">Choose website page / section</span>
+                <select value={selectedManagedPage} onChange={(e) => { setSelectedManagedPage(e.target.value as ManagedSitePageKey); setManagedPageSaved(false); }} className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900">
+                  {['Main pages', 'Service categories', 'Other sections'].map((group) => <optgroup key={group} label={group}>
+                    {SITE_PAGE_EDITOR_OPTIONS.filter((option) => option.group === group).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </optgroup>)}
+                </select>
+              </label>
+              <p className="text-xs leading-5 text-slate-500">Blank optional image URLs keep the existing design visual. Existing service cards, property-category cards, gallery, logos and testimonials stay in their dedicated editors below.</p>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Company registration, tax identifiers, official contact details, live listings, prices and booking/payment rules remain controlled by their protected records—not by this copy editor.</div>
+              <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs leading-5 text-slate-600">Use the content cards to add page sections with a heading, description and optional image. Unchecked cards stay hidden on the public page.</div>
+              <div className="text-xs font-semibold text-slate-600">{managedPageSaved ? 'Saved to website CMS' : 'Unsaved edits'}</div>
+            </aside>
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Eyebrow / small heading</span><input maxLength={120} value={managedPageDrafts[selectedManagedPage].eyebrow} onChange={(e) => { setManagedPageSaved(false); setManagedPageDrafts((drafts) => ({ ...drafts, [selectedManagedPage]: { ...drafts[selectedManagedPage], eyebrow: e.target.value } })); }} className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900" /></label>
+                <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Page title / main heading</span><input maxLength={200} value={managedPageDrafts[selectedManagedPage].title} onChange={(e) => { setManagedPageSaved(false); setManagedPageDrafts((drafts) => ({ ...drafts, [selectedManagedPage]: { ...drafts[selectedManagedPage], title: e.target.value } })); }} className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900" /></label>
+              </div>
+              <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Page introduction / description</span><textarea rows={3} maxLength={4000} value={managedPageDrafts[selectedManagedPage].introduction} onChange={(e) => { setManagedPageSaved(false); setManagedPageDrafts((drafts) => ({ ...drafts, [selectedManagedPage]: { ...drafts[selectedManagedPage], introduction: e.target.value } })); }} className="w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900" /></label>
+              <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Main page image URL (public HTTPS)</span><input type="url" maxLength={2048} value={managedPageDrafts[selectedManagedPage].heroImageUrl} onChange={(e) => { setManagedPageSaved(false); setManagedPageDrafts((drafts) => ({ ...drafts, [selectedManagedPage]: { ...drafts[selectedManagedPage], heroImageUrl: e.target.value } })); }} placeholder="https://…" className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900" /></label>
+              <InfoPageHeroPreview imageUrl={managedPageDrafts[selectedManagedPage].heroImageUrl} title={managedPageDrafts[selectedManagedPage].title} />
+              <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Additional page content</span><textarea rows={8} maxLength={30000} value={managedPageDrafts[selectedManagedPage].contentText} onChange={(e) => { setManagedPageSaved(false); setManagedPageDrafts((drafts) => ({ ...drafts, [selectedManagedPage]: { ...drafts[selectedManagedPage], contentText: e.target.value } })); }} className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs leading-6 text-slate-900" placeholder="## Section heading\nWrite a paragraph. Separate paragraphs with a blank line.\n- Add bullet points with a leading hyphen." /><span className="text-[11px] text-slate-500">Blank line = new paragraph. Start a heading with ##. Lines starting with - display as bullets. {managedPageDrafts[selectedManagedPage].contentText.length.toLocaleString()} / 30,000 characters.</span></label>
+              <section className="space-y-3 rounded-xl border border-slate-200 p-4" aria-label="Additional page content cards">
+                <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-bold text-slate-900">Additional content cards & images</h3><p className="text-xs text-slate-500">Add page sections with a separate image, heading and description. Maximum 30 cards per page.</p></div>
+                  <button type="button" disabled={managedPageDrafts[selectedManagedPage].blocks.length >= 30} onClick={() => { setManagedPageSaved(false); setManagedPageDrafts((drafts) => ({ ...drafts, [selectedManagedPage]: { ...drafts[selectedManagedPage], blocks: [...drafts[selectedManagedPage].blocks, { id: 'site-page-block-' + Date.now() + '-' + drafts[selectedManagedPage].blocks.length, title: '', body: '', imageUrl: '', imageAlt: '', active: true }] } })); }} className="min-h-10 rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">+ Add content card</button>
+                </div>
+                {managedPageDrafts[selectedManagedPage].blocks.map((block, index) => (
+                  <article key={block.id} className="space-y-2 rounded-lg border border-slate-100 bg-slate-50 p-3">
+                    <div className="flex items-center justify-between gap-2"><span className="text-xs font-bold text-slate-600">Content card {index + 1}</span><button type="button" onClick={() => { setManagedPageSaved(false); setManagedPageDrafts((drafts) => ({ ...drafts, [selectedManagedPage]: { ...drafts[selectedManagedPage], blocks: drafts[selectedManagedPage].blocks.filter((item) => item.id !== block.id) } })); }} className="text-xs font-semibold text-rose-700">Remove</button></div>
+                    <input aria-label={`Content card ${index + 1} heading`} maxLength={200} value={block.title} onChange={(e) => { const value = e.target.value; setManagedPageSaved(false); setManagedPageDrafts((drafts) => ({ ...drafts, [selectedManagedPage]: { ...drafts[selectedManagedPage], blocks: drafts[selectedManagedPage].blocks.map((item) => item.id === block.id ? { ...item, title: value } : item) } })); }} className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900" placeholder="Card heading" />
+                    <textarea aria-label={`Content card ${index + 1} description`} rows={3} maxLength={4000} value={block.body} onChange={(e) => { const value = e.target.value; setManagedPageSaved(false); setManagedPageDrafts((drafts) => ({ ...drafts, [selectedManagedPage]: { ...drafts[selectedManagedPage], blocks: drafts[selectedManagedPage].blocks.map((item) => item.id === block.id ? { ...item, body: value } : item) } })); }} className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900" placeholder="Card description" />
+                    <input aria-label={`Content card ${index + 1} image URL`} type="url" maxLength={2048} value={block.imageUrl} onChange={(e) => { const value = e.target.value; setManagedPageSaved(false); setManagedPageDrafts((drafts) => ({ ...drafts, [selectedManagedPage]: { ...drafts[selectedManagedPage], blocks: drafts[selectedManagedPage].blocks.map((item) => item.id === block.id ? { ...item, imageUrl: value } : item) } })); }} className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900" placeholder="Public HTTPS image URL (optional)" />
+                    <input aria-label={`Content card ${index + 1} image alt text`} maxLength={300} value={block.imageAlt} onChange={(e) => { const value = e.target.value; setManagedPageSaved(false); setManagedPageDrafts((drafts) => ({ ...drafts, [selectedManagedPage]: { ...drafts[selectedManagedPage], blocks: drafts[selectedManagedPage].blocks.map((item) => item.id === block.id ? { ...item, imageAlt: value } : item) } })); }} className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900" placeholder="Image alt text for accessibility" />
+                    <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={block.active !== false} onChange={(e) => { const value = e.target.checked; setManagedPageSaved(false); setManagedPageDrafts((drafts) => ({ ...drafts, [selectedManagedPage]: { ...drafts[selectedManagedPage], blocks: drafts[selectedManagedPage].blocks.map((item) => item.id === block.id ? { ...item, active: value } : item) } })); }} /> Show this card on the public page</label>
+                    {getCredentialFreeHttpsImageUrl(block.imageUrl) && <img src={getCredentialFreeHttpsImageUrl(block.imageUrl)} alt={block.imageAlt || block.title || 'Content card preview'} loading="lazy" className="max-h-36 w-full rounded-lg object-cover" />}
+                  </article>
+                ))}
+                {managedPageDrafts[selectedManagedPage].blocks.length === 0 && <p className="rounded-lg border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500">No extra content cards. Add a card to publish a new section on this page.</p>}
+              </section>
+              <SitePageDraftPreview draft={managedPageDrafts[selectedManagedPage]} />
+              <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+                <button type="button" disabled={cmsSaveStatus === 'saving'} onClick={() => {
+                  const pages = managedPageDrafts;
+                  updateSiteContent({ managedPages: pages, heroTagline: pages.home.eyebrow, heroHeadline: pages.home.title, heroSubheadline: pages.home.introduction, aboutHeadline: pages.about.title, aboutDescription: pages.about.introduction, propertyPageHeadline: pages.property.title, propertyPageIntroduction: pages.property.introduction });
+                  setManagedPageSaved(true);
+                }} className="min-h-11 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-50">Save Main Website Pages</button>
+                <span className="text-xs text-slate-500">Public pages update after the CMS confirms the save. Official company details and transactional records are not edited here.</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
       {activeTab === 'info_pages' && (
         <section className="mt-6 space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <div>

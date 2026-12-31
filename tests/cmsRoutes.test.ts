@@ -225,6 +225,43 @@ test('CMS admin write rejects invalid bundles before opening a database transact
   }
 });
 
+test('CMS bundle validates managed website page content and safe image fields', () => {
+  const page = {
+    eyebrow: 'KlickKar Services',
+    title: 'Prefabrication',
+    introduction: 'Browse published prefabrication services.',
+    heroImageUrl: 'https://example.test/prefab-hero.jpg',
+    contentText: '## Planning a cabin\\nShare the intended use and site details.',
+    blocks: [{
+      id: 'prefab-card-1',
+      title: 'Portable Office',
+      body: 'Modular office options.',
+      imageUrl: 'https://example.test/portable-office.jpg',
+      imageAlt: 'Portable modular office',
+      active: true,
+    }],
+  };
+  const valid = structuredClone(validCmsBundle);
+  Object.assign(valid.siteContent, { managedPages: { prefabrication: page, home: { ...page, heroImageUrl: '', blocks: [] } } });
+  assert.equal(isBundle(valid), true);
+
+  const unsafeImage = structuredClone(valid);
+  Object.assign(unsafeImage.siteContent, { managedPages: { prefabrication: { ...page, heroImageUrl: 'http://example.test/unsafe.jpg' } } });
+  assert.equal(isBundle(unsafeImage), false);
+
+  const duplicateBlock = structuredClone(valid);
+  Object.assign(duplicateBlock.siteContent, { managedPages: { prefabrication: { ...page, blocks: [...page.blocks, { ...page.blocks[0], title: 'Duplicate ID' }] } } });
+  assert.equal(isBundle(duplicateBlock), false);
+
+  const unknownPage = structuredClone(valid);
+  Object.assign(unknownPage.siteContent, { managedPages: { unknown: page } });
+  assert.equal(isBundle(unknownPage), false);
+
+  const oversizedBlock = structuredClone(valid);
+  Object.assign(oversizedBlock.siteContent, { managedPages: { prefabrication: { ...page, blocks: [{ ...page.blocks[0], body: 'x'.repeat(4001) }] } } });
+  assert.equal(isBundle(oversizedBlock), false);
+});
+
 test('CMS bundle accepts valid existing service, offer and site content shapes', () => {
   assert.equal(isBundle(validCmsBundle), true);
 });

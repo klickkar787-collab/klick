@@ -1,5 +1,7 @@
 import React from 'react';
 import { OFFICIAL_COMPANY_DETAILS } from '../../data/companyDetails';
+import { useApp } from '../../context/AppContext';
+import { ManagedPageContentView } from './ManagedPageContent';
 import { Building2, ClipboardList, FileCheck, Home, MessageCircle, ShieldCheck } from 'lucide-react';
 
 const points = [
@@ -11,14 +13,18 @@ const points = [
   { title: 'Enquiry follow-up', description: 'Use the available contact channels to share additional information about your enquiry.', icon: MessageCircle },
 ];
 
-export const WhyChooseUs: React.FC = () => (
+export const WhyChooseUs: React.FC = () => {
+  const { siteContent } = useApp();
+  const managedPage = siteContent.managedPages?.['why-choose-us'];
+  return (
+  <>
   <section className="kk-content-section kk-why-section relative overflow-hidden bg-slate-900 py-20 text-white">
     <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
       <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12">
         <div className="space-y-5 lg:col-span-4">
-          <span className="rounded-full border border-blue-800 bg-blue-950 px-3 py-1 text-xs font-bold uppercase tracking-widest text-blue-300">KlickKar</span>
-          <h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">A clearer way to start your enquiry</h2>
-          <p className="text-sm leading-relaxed text-slate-300">Review the relevant category, share your requirements and confirm the agreed scope in writing before proceeding.</p>
+          <span className="rounded-full border border-blue-800 bg-blue-950 px-3 py-1 text-xs font-bold uppercase tracking-widest text-blue-300">{managedPage?.eyebrow?.trim() || 'KlickKar'}</span>
+          <h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{managedPage?.title?.trim() || 'A clearer way to start your enquiry'}</h2>
+          <p className="text-sm leading-relaxed text-slate-300">{managedPage?.introduction?.trim() || 'Review the relevant category, share your requirements and confirm the agreed scope in writing before proceeding.'}</p>
           <div className="kk-company-detail-card rounded-2xl border border-slate-700 bg-slate-800/80 p-5">
             <div className="flex items-center gap-3"><Building2 className="h-6 w-6 shrink-0 text-sky-400" /><div><div className="text-xs font-bold uppercase tracking-wide text-sky-300">Registered legal entity</div><div className="mt-1 text-sm font-bold text-white">{OFFICIAL_COMPANY_DETAILS.legalEntity}</div></div></div>
             <div className="mt-4 space-y-2 border-t border-slate-700 pt-4 text-xs">
@@ -33,4 +39,7 @@ export const WhyChooseUs: React.FC = () => (
       </div>
     </div>
   </section>
-);
+  <ManagedPageContentView content={managedPage} />
+  </>
+  );
+};

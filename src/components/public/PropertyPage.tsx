@@ -3,6 +3,8 @@ import { PropertyCategory, PropertyListing } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { formatPropertyPrice } from '../../utils/propertyPrice';
 import { INITIAL_PROPERTY_CATEGORY_CONTENT } from '../../data/propertyCategoryContent';
+import { getCredentialFreeHttpsImageUrl } from '../../utils/safeImageUrl';
+import { ManagedPageContentView } from './ManagedPageContent';
 
 const NCR_AREAS = [
   { label: 'Noida Sector 62', value: 'Sector 62' },
@@ -25,6 +27,8 @@ const CATEGORIES: Array<{ value: 'all' | PropertyCategory; label: string }> = [
 export const PropertyPage: React.FC = () => {
   const { properties, propertyLoadStatus, retryPropertyLoad, setActiveNav, siteContent } = useApp();
   const propertyCategoryContent = siteContent.propertyCategories ?? INITIAL_PROPERTY_CATEGORY_CONTENT;
+  const managedPage = siteContent.managedPages?.property;
+  const propertyHeroImage = getCredentialFreeHttpsImageUrl(managedPage?.heroImageUrl ?? '');
   const [category, setCategory] = useState<'all' | PropertyCategory>('all');
   const [search, setSearch] = useState('');
   const [area, setArea] = useState('');
@@ -196,13 +200,15 @@ export const PropertyPage: React.FC = () => {
 
   return (
     <div className="kk-property-page bg-slate-50 min-h-[70vh]">
-      <section className="kk-public-hero kk-property-hero bg-slate-950 text-white px-4 py-14 sm:py-20">
-        <div className="kk-public-hero-content max-w-7xl mx-auto">
-          <p className="text-amber-400 text-xs font-bold uppercase tracking-[0.2em]">KlickKar Real Estate</p>
-          <h1 className="text-3xl sm:text-5xl font-black mt-3">{siteContent.propertyPageHeadline?.trim() || 'Properties for Sale'}</h1>
-          <p className="text-slate-300 max-w-2xl mt-4 text-sm sm:text-base">{siteContent.propertyPageIntroduction?.trim() || 'Residential, commercial, industrial, farmhouse aur agricultural property listings. Site inspection aur details ke liye enquiry bhejein.'}</p>
+      <section className="kk-public-hero kk-property-hero relative overflow-hidden bg-slate-950 text-white px-4 py-14 sm:py-20">
+        {propertyHeroImage && <img src={propertyHeroImage} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-20" />}
+        <div className="kk-public-hero-content relative z-10 max-w-7xl mx-auto">
+          <p className="text-amber-400 text-xs font-bold uppercase tracking-[0.2em]">{managedPage?.eyebrow?.trim() || 'KlickKar Real Estate'}</p>
+          <h1 className="text-3xl sm:text-5xl font-black mt-3">{managedPage?.title?.trim() || siteContent.propertyPageHeadline?.trim() || 'Properties for Sale'}</h1>
+          <p className="text-slate-300 max-w-2xl mt-4 text-sm sm:text-base">{managedPage?.introduction?.trim() || siteContent.propertyPageIntroduction?.trim() || 'Residential, commercial, industrial, farmhouse aur agricultural property listings. Site inspection aur details ke liye enquiry bhejein.'}</p>
         </div>
       </section>
+      {managedPage && <ManagedPageContentView content={managedPage} showHeroImage={false} />}
 
       <section className="mx-auto max-w-7xl px-4 pt-8">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">

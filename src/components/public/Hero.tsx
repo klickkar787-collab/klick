@@ -2,10 +2,14 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ASSETS, OFFICIAL_COMPANY_DETAILS } from '../../data/companyDetails';
 import { ArrowRight, PhoneCall, Send, Video } from 'lucide-react';
+import { getCredentialFreeHttpsImageUrl } from '../../utils/safeImageUrl';
+import { ManagedPageContentView } from './ManagedPageContent';
 
 export const Hero: React.FC = () => {
   const { setIsBookingModalOpen, setIsTelegramModalOpen, siteContent, openAuthModal, setActiveNav } = useApp();
   const [showVideoModal, setShowVideoModal] = useState(false);
+  const managedPage = siteContent.managedPages?.home;
+  const heroImageUrl = getCredentialFreeHttpsImageUrl(managedPage?.heroImageUrl ?? '');
 
   return (
     <div className="kk-hero-shell relative overflow-hidden bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white">
@@ -33,10 +37,10 @@ export const Hero: React.FC = () => {
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-7">
             <div className="space-y-2">
-              <span className="block text-xs font-extrabold uppercase tracking-widest text-rose-400">{siteContent?.heroTagline || 'NO FIKAR • JUST CLICK KAR'}</span>
-              <h1 className="text-3xl font-black leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">{siteContent?.heroHeadline || 'Engineering Solutions & Property Enquiries'}</h1>
+              <span className="block text-xs font-extrabold uppercase tracking-widest text-rose-400">{managedPage?.eyebrow?.trim() || siteContent?.heroTagline || 'NO FIKAR • JUST CLICK KAR'}</span>
+              <h1 className="text-3xl font-black leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">{managedPage?.title?.trim() || siteContent?.heroHeadline || 'Engineering Solutions & Property Enquiries'}</h1>
             </div>
-            <p className="max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">{siteContent?.heroSubheadline || 'Explore KlickKar services and property listings. Share your requirements to receive details and a quotation based on the confirmed project scope.'}</p>
+            <p className="max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">{managedPage?.introduction?.trim() || siteContent?.heroSubheadline || 'Explore KlickKar services and property listings. Share your requirements to receive details and a quotation based on the confirmed project scope.'}</p>
             <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
               {['Prefab & Porta Cabins','Metal Fabrication','Gate Automation','Security Systems','Renovation & Construction','Property Listings'].map(item => <div key={item} className="flex items-center rounded-lg border border-slate-700/60 bg-slate-800/60 px-3 py-2 text-slate-200">{item}</div>)}
             </div>
@@ -50,7 +54,7 @@ export const Hero: React.FC = () => {
           <div className="space-y-4 lg:col-span-5">
             <div className="kk-hero-feature-card relative overflow-hidden rounded-2xl border border-slate-700 bg-slate-800/90 p-5 shadow-2xl">
               <div className="mb-4 flex items-center gap-4">
-                <img src={ASSETS.mascotTools} alt="KlickKar brand mascot" className="h-20 w-20 rounded-xl border border-slate-600 bg-white/10 object-contain p-1" />
+                <img src={heroImageUrl || ASSETS.mascotTools} alt={heroImageUrl ? (managedPage?.title || 'KlickKar home page visual') : 'KlickKar brand mascot'} className="h-20 w-20 rounded-xl border border-slate-600 bg-white/10 object-contain p-1" />
                 <div><div className="font-mono text-xs font-bold text-sky-400">HOW IT WORKS</div><h2 className="mt-1 text-base font-bold text-white">Start with your requirement</h2><p className="mt-1 text-xs text-slate-400">Project details are reviewed before scope and pricing are confirmed.</p></div>
               </div>
               <ol className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/80 p-4 text-xs text-slate-300">
@@ -65,5 +69,6 @@ export const Hero: React.FC = () => {
       </div>
       {showVideoModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"><div className="relative w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl"><div className="flex items-center justify-between border-b border-slate-800 pb-3"><h3 className="flex items-center gap-2 text-sm font-bold text-white"><Video className="h-4 w-4 text-rose-500" /><span>KlickKar Brand Story</span></h3><button onClick={() => setShowVideoModal(false)} aria-label="Close brand story" className="cursor-pointer rounded-lg p-1 text-slate-400 hover:text-white">✕</button></div><div className="mt-4 flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-black"><video src={ASSETS.introVideo} controls autoPlay className="h-full w-full object-contain">Your browser does not support the video tag.</video></div></div></div>}
     </div>
+    <ManagedPageContentView content={managedPage} showHeroImage={false} />
   );
 };

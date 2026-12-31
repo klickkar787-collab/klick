@@ -189,6 +189,7 @@ function isPropertyCategoryContent(value: unknown): boolean {
 }
 
 const INFO_PAGE_KEYS = ['faq', 'blog', 'terms', 'privacy', 'partner-agreement', 'disclaimers', 'subscription-plans'];
+const MANAGED_SITE_PAGE_KEYS = ['home', 'about', 'services', 'how-it-works', 'why-choose-us', 'trust', 'contact', 'prefabrication', 'fabrication', 'automation', 'security', 'maintenance', 'renovation', 'construction', 'property'];
 
 function isInfoPageFaqItem(value: unknown): boolean {
   return isRecord(value)
@@ -233,6 +234,31 @@ function isInfoPageContent(value: unknown): boolean {
     && (value.subscriptionPlans === undefined || (Array.isArray(value.subscriptionPlans) && value.subscriptionPlans.length <= 20 && value.subscriptionPlans.every(isInfoPageSubscriptionPlan) && hasUniqueIds(value.subscriptionPlans)));
 }
 
+function isManagedSitePageBlock(value: unknown): boolean {
+  return isRecord(value)
+    && hasOnlyKeys(value, ['id', 'title', 'body', 'imageUrl', 'imageAlt', 'active'])
+    && isText(value.id, 120)
+    && isText(value.title, 200, true)
+    && isText(value.body, 4000, true)
+    && isOptionalHttpsUrl(value.imageUrl)
+    && isText(value.imageAlt, 300, true)
+    && isOptionalBoolean(value.active);
+}
+
+function isManagedSitePageContent(value: unknown): boolean {
+  return isRecord(value)
+    && hasOnlyKeys(value, ['eyebrow', 'title', 'introduction', 'heroImageUrl', 'contentText', 'blocks'])
+    && isText(value.eyebrow, 120, true)
+    && isText(value.title, 200, true)
+    && isText(value.introduction, 4000, true)
+    && isOptionalHttpsUrl(value.heroImageUrl)
+    && isText(value.contentText, 30000, true)
+    && Array.isArray(value.blocks)
+    && value.blocks.length <= 30
+    && value.blocks.every(isManagedSitePageBlock)
+    && hasUniqueIds(value.blocks);
+}
+
 export function isBundle(value: unknown): value is Record<string, unknown> {
   if (!isRecord(value)) return false;
   const siteContent = value.siteContent;
@@ -247,7 +273,7 @@ export function isBundle(value: unknown): value is Record<string, unknown> {
     'aboutDescription',
     'footerNotice',
   ];
-  const optionalSiteFields = ['testimonials', 'clients', 'galleryItems', 'infoPages', 'propertyPageHeadline', 'propertyPageIntroduction', 'propertyCategories'];
+  const optionalSiteFields = ['testimonials', 'clients', 'galleryItems', 'infoPages', 'managedPages', 'propertyPageHeadline', 'propertyPageIntroduction', 'propertyCategories'];
   if (!Object.keys(siteContent).every((key) => siteTextFields.includes(key) || optionalSiteFields.includes(key))) return false;
   if (!siteTextFields.every((key) => isText(siteContent[key], 4000, true))) return false;
   if (!isOptionalText(siteContent.propertyPageHeadline, 200)
@@ -268,6 +294,10 @@ export function isBundle(value: unknown): value is Record<string, unknown> {
     && (!isRecord(siteContent.infoPages)
       || !Object.keys(siteContent.infoPages).every((key) => INFO_PAGE_KEYS.includes(key))
       || !Object.values(siteContent.infoPages).every(isInfoPageContent))) return false;
+  if (siteContent.managedPages !== undefined
+    && (!isRecord(siteContent.managedPages)
+      || !Object.keys(siteContent.managedPages).every((key) => MANAGED_SITE_PAGE_KEYS.includes(key))
+      || !Object.values(siteContent.managedPages).every(isManagedSitePageContent))) return false;
 
   return Array.isArray(value.services)
     && value.services.length <= MAX_SERVICE_CATALOG_ITEMS
