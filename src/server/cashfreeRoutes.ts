@@ -304,7 +304,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
         return await respond(409, { error: 'Only an issued invoice with an outstanding balance can be paid online.' });
       }
       const pendingResult = await db.query(
-        `SELECT id,metadata FROM payment_records
+        `SELECT id,amount,metadata FROM payment_records
          WHERE invoice_id=$1 AND payment_mode='Cashfree' AND status='Pending'
          ORDER BY created_at DESC LIMIT 1`, [invoiceId]);
       const pendingPayment = pendingResult.rows[0];
