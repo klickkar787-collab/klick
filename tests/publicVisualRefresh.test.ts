@@ -77,6 +77,15 @@ test('property and service detail pages keep their routing and enquiry flows wit
 });
 
 
+test('admin information page editor renders a live preview of editable page copy', () => {
+  const admin = read('../src/components/admin/AdminDashboard.tsx');
+  assert.ok(admin.includes('const InfoPageDraftPreview'));
+  assert.ok(admin.includes('aria-label="Page content preview"'));
+  assert.ok(admin.includes('Live draft preview'));
+  assert.ok(admin.includes('draft.contentText.split'));
+  assert.ok(admin.includes('Preview limited to first 8 content blocks.'));
+});
+
 test('admin information page editor previews only safe public HTTPS hero images', () => {
   const admin = read('../src/components/admin/AdminDashboard.tsx');
   assert.ok(admin.includes('const InfoPageHeroPreview'));
