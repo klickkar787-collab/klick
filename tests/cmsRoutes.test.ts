@@ -242,7 +242,7 @@ test('CMS bundle accepts editable information pages and rejects unsafe or oversi
   assert.equal(isBundle(unsafeImage), false);
 
   const extraField = structuredClone(valid);
-  extraField.siteContent.infoPages.faq!.privateToken = 'nope';
+  Object.assign(extraField.siteContent.infoPages.faq!, { privateToken: 'nope' });
   assert.equal(isBundle(extraField), false);
 
   const unknownPage = structuredClone(valid);
