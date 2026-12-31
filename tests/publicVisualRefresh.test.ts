@@ -221,3 +221,13 @@ test('admin CMS exposes individual FAQ and blog article management', () => {
   assert.ok(publicPages.includes('override.blogPosts'));
   assert.ok(publicPages.includes('Article image unavailable'));
 });
+
+test('CMS editor drafts resynchronize only when their own saved content slice changes', () => {
+  const admin = read('../src/components/admin/AdminDashboard.tsx');
+  assert.ok(admin.includes('}, [siteContent.infoPages]);'));
+  assert.ok(admin.includes('siteContent.managedPages,\n    siteContent.heroTagline,'));
+  assert.ok(admin.includes('}, [siteContent.testimonials]);'));
+  assert.ok(admin.includes('}, [siteContent.clients]);'));
+  assert.ok(admin.includes('}, [siteContent.galleryItems]);'));
+  assert.ok(admin.includes('saving one CMS section must not discard'));
+});

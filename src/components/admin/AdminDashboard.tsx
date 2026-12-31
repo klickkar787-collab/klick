@@ -370,16 +370,45 @@ export const AdminDashboard: React.FC = () => {
 
   useEffect(() => {
     setContentForm(siteContent);
+  }, [siteContent]);
+
+  // Keep each editor draft isolated: saving one CMS section must not discard
+  // unsaved edits in another section merely because the bundle object changed.
+  useEffect(() => {
     setTestimonialsDraft(siteContent.testimonials ?? []);
+  }, [siteContent.testimonials]);
+
+  useEffect(() => {
     setClientsDraft(siteContent.clients ?? []);
+  }, [siteContent.clients]);
+
+  useEffect(() => {
     setPropertyCategoryDraft((siteContent.propertyCategories ?? INITIAL_PROPERTY_CATEGORY_CONTENT).map((item) => ({ ...item })));
+  }, [siteContent.propertyCategories]);
+
+  useEffect(() => {
     setGalleryDraft(siteContent.galleryItems ?? []);
-    setInfoPageDrafts(Object.fromEntries(Object.entries(INFO_PAGE_EDITOR_DEFAULTS).map(([key, value]) => [key, { ...value, ...(siteContent.infoPages?.[key as InfoPageKey] ?? {}) }])) as Record<InfoPageKey, InfoPageEditorContent>);
-    setManagedPageDrafts(buildManagedPageDrafts(siteContent));
-    // A refreshed CMS payload may reuse gallery IDs with changed image URLs.
+    // A refreshed gallery payload may reuse IDs with changed image URLs.
     // Clear prior preview results so Save cannot trust a stale successful load.
     setGalleryPreviewStatuses({});
-  }, [siteContent]);
+  }, [siteContent.galleryItems]);
+
+  useEffect(() => {
+    setInfoPageDrafts(Object.fromEntries(Object.entries(INFO_PAGE_EDITOR_DEFAULTS).map(([key, value]) => [key, { ...value, ...(siteContent.infoPages?.[key as InfoPageKey] ?? {}) }])) as Record<InfoPageKey, InfoPageEditorContent>);
+  }, [siteContent.infoPages]);
+
+  useEffect(() => {
+    setManagedPageDrafts(buildManagedPageDrafts(siteContent));
+  }, [
+    siteContent.managedPages,
+    siteContent.heroTagline,
+    siteContent.heroHeadline,
+    siteContent.heroSubheadline,
+    siteContent.aboutHeadline,
+    siteContent.aboutDescription,
+    siteContent.propertyPageHeadline,
+    siteContent.propertyPageIntroduction,
+  ]);
 
   // User RBAC Management States
   const [showUserModal, setShowUserModal] = useState(false);
