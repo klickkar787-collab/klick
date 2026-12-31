@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { PropertyAdminPanel } from './PropertyAdminPanel';
+import { INFO_PAGE_EDITOR_DEFAULTS } from '../public/InfoPages';
 import { HOME_SERVICE_DRAFTS } from '../../data/draftServiceCatalog';
 
 import {
@@ -19,6 +20,8 @@ import {
   SiteClient,
   SiteGalleryItem,
   SiteGalleryCategory,
+  InfoPageEditorContent,
+  InfoPageKey,
 } from '../../types';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
 import { isValidGstPlaceOfSupply } from '../../utils/gstStateCodes';
@@ -129,7 +132,7 @@ export const AdminDashboard: React.FC = () => {
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'services' | 'property' | 'gallery' | 'content_offers' | 'bookings' | 'invoices' | 'quotations' | 'leads' | 'users_rbac' | 'settings'
+    'overview' | 'services' | 'property' | 'gallery' | 'content_offers' | 'info_pages' | 'bookings' | 'invoices' | 'quotations' | 'leads' | 'users_rbac' | 'settings'
   >('property');
 
   const [bookingFilter, setBookingFilter] = useState<string>('All');
@@ -244,12 +247,16 @@ export const AdminDashboard: React.FC = () => {
   const [galleryValidationError, setGalleryValidationError] = useState('');
   const [contentValidationError, setContentValidationError] = useState('');
   const [contentSavedMsg, setContentSavedMsg] = useState(false);
+  const [selectedInfoPage, setSelectedInfoPage] = useState<InfoPageKey>('faq');
+  const [infoPageDrafts, setInfoPageDrafts] = useState<Record<InfoPageKey, InfoPageEditorContent>>(() => Object.fromEntries(Object.entries(INFO_PAGE_EDITOR_DEFAULTS).map(([key, value]) => [key, { ...value, ...(siteContent.infoPages?.[key as InfoPageKey] ?? {}) }])) as Record<InfoPageKey, InfoPageEditorContent>);
+  const [infoPageSaved, setInfoPageSaved] = useState(false);
 
   useEffect(() => {
     setContentForm(siteContent);
     setTestimonialsDraft(siteContent.testimonials ?? []);
     setClientsDraft(siteContent.clients ?? []);
     setGalleryDraft(siteContent.galleryItems ?? []);
+    setInfoPageDrafts(Object.fromEntries(Object.entries(INFO_PAGE_EDITOR_DEFAULTS).map(([key, value]) => [key, { ...value, ...(siteContent.infoPages?.[key as InfoPageKey] ?? {}) }])) as Record<InfoPageKey, InfoPageEditorContent>);
     // A refreshed CMS payload may reuse gallery IDs with changed image URLs.
     // Clear prior preview results so Save cannot trust a stale successful load.
     setGalleryPreviewStatuses({});
@@ -1005,10 +1012,10 @@ export const AdminDashboard: React.FC = () => {
       </div>
 
       {/* Main Navigation Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-slate-200 pb-2">
+      <div role="tablist" aria-label="Administrator sections" className="grid grid-cols-2 gap-2 border-b border-slate-200 pb-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         <button
           onClick={() => setActiveTab('overview')}
-          className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-2 ${
+          className={`w-full min-h-11 justify-start px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-normal text-left cursor-pointer transition-all flex items-center gap-2 ${
             activeTab === 'overview'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
