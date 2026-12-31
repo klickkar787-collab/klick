@@ -981,3 +981,177 @@ test('Cashfree webhook verifies a signed success event and settles only after ga
     }
   }
 });
+
+
+test('Cashfree checkout happy path creates only a pending INR record and releases its invoice lock', async () => {
+  const envKeys = ['CASHFREE_ENABLED', 'CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY', 'CASHFREE_ENV', 'PUBLIC_APP_URL'] as const;
+  const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
+  process.env.CASHFREE_ENABLED = 'true';
+  process.env.CASHFREE_APP_ID = 'sandbox-app-id';
+  process.env.CASHFREE_SECRET_KEY = 'sandbox-test-secret';
+  process.env.CASHFREE_ENV = 'sandbox';
+  process.env.PUBLIC_APP_URL = 'https://klickkar-security-staging.onrender.com';
+
+  const originalFetch = globalThis.fetch;
+  const token = createSessionToken();
+  const customerId = '123e4567-e89b-42d3-a456-426614174000';
+  const invoiceId = '123e4567-e89b-42d3-a456-426614174001';
+  const bookingId = '123e4567-e89b-42d3-a456-426614174002';
+  const user = {
+    id: customerId,
+    email: 'customer@example.com',
+    full_name: 'Test Customer',
+    phone: '9876543210',
+    company_name: null,
+    role: 'customer',
+    status: 'active',
+    created_at: new Date(),
+    last_login_at: null,
+  };
+  const transaction: string[] = [];
+  let insertedValues: unknown[] | undefined;
+  let released = false;
+  let gatewayRequest: { url: string; init?: RequestInit; payload?: Record<string, any> } | undefined;
+
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      transaction.push(sql);
+      if (sql.includes('pg_try_advisory_lock')) {
+        assert.deepEqual(values, ['klickkar:cashfree-checkout:' + invoiceId]);
+        return { rows: [{ locked: true }], rowCount: 1 };
+      }
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [], rowCount: 1 };
+      if (sql.includes('SELECT i.id,i.invoice_number,i.booking_id,i.total,i.customer_user_id')) {
+        assert.deepEqual(values, [invoiceId, customerId]);
+        return { rows: [{
+          id: invoiceId,
+          invoice_number: 'KK-INV-STAGING-001',
+          booking_id: bookingId,
+          total: '100.00',
+          customer_user_id: customerId,
+          status: 'Issued',
+          payment_status: 'Partially Paid',
+          customer_phone: '+91 98765 43210',
+        }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT id,metadata FROM payment_records')) return { rows: [], rowCount: 0 };
+      if (sql.includes('SELECT COALESCE(SUM(amount),0) AS paid')) {
+        assert.deepEqual(values, [invoiceId]);
+        return { rows: [{ paid: '25.25' }], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO payment_records')) {
+        insertedValues = values;
+        assert.match(sql, /'INR','Cashfree','Pending'/);
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes('pg_advisory_unlock')) {
+        assert.deepEqual(values, ['klickkar:cashfree-checkout:' + invoiceId]);
+        return { rows: [{ pg_advisory_unlock: true }], rowCount: 1 };
+      }
+      throw new Error('Unexpected database query in Cashfree checkout happy-path test: ' + sql);
+    },
+    release: () => { released = true; },
+  };
+
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM user_sessions s')) {
+        assert.equal(values?.[0], hashSessionToken(token));
+        return { rows: [user], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO rate_limit_counters')) return { rows: [{ hit_count: 1 }], rowCount: 1 };
+      throw new Error('Unexpected pool query in Cashfree checkout happy-path test: ' + sql);
+    },
+    connect: async () => client,
+  } as any;
+
+  const gatewayOrder = { order_id: 'gateway-order-placeholder', payment_session_id: 'sandbox-session-placeholder' };
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    assert.equal(url, 'https://sandbox.cashfree.com/pg/orders');
+    assert.equal(init?.method, 'POST');
+    assert.equal(init?.redirect, 'error');
+    gatewayRequest = {
+      url,
+      init,
+      payload: JSON.parse(String(init?.body || '{}')) as Record<string, any>,
+    };
+    return {
+      ok: true,
+      json: async () => ({
+        ...gatewayOrder,
+        order_id: gatewayRequest?.payload?.order_id,
+      }),
+    } as Response;
+  }) as typeof fetch;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cashfree checkout happy-path test server');
+  const origin = 'http://127.0.0.1:' + address.port;
+
+  try {
+    const response = await originalFetch(origin + '/api/cashfree/orders', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: origin,
+        Cookie: SESSION_COOKIE_NAME + '=' + token,
+      },
+      body: JSON.stringify({ invoiceId }),
+    });
+    assert.equal(response.status, 201);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const body = await response.json() as Record<string, unknown>;
+
+    assert.equal(body.orderId, gatewayRequest?.payload?.order_id);
+    assert.equal(body.paymentSessionId, 'sandbox-session-placeholder');
+    assert.equal(body.environment, 'sandbox');
+    assert.equal(Object.hasOwn(body, 'appId'), false);
+    assert.equal(Object.hasOwn(body, 'secretKey'), false);
+
+    assert.equal(gatewayRequest?.payload?.order_amount, 74.75,
+      'gateway order amount must equal the outstanding invoice balance in INR');
+    assert.equal(gatewayRequest?.payload?.order_currency, 'INR');
+    assert.equal(gatewayRequest?.payload?.customer_details?.customer_phone, '9876543210');
+    assert.equal(
+      gatewayRequest?.payload?.order_meta?.return_url,
+      'https://klickkar-security-staging.onrender.com/?cashfree_order_id={order_id}',
+    );
+    assert.equal(
+      gatewayRequest?.payload?.order_meta?.notify_url,
+      'https://klickkar-security-staging.onrender.com/api/cashfree/webhook',
+    );
+
+    assert.ok(insertedValues, 'a pending payment record must be created for the gateway order');
+    assert.equal(insertedValues?.[2], bookingId);
+    assert.equal(insertedValues?.[3], invoiceId);
+    assert.equal(insertedValues?.[4], customerId);
+    assert.equal(insertedValues?.[5], 74.75);
+    assert.equal(insertedValues?.[6], 'cashfree:' + String(body.orderId));
+    const metadata = JSON.parse(String(insertedValues?.[7])) as Record<string, unknown>;
+    assert.equal(metadata.cashfreeOrderId, body.orderId);
+    assert.equal(metadata.cashfreePaymentSessionId, 'sandbox-session-placeholder');
+    assert.equal(metadata.gateway, 'Cashfree');
+
+    assert.ok(transaction.includes('BEGIN'));
+    assert.ok(transaction.includes('COMMIT'));
+    assert.equal(transaction.some((sql) => sql.includes("UPDATE payment_records SET status='Paid'")), false,
+      'checkout creation must never mark a payment as successful');
+    assert.ok(transaction.some((sql) => sql.includes('pg_try_advisory_lock')));
+    assert.ok(transaction.some((sql) => sql.includes('pg_advisory_unlock')));
+    assert.equal(released, true, 'the dedicated invoice-lock session must always be released');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    globalThis.fetch = originalFetch;
+    for (const key of envKeys) {
+      const value = previousEnv.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
