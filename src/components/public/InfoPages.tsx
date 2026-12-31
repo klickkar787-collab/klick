@@ -250,7 +250,7 @@ export const INFO_PAGE_EDITOR_DEFAULTS: Record<InfoPageKey, InfoPageEditorConten
     introduction: 'Practical reading for people planning property improvements, fabrication, automation and everyday maintenance. Each article is general information; site-specific decisions should be checked with a qualified professional.',
     heroImageUrl: INFO_PAGE_VISUALS.blog.src,
     contentText: BLOG_POSTS.map((post) => '## ' + post.title + '\nCategory: ' + post.category + ' | ' + post.readTime + '\n' + post.summary + '\n\n' + post.paragraphs.join('\n\n')).join('\n\n---\n\n'),
-    blogPosts: BLOG_POSTS.map((post) => ({ category: post.category, readTime: post.readTime, title: post.title, summary: post.summary, imageUrl: BLOG_CATEGORY_VISUALS[post.category] || INFO_PAGE_VISUALS.blog.src, content: post.paragraphs.join('\n\n') })),
+    blogPosts: BLOG_POSTS.map((post) => ({ category: post.category, readTime: post.readTime, title: post.title, summary: post.summary, imageUrl: INFO_PAGE_VISUALS.blog.src, content: post.paragraphs.join('\n\n') })),
   },
   'subscription-plans': {
     eyebrow: 'Service Programmes', title: 'Subscription Plans',
@@ -320,12 +320,19 @@ function PageShell({
   );
 }
 
+const getSafeInfoPageImageUrl = (value: string): string => {
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password ? parsed.toString() : '';
+  } catch { return ''; }
+};
+
 export const InfoPage: React.FC<{ page: InfoPageKey }> = ({ page }) => {
   const { siteContent } = useApp();
   const override = siteContent.infoPages?.[page];
   if (page === 'faq' && override?.faqItems) {
     return (
-      <PageShell eyebrow={override.eyebrow} title={override.title} introduction={override.introduction} visual={override.heroImageUrl ? { src: override.heroImageUrl, alt: override.title } : INFO_PAGE_VISUALS.faq}>
+      <PageShell eyebrow={override.eyebrow} title={override.title} introduction={override.introduction} visual={getSafeInfoPageImageUrl(override.heroImageUrl) ? { src: getSafeInfoPageImageUrl(override.heroImageUrl), alt: override.title } : INFO_PAGE_VISUALS.faq}>
         <div className="space-y-3">
           {override.faqItems.filter((item) => item.question.trim() && item.answer.trim()).map((item, index) => (
             <details key={index} className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm open:border-blue-200">
@@ -342,7 +349,7 @@ export const InfoPage: React.FC<{ page: InfoPageKey }> = ({ page }) => {
   }
   if (page === 'blog' && override?.blogPosts) {
     return (
-      <PageShell eyebrow={override.eyebrow} title={override.title} introduction={override.introduction} visual={override.heroImageUrl ? { src: override.heroImageUrl, alt: override.title } : INFO_PAGE_VISUALS.blog}>
+      <PageShell eyebrow={override.eyebrow} title={override.title} introduction={override.introduction} visual={getSafeInfoPageImageUrl(override.heroImageUrl) ? { src: getSafeInfoPageImageUrl(override.heroImageUrl), alt: override.title } : INFO_PAGE_VISUALS.blog}>
         <div className="grid gap-5 md:grid-cols-2">
           {override.blogPosts.filter((post) => post.title.trim() && post.summary.trim()).map((post, index) => {
             let imageUrl = '';
