@@ -1,15 +1,7 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { ASSETS } from '../../data/companyDetails';
-
-export type InfoPageKey =
-  | 'faq'
-  | 'blog'
-  | 'terms'
-  | 'privacy'
-  | 'partner-agreement'
-  | 'disclaimers'
-  | 'subscription-plans';
+import type { InfoPageKey } from '../../types';
 
 const FAQS = [
   {
@@ -245,6 +237,31 @@ const INFO_PAGE_VISUALS: Record<InfoPageKey, { src: string; alt: string }> = {
   'subscription-plans': { src: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?q=80&w=1000&auto=format&fit=crop', alt: 'Property and facility maintenance planning' },
 };
 
+export const INFO_PAGE_EDITOR_DEFAULTS: Record<InfoPageKey, { eyebrow: string; title: string; introduction: string; heroImageUrl: string; contentText: string }> = {
+  faq: {
+    eyebrow: 'Help Centre', title: 'Frequently Asked Questions',
+    introduction: 'Find answers about service enquiries, quotations, bookings, property requests, partner onboarding and service-plan proposals. If your question is project-specific, contact the team with your reference details.',
+    heroImageUrl: INFO_PAGE_VISUALS.faq.src,
+    contentText: FAQS.map((item, index) => '## ' + String(index + 1).padStart(2, '0') + '. ' + item.question + '\n' + item.answer).join('\n\n'),
+  },
+  blog: {
+    eyebrow: 'KlickKar Insights', title: 'Ideas, Checklists & Project Guides',
+    introduction: 'Practical reading for people planning property improvements, fabrication, automation and everyday maintenance. Each article is general information; site-specific decisions should be checked with a qualified professional.',
+    heroImageUrl: INFO_PAGE_VISUALS.blog.src,
+    contentText: BLOG_POSTS.map((post) => '## ' + post.title + '\nCategory: ' + post.category + ' | ' + post.readTime + '\n' + post.summary + '\n\n' + post.paragraphs.join('\n\n')).join('\n\n---\n\n'),
+  },
+  'subscription-plans': {
+    eyebrow: 'Service Programmes', title: 'Subscription Plans',
+    introduction: 'Explore service-plan formats that can be tailored to a home, managed property or business facility. These are planning categories, not fixed-price or automatically active subscriptions.',
+    heroImageUrl: INFO_PAGE_VISUALS['subscription-plans'].src,
+    contentText: '## Important\nPlan availability, covered assets, visit frequency, response arrangements, exclusions, price, taxes, renewal and cancellation terms must be confirmed in a written proposal. Viewing this page or submitting an enquiry does not start a subscription or create a charge.\n\n' + PLANS.map((plan) => '## ' + plan.name + '\nAudience: ' + plan.audience + '\n' + plan.description + '\nPossible service areas:\n' + plan.examples.map((item) => '- ' + item).join('\n')).join('\n\n') + '\n\n## What a written plan proposal should confirm\n- Covered property, equipment or assets and the exact service scope.\n- Visit frequency, service windows and the process for requesting support.\n- Included materials, consumables, exclusions and extra-work approvals.\n- Price, applicable taxes, payment schedule, duration, renewal and cancellation terms.',
+  },
+  terms: { eyebrow: POLICY_CONTENT.terms.eyebrow, title: POLICY_CONTENT.terms.title, introduction: POLICY_CONTENT.terms.introduction, heroImageUrl: INFO_PAGE_VISUALS.terms.src, contentText: POLICY_CONTENT.terms.sections.map((s) => '## ' + s.heading + '\n' + s.paragraphs.join('\n\n')).join('\n\n') },
+  privacy: { eyebrow: POLICY_CONTENT.privacy.eyebrow, title: POLICY_CONTENT.privacy.title, introduction: POLICY_CONTENT.privacy.introduction, heroImageUrl: INFO_PAGE_VISUALS.privacy.src, contentText: POLICY_CONTENT.privacy.sections.map((s) => '## ' + s.heading + '\n' + s.paragraphs.join('\n\n')).join('\n\n') },
+  'partner-agreement': { eyebrow: POLICY_CONTENT['partner-agreement'].eyebrow, title: POLICY_CONTENT['partner-agreement'].title, introduction: POLICY_CONTENT['partner-agreement'].introduction, heroImageUrl: INFO_PAGE_VISUALS['partner-agreement'].src, contentText: POLICY_CONTENT['partner-agreement'].sections.map((s) => '## ' + s.heading + '\n' + s.paragraphs.join('\n\n')).join('\n\n') },
+  disclaimers: { eyebrow: POLICY_CONTENT.disclaimers.eyebrow, title: POLICY_CONTENT.disclaimers.title, introduction: POLICY_CONTENT.disclaimers.introduction, heroImageUrl: INFO_PAGE_VISUALS.disclaimers.src, contentText: POLICY_CONTENT.disclaimers.sections.map((s) => '## ' + s.heading + '\n' + s.paragraphs.join('\n\n')).join('\n\n') },
+};
+
 const BLOG_CATEGORY_VISUALS: Record<string, string> = {
   'Project Planning': 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?q=80&w=900&auto=format&fit=crop',
   Prefabrication: 'https://images.unsplash.com/photo-1587293852726-70cdb56c2866?q=80&w=900&auto=format&fit=crop',
@@ -302,6 +319,36 @@ function PageShell({
 }
 
 export const InfoPage: React.FC<{ page: InfoPageKey }> = ({ page }) => {
+  const { siteContent } = useApp();
+  const override = siteContent.infoPages?.[page];
+  if (override) {
+    let imageUrl = '';
+    try {
+      const parsed = new URL(override.heroImageUrl);
+      if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) imageUrl = parsed.toString();
+    } catch { imageUrl = ''; }
+    const blocks = override.contentText.split(/\n\s*\n/).map((block) => block.trim()).filter(Boolean);
+    return (
+      <PageShell eyebrow={override.eyebrow} title={override.title} introduction={override.introduction}
+        visual={imageUrl ? { src: imageUrl, alt: override.title } : undefined}>
+        <div className="space-y-4">
+          {blocks.map((block, index) => {
+            const lines = block.split('\n');
+            const heading = lines[0].startsWith('## ') ? lines.shift()?.replace(/^##\s*/, '') : '';
+            const body = lines.join('\n').trim();
+            return (
+              <section key={index} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                {heading && <h2 className="mb-3 text-base font-bold text-slate-900">{heading}</h2>}
+                {body.split('\n').filter(Boolean).map((paragraph, paragraphIndex) => (
+                  <p key={paragraphIndex} className="mb-2 whitespace-pre-wrap text-sm leading-7 text-slate-600">{paragraph.replace(/^- /, '• ')}</p>
+                ))}
+              </section>
+            );
+          })}
+        </div>
+      </PageShell>
+    );
+  }
   if (page === 'faq') {
     return (
       <PageShell
