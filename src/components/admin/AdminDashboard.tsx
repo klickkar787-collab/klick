@@ -80,6 +80,28 @@ const getDefaultOfferExpiryDate = (): string => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
 
+const InfoPageHeroPreview: React.FC<{ imageUrl: string; title: string }> = ({ imageUrl, title }) => {
+  const [failedUrl, setFailedUrl] = useState('');
+  let safeUrl = '';
+  try {
+    const parsed = new URL(imageUrl.trim());
+    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) safeUrl = parsed.toString();
+  } catch { safeUrl = ''; }
+
+  if (!safeUrl) {
+    return <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-500">Enter a valid public HTTPS image URL to preview this page banner.</div>;
+  }
+  if (failedUrl === safeUrl) {
+    return <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">Image preview could not load. Check that the URL points directly to a publicly accessible image.</div>;
+  }
+  return (
+    <figure className="kk-admin-image-preview overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+      <img src={safeUrl} alt={title ? title + ' page banner preview' : 'Page banner preview'} loading="lazy" decoding="async" onError={() => setFailedUrl(safeUrl)} className="h-40 w-full object-cover sm:h-52" />
+      <figcaption className="px-3 py-2 text-[11px] text-slate-500">Live image preview · {title || 'Untitled page'}</figcaption>
+    </figure>
+  );
+};
+
 export const AdminDashboard: React.FC = () => {
   const {
     currentUser,
@@ -1736,6 +1758,7 @@ export const AdminDashboard: React.FC = () => {
               </div>
               <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Page introduction</span><textarea rows={3} maxLength={4000} value={infoPageDrafts[selectedInfoPage].introduction} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], introduction: e.target.value } })); }} className="w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900" /></label>
               <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Hero image URL (public HTTPS)</span><input type="url" maxLength={2048} value={infoPageDrafts[selectedInfoPage].heroImageUrl} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], heroImageUrl: e.target.value } })); }} className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900" placeholder="https://…" /><span className="text-xs text-slate-500">Paste a direct public HTTPS image URL.</span></label>
+              <InfoPageHeroPreview imageUrl={infoPageDrafts[selectedInfoPage].heroImageUrl} title={infoPageDrafts[selectedInfoPage].title} />
               <label className="block space-y-1"><span className="text-xs font-bold text-slate-600">Full page content</span><textarea rows={18} maxLength={30000} value={infoPageDrafts[selectedInfoPage].contentText} onChange={(e) => { setInfoPageSaved(false); setInfoPageDrafts((drafts) => ({ ...drafts, [selectedInfoPage]: { ...drafts[selectedInfoPage], contentText: e.target.value } })); }} className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs leading-6 text-slate-900" /><span className="text-[11px] text-slate-500">Blank line = new paragraph. Start a heading with ##. Lines starting with - display as bullet points. {infoPageDrafts[selectedInfoPage].contentText.length.toLocaleString()} / 30,000 characters.</span></label>
               <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
                 <button type="button" onClick={() => { updateSiteContent({ infoPages: infoPageDrafts }); setInfoPageSaved(true); }} className="min-h-11 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700">Save all page changes</button>
