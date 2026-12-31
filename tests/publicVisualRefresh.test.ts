@@ -102,6 +102,7 @@ test('information pages expose editable defaults and administrator content contr
   const pages = read('../src/components/public/InfoPages.tsx');
   const admin = read('../src/components/admin/AdminDashboard.tsx');
   const types = read('../src/types/index.ts');
+  const styles = read('../src/index.css');
   assert.ok(pages.includes('INFO_PAGE_EDITOR_DEFAULTS'));
   assert.ok(pages.includes('siteContent.infoPages?.[page]'));
   assert.ok(pages.includes('override.contentText'));
@@ -112,6 +113,11 @@ test('information pages expose editable defaults and administrator content contr
   assert.ok(admin.includes('kk-admin-nav-tab min-w-0'));
   assert.ok(admin.includes('whitespace-normal'));
   assert.ok(!admin.includes('xl:grid-cols-6'));
+  assert.ok(styles.includes('@media (min-width: 1280px) {\n  .kk-admin-nav-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }'));
+  assert.ok(admin.includes('role="tablist" aria-label="Website pages to edit"'));
+  for (const label of ['FAQs', 'Blog & Guides', 'Subscription Plans', 'Terms & Conditions', 'Privacy Policy', 'Partner Agreement', 'Disclaimers']) {
+    assert.ok(admin.includes(`['${label === 'FAQs' ? 'faq' : label === 'Blog & Guides' ? 'blog' : label === 'Subscription Plans' ? 'subscription-plans' : label === 'Terms & Conditions' ? 'terms' : label === 'Privacy Policy' ? 'privacy' : label === 'Partner Agreement' ? 'partner-agreement' : 'disclaimers'}', '${label}']`), `missing editable page tab for ${label}`);
+  }
   assert.ok(admin.includes('grid grid-cols-2 gap-2'));
   assert.ok(!admin.includes('overflow-x-auto no-scrollbar border-b border-slate-200 pb-2'));
   assert.ok(types.includes('infoPages?: Partial<Record<InfoPageKey, InfoPageEditorContent>>'));
