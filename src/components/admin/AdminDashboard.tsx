@@ -104,10 +104,10 @@ const InfoPageHeroPreview: React.FC<{ imageUrl: string; title: string }> = ({ im
 
 const InfoPageDraftPreview: React.FC<{ page: InfoPageKey; draft: InfoPageEditorContent }> = ({ page, draft }) => {
   const sourceBlocks = page === 'faq' && draft.faqItems
-    ? draft.faqItems.map((item) => '## ' + item.question + '\\n' + item.answer)
+    ? draft.faqItems.map((item) => '## ' + item.question + '\n' + item.answer)
     : page === 'blog' && draft.blogPosts
-      ? draft.blogPosts.map((post) => '## ' + post.title + '\\n' + post.summary + '\\n\\n' + post.content)
-      : draft.contentText.split(/\\n\\s*\\n/);
+      ? draft.blogPosts.map((post) => '## ' + post.title + '\n' + post.summary + '\n\n' + post.content)
+      : draft.contentText.split(/\n\s*\n/);
   const sections = sourceBlocks.map((part) => part.trim()).filter(Boolean).slice(0, 8);
   return (
     <section aria-label="Page content preview" className="kk-admin-page-preview overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
