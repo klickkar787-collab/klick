@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { HOME_SERVICE_DRAFTS } from '../src/data/draftServiceCatalog.ts';
 import { getServiceVisualUrl } from '../src/utils/serviceVisuals.ts';
 
-const localVisual = (name: string) => new URL(\`../public/assets/services/\${name}\`, import.meta.url);
+const localVisual = (name: string) => new URL('../public/assets/services/' + name, import.meta.url);
 
 test('service visual keeps an explicitly configured CMS image', () => {
   const image = 'https://cdn.example.test/custom-service.jpg';
@@ -37,9 +37,10 @@ test('original SVG artwork uses the shared KlickKar navy, blue and sky palette',
   ];
   for (const name of artwork) {
     const svg = readFileSync(localVisual(name), 'utf8');
-    assert.match(svg, /#0f172a|#1e293b|#334155/, \`\${name} includes navy/charcoal structure\`);
-    assert.match(svg, /#2563eb|#1d4ed8/, \`\${name} includes KlickKar blue\`);
-    assert.match(svg, /#38bdf8|#0ea5e9|#93c5fd|#bfdbfe|#bae6fd|#60a5fa/, \`\${name} includes sky-blue accents\`);
+    assert.match(svg, /#0f172a|#1e293b|#334155|#1e40af/, name + ' includes navy/charcoal structure');
+    assert.match(svg, /#2563eb|#1d4ed8/, name + ' includes KlickKar blue');
+    assert.match(svg, /#38bdf8|#0ea5e9|#93c5fd|#bfdbfe|#bae6fd|#60a5fa/, name + ' includes sky-blue accents');
+    assert.doesNotMatch(svg, /#166534|#10b981|#fda4af|#c2410c/, name + ' avoids non-theme colour blocks');
   }
 });
 
@@ -48,7 +49,7 @@ test('service visual supplies category-matched defaults for the public catalogue
   assert.equal(getServiceVisualUrl({ category: 'Fabrication' }), '/assets/services/metal-fabrication.svg');
   assert.equal(getServiceVisualUrl({ category: 'Automation' }), '/assets/services/gate-automation.svg');
   assert.equal(getServiceVisualUrl({ category: 'Security' }), '/assets/services/cctv-security.svg');
-  assert.match(getServiceVisualUrl({ category: 'AC Services' }) ?? '', /1581578731548/);
+  assert.match(getServiceVisualUrl({ category: 'AC Services' }) || '', /1581578731548/);
   assert.equal(getServiceVisualUrl({ category: 'Renovation' }), '/assets/services/renovation-painting.svg');
   assert.equal(getServiceVisualUrl({ category: 'Construction' }), '/assets/services/civil-construction.svg');
 });
@@ -62,13 +63,13 @@ test('service-specific visuals use original illustrations for uncovered service 
 });
 
 test('service-specific visuals distinguish common maintenance requirements', () => {
-  assert.match(getServiceVisualUrl({ category: 'AC Services', name: 'Split AC Cleaning' }) ?? '', /1792799881226/);
-  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Plumber' }) ?? '', /1676210133055/);
-  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Electrical Work' }) ?? '', /1741388222137/);
-  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Carpenter Work' }) ?? '', /1769430838012/);
-  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Sofa & Upholstery Cleaning' }) ?? '', /1686178827149/);
-  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Kitchen Deep Cleaning' }) ?? '', /1642505172378/);
-  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Bathroom Deep Cleaning' }) ?? '', /1642505172378/);
+  assert.match(getServiceVisualUrl({ category: 'AC Services', name: 'Split AC Cleaning' }) || '', /1792799881226/);
+  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Plumber' }) || '', /1676210133055/);
+  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Electrical Work' }) || '', /1741388222137/);
+  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Carpenter Work' }) || '', /1769430838012/);
+  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Sofa & Upholstery Cleaning' }) || '', /1686178827149/);
+  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Kitchen Deep Cleaning' }) || '', /1642505172378/);
+  assert.match(getServiceVisualUrl({ category: 'Maintenance', name: 'Bathroom Deep Cleaning' }) || '', /1642505172378/);
 });
 
 test('all 55 home-service drafts resolve to HTTPS or site-hosted visuals and remain unpublished Price on Request entries', () => {
@@ -76,11 +77,11 @@ test('all 55 home-service drafts resolve to HTTPS or site-hosted visuals and rem
   for (const service of HOME_SERVICE_DRAFTS) {
     const imageUrl = getServiceVisualUrl(service);
     assert.ok(
-      imageUrl?.startsWith('https://') || imageUrl?.startsWith('/assets/services/'),
-      \`\${service.name} must have a valid image fallback\`,
+      imageUrl && (imageUrl.startsWith('https://') || imageUrl.startsWith('/assets/services/')),
+      service.name + ' must have a valid image fallback',
     );
-    assert.equal(service.published, false, \`\${service.name} must remain unpublished\`);
-    assert.equal(service.priceOnRequest, true, \`\${service.name} must remain Price on Request\`);
+    assert.equal(service.published, false, service.name + ' must remain unpublished');
+    assert.equal(service.priceOnRequest, true, service.name + ' must remain Price on Request');
   }
 });
 
