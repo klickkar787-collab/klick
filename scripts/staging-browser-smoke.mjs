@@ -19,7 +19,6 @@ async function assertNoHorizontalOverflow(targetPage, label) {
   );
 }
 
-
 const browser = await chromium.launch({ headless: true });
 const pageErrors = [];
 try {
@@ -103,19 +102,84 @@ try {
   await reducedMotionPage.locator('.kk-hero-feature-card').waitFor({ state: 'attached', timeout: 20_000 });
   const reducedMotionStyles = await reducedMotionPage.evaluate(() => {
     const feature = document.querySelector('.kk-hero-feature-card');
+    const probeClasses = [
+      { className: 'kk-hero-shortcut', resetTransform: true },
+      { className: 'kk-hero-feature-card', resetTransform: true },
+      { className: 'kk-service-card', resetTransform: true },
+      { className: 'kk-about-visual-card', resetTransform: true },
+      { className: 'kk-info-card', resetTransform: true },
+      { className: 'kk-company-detail-card', resetTransform: true },
+      { className: 'kk-contact-panel', resetTransform: true },
+      { className: 'kk-contact-form', resetTransform: true },
+      { className: 'kk-process-card', resetTransform: true },
+      { className: 'kk-proof-card', resetTransform: true },
+      { className: 'kk-client-card', resetTransform: true },
+      { className: 'kk-testimonial-card', resetTransform: true },
+      { className: 'kk-gallery-card', resetTransform: true },
+      { className: 'kk-gallery-image', resetTransform: true },
+      { className: 'kk-property-card', resetTransform: true },
+      { className: 'kk-property-card-image', resetTransform: true },
+      { className: 'kk-property-dialog', resetTransform: true },
+      { className: 'kk-service-card-detail', resetTransform: true },
+      { className: 'kk-service-card-image', resetTransform: true },
+      { className: 'kk-service-detail-block', resetTransform: true },
+      { className: 'kk-service-quote-panel', resetTransform: true },
+      { className: 'kk-portal-record-card', resetTransform: true },
+      { className: 'kk-portal-metric-card', resetTransform: true },
+      { className: 'kk-login-dialog', resetTransform: true },
+      { className: 'kk-footer-panel', resetTransform: true },
+      { className: 'kk-contact-widget-panel' },
+      { className: 'kk-quotation-dialog' },
+      { className: 'kk-ai-panel' },
+      { className: 'kk-admin-nav-tab', resetTransform: true, resetWillChange: true },
+    ];
+    const probeRoot = document.createElement('div');
+    probeRoot.setAttribute('aria-hidden', 'true');
+    probeRoot.style.cssText = 'position:fixed;left:-10000px;top:0;width:1px;height:1px;overflow:hidden;';
+    document.body.append(probeRoot);
+    const motionProbes = probeClasses.map((probe) => {
+      const element = document.createElement('div');
+      element.className = probe.className;
+      probeRoot.append(element);
+      const style = getComputedStyle(element);
+      return {
+        className: probe.className,
+        transitionProperty: style.transitionProperty,
+        transform: style.transform,
+        willChange: style.willChange,
+        resetTransform: Boolean(probe.resetTransform),
+        resetWillChange: Boolean(probe.resetWillChange),
+      };
+    });
+    probeRoot.remove();
     return {
       preference: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       heroOrbitAnimation: getComputedStyle(document.querySelector('.kk-hero-shell'), '::before').animationName,
+      heroOrbitAfterAnimation: getComputedStyle(document.querySelector('.kk-hero-shell'), '::after').animationName,
       heroFeatureTransition: getComputedStyle(feature).transitionProperty,
       heroFeatureTransform: getComputedStyle(feature).transform,
+      motionProbes,
     };
   });
   assert.equal(reducedMotionStyles.preference, true, 'The browser context must emulate the reduced-motion preference.');
   assert.equal(reducedMotionStyles.heroOrbitAnimation, 'none', 'Decorative hero orbit animation must be disabled for reduced motion.');
+  assert.equal(reducedMotionStyles.heroOrbitAfterAnimation, 'none', 'The secondary decorative hero orbit animation must be disabled for reduced motion.');
   assert.equal(reducedMotionStyles.heroFeatureTransition, 'none', 'Hero feature-card transitions must be disabled for reduced motion.');
   assert.equal(reducedMotionStyles.heroFeatureTransform, 'none', 'Hero feature-card transforms must be disabled for reduced motion.');
-   await reducedMotionContext.close();
-  console.log('PASS accessibility: reduced-motion preference disables the hero animation, transform and card transition');
+  for (const probe of reducedMotionStyles.motionProbes) {
+    assert.equal(probe.transitionProperty, 'none',
+      `${probe.className} transitions must be disabled for reduced motion.`);
+    if (probe.resetTransform) {
+      assert.equal(probe.transform, 'none',
+        `${probe.className} transforms must be disabled for reduced motion.`);
+    }
+    if (probe.resetWillChange) {
+      assert.equal(probe.willChange, 'auto',
+        `${probe.className} must not keep compositor hints under reduced motion.`);
+    }
+  }
+  await reducedMotionContext.close();
+  console.log('PASS accessibility: reduced-motion preference disables hero, public-page, property/service, portal, widget and admin-navigation motion');
 
   await context.close();
 
