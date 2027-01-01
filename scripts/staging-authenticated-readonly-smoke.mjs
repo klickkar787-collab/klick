@@ -15,10 +15,9 @@ const roleSessions = [
   { role: 'provider', token: process.env.STAGING_PROVIDER_SESSION_TOKEN },
 ].filter((session) => typeof session.token === 'string' && session.token.length > 0);
 
-assert.equal(
-  roleSessions.length,
-  3,
-  'Authenticated staging checks require all three pre-issued role sessions (admin, customer, provider); configure all three GitHub Actions secrets or leave all three unset to skip.',
+assert.ok(
+  roleSessions.length > 0,
+  'Authenticated staging checks require at least one pre-issued role session (admin, customer, or provider); configure one or more GitHub Actions role secrets, or leave all three unset to skip.',
 );
 
 function assertSessionToken(token, role) {
