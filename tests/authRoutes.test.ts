@@ -889,3 +889,159 @@ test('customer registration rolls back account and session when audit logging fa
     assert.equal(releaseCalls, 1);
   }, '127.0.0.14', pool);
 });
+
+
+test('profile update changes only the authenticated customer account allowlisted fields', async () => {
+  const sessionToken = 'profile-update-session-token';
+  const originalUser = {
+    id: 'b23e4567-e89b-42d3-a456-426614174010',
+    email: 'profile@example.test',
+    full_name: 'Before Name',
+    phone: '+919876543210',
+    company_name: 'Before Company',
+    role: 'customer',
+    status: 'active',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const updatedUser = {
+    ...originalUser,
+    full_name: 'After Name',
+    phone: '+919876543211',
+    company_name: 'After Company',
+  };
+  const statements: string[] = [];
+  const paramsSeen: unknown[][] = [];
+  const client = {
+    query: async (sql: string, params?: unknown[]) => {
+      statements.push(sql);
+      paramsSeen.push(params || []);
+      if (sql.includes('FROM user_sessions')) return { rows: [originalUser], rowCount: 1 };
+      if (sql.includes('UPDATE user_accounts')) return { rows: [updatedUser], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=${sessionToken}`,
+      },
+      body: JSON.stringify({ name: 'After Name', phone: '+91 98765 43211', companyName: 'After Company' }),
+    });
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.user.name, 'After Name');
+    assert.equal(payload.user.phone, '+919876543211');
+    assert.equal(payload.user.companyName, 'After Company');
+    assert.equal(payload.user.email, originalUser.email);
+    assert.equal(payload.user.role, 'customer');
+    assert.equal('password_hash' in payload.user, false);
+    assert.ok(statements.includes('BEGIN'));
+    assert.ok(statements.some((sql) => sql.includes('FOR UPDATE OF u')));
+    const updateSql = statements.find((sql) => sql.includes('UPDATE user_accounts')) || '';
+    assert.match(updateSql, /SET full_name = \$2, phone = \$3, company_name = \$4/);
+    assert.doesNotMatch(updateSql, /role\s*=|email\s*=|password_hash|status\s*=/i);
+    assert.ok(statements.some((sql) => sql.includes('account.profile.updated')));
+    assert.ok(statements.includes('COMMIT'));
+    assert.equal(statements.includes('ROLLBACK'), false);
+    assert.ok(paramsSeen.some((params) => params.includes(originalUser.id)));
+  }, '127.0.0.12', pool);
+});
+
+test('profile update rejects unknown fields, invalid field types and untrusted origins before account access', async () => {
+  let connections = 0;
+  const pool = {
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => {
+      connections += 1;
+      throw new Error('Invalid profile payload must not reach the account database.');
+    },
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const invalidPayloads = [
+      { name: 'Valid Name', role: 'admin' },
+      { name: 42 },
+      { phone: null },
+      { companyName: false },
+      {},
+    ];
+    for (const body of invalidPayloads) {
+      const response = await fetch(`${baseUrl}/api/auth/profile`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, 400);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+    }
+    const badOrigin = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://attacker.example', Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+      body: JSON.stringify({ name: 'Valid Name' }),
+    });
+    assert.equal(badOrigin.status, 403);
+    assert.equal(connections, 0);
+  }, '127.0.0.13', pool);
+});
+
+test('profile update requires a live session and refuses administrator self-service changes', async () => {
+  const adminUser = {
+    id: 'c23e4567-e89b-42d3-a456-426614174011',
+    email: 'admin@example.test',
+    full_name: 'Admin User',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  let sessionQueries = 0;
+  const client = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) {
+        sessionQueries += 1;
+        return { rows: [adminUser], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const missingSession = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ name: 'Attempted Change' }),
+    });
+    assert.equal(missingSession.status, 401);
+
+    const adminResponse = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: `${SESSION_COOKIE_NAME}=admin-session` },
+      body: JSON.stringify({ name: 'Attempted Change' }),
+    });
+    assert.equal(adminResponse.status, 403);
+    assert.equal(sessionQueries, 1);
+  }, '127.0.0.14', pool);
+});
