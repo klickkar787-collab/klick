@@ -49,6 +49,41 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  npm-audit-report:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      # Render currently resolves package.json with npm rather than the Bun lockfile.
+      # Generate a temporary npm lockfile on this runner to report that exact graph.
+      - name: Resolve npm dependency graph without running install scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Report npm registry security advisories
+        run: |
+          npm audit --json > npm-audit.json || true
+          node -e '
+            const report = require("./npm-audit.json");
+            const vulnerabilities = report.vulnerabilities || {};
+            console.log("npm audit summary:", JSON.stringify(report.metadata?.vulnerabilities || report.error || {}));
+            for (const [name, item] of Object.entries(vulnerabilities)) {
+              const via = (item.via || []).map((entry) => typeof entry === "string"
+                ? entry
+                : { title: entry.title, severity: entry.severity, range: entry.range, url: entry.url });
+              console.log(JSON.stringify({
+                package: name,
+                severity: item.severity,
+                isDirect: item.isDirect,
+                range: item.range,
+                fixAvailable: item.fixAvailable,
+                via
+              }));
+            }
+          '
+
   commit-lockfile:
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/work/phase2-admin-hardening'
