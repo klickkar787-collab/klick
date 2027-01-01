@@ -528,11 +528,11 @@ export const Navbar: React.FC = () => {
           </nav>
 
           {/* Compact site-wide search sits directly beside the primary booking CTA on desktop. */}
-          <div className="order-3 w-full min-w-0 md:order-none md:min-w-[300px] md:flex-1 md:px-2 lg:min-w-[420px] lg:px-4">
-            <div ref={siteSearchRef} className="relative mx-auto w-full max-w-5xl rounded-xl bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-500 p-[2px] shadow-md shadow-blue-900/10">
+          <div className="order-3 mx-auto w-full max-w-[20rem] min-w-0 md:order-none md:mx-0 md:w-[clamp(14rem,28vw,20rem)] md:max-w-none md:flex-none md:px-1 lg:px-2">
+            <div ref={siteSearchRef} className="relative mx-auto w-full max-w-[20rem] rounded-lg bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-500 p-px shadow-md shadow-blue-900/10">
           <label htmlFor="klickkar-site-search" className="sr-only">Search services and categories</label>
-          <div className="flex items-center gap-2 rounded-[10px] bg-white px-3 py-0 sm:px-4 focus-within:ring-2 focus-within:ring-cyan-200">
-            <Search className="h-5 w-5 shrink-0 text-blue-600" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 rounded-[7px] bg-white px-2.5 py-0 focus-within:ring-2 focus-within:ring-cyan-200">
+            <Search className="h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
             <input
               id="klickkar-site-search"
               type="search"
@@ -540,9 +540,9 @@ export const Navbar: React.FC = () => {
               onChange={(event) => { setSearchQuery(event.target.value); setShowSearchResults(true); }}
               onFocus={() => setShowSearchResults(true)}
               onKeyDown={(event) => { if (event.key === 'Escape') setShowSearchResults(false); }}
-              placeholder="Search services, categories or property..."
+              placeholder="Search services or properties..."
               autoComplete="off"
-              className="h-11 min-w-0 flex-1 bg-transparent text-base font-medium text-slate-800 outline-none placeholder:text-slate-400"
+              className="h-9 min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-800 outline-none placeholder:text-slate-400"
               aria-controls="klickkar-search-results"
               aria-expanded={showSearchResults && searchQuery.trim().length > 0}
             />

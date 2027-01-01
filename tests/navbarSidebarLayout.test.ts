@@ -39,20 +39,22 @@ test('sidebar search reveals matching categories and matching subcategories imme
   assert.ok(source.includes('categories.length > 0 && expanded && !sidebarCollapsed'));
 });
 
-test('large site search is adjacent to the booking CTA on desktop and full-width on mobile', async () => {
+test('compact site search is capped in width on desktop and mobile', async () => {
   const source = await readNavbar();
   const searchIndex = source.indexOf('id="klickkar-site-search"');
   const bookingIndex = source.indexOf('Book / Get Quote');
   const searchLayout = source.slice(source.lastIndexOf('Compact site-wide search', searchIndex), bookingIndex);
 
   assert.ok(searchIndex >= 0 && bookingIndex > searchIndex, 'search must appear before the booking CTA in the main bar');
-  assert.ok(searchLayout.includes('md:flex-1'));
-  assert.ok(searchLayout.includes('md:min-w-[300px]'));
-  assert.ok(searchLayout.includes('lg:min-w-[420px]'));
-  assert.ok(searchLayout.includes('order-3 w-full'));
-  assert.ok(searchLayout.includes('h-11'));
-  assert.ok(searchLayout.includes('text-base font-medium'));
-  assert.ok(searchLayout.includes('h-5 w-5 shrink-0'));
+  assert.ok(searchLayout.includes('md:flex-none'));
+  assert.ok(searchLayout.includes('md:w-[clamp(14rem,28vw,20rem)]'));
+  assert.ok(searchLayout.includes('max-w-[20rem]'));
+  assert.ok(searchLayout.includes('order-3 mx-auto w-full'));
+  assert.ok(searchLayout.includes('h-9'));
+  assert.ok(searchLayout.includes('text-sm font-medium'));
+  assert.ok(searchLayout.includes('h-4 w-4 shrink-0'));
+  assert.ok(!searchLayout.includes('md:flex-1'));
+  assert.ok(!searchLayout.includes('lg:min-w-[420px]'));
   assert.ok(source.includes('flex min-h-20 flex-wrap items-center justify-between gap-2 py-2'));
   assert.ok(source.includes('className="h-14 sm:h-16 w-auto max-w-[280px] object-contain object-left"'));
 });
