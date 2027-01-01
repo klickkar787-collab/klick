@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PropertyCategory, PropertyListing } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { formatPropertyPrice } from '../../utils/propertyPrice';
+import { sortPropertyListings, type PropertySortOrder } from '../../utils/propertySorting';
 import { INITIAL_PROPERTY_CATEGORY_CONTENT } from '../../data/propertyCategoryContent';
 import { getCredentialFreeHttpsImageUrl } from '../../utils/safeImageUrl';
 import { ManagedPageContentView } from './ManagedPageContent';
@@ -32,6 +33,7 @@ export const PropertyPage: React.FC = () => {
   const [category, setCategory] = useState<'all' | PropertyCategory>('all');
   const [search, setSearch] = useState('');
   const [area, setArea] = useState('');
+  const [sortOrder, setSortOrder] = useState<PropertySortOrder>('default');
   const [selected, setSelected] = useState<PropertyListing | null>(null);
   const [enquiry, setEnquiry] = useState<PropertyListing | null>(null);
   const [name, setName] = useState('');
@@ -130,13 +132,16 @@ export const PropertyPage: React.FC = () => {
     return () => window.removeEventListener('keydown', handleDialogTab);
   }, [selected, enquiry, success]);
 
-  const visible = useMemo(() => properties.filter((property) => {
-    const matchesCategory = category === 'all' || property.category === category;
-    const needle = search.trim().toLowerCase();
-    const matchesSearch = !needle || [property.title, property.location, property.category].some((value) => value.toLowerCase().includes(needle));
-    const matchesArea = !area || property.location.toLowerCase().includes(area.toLowerCase());
-    return property.isPublished && matchesCategory && matchesSearch && matchesArea;
-  }), [properties, category, search, area]);
+  const visible = useMemo(() => {
+    const filtered = properties.filter((property) => {
+      const matchesCategory = category === 'all' || property.category === category;
+      const needle = search.trim().toLowerCase();
+      const matchesSearch = !needle || [property.title, property.location, property.category].some((value) => value.toLowerCase().includes(needle));
+      const matchesArea = !area || property.location.toLowerCase().includes(area.toLowerCase());
+      return property.isPublished && matchesCategory && matchesSearch && matchesArea;
+    });
+    return sortPropertyListings(filtered, sortOrder);
+  }, [properties, category, search, area, sortOrder]);
 
   const openEnquiry = (property: PropertyListing) => {
     setEnquiry(property);
@@ -232,7 +237,16 @@ export const PropertyPage: React.FC = () => {
               <button key={item.value} type="button" onClick={() => selectPropertyCategory(item.value)} className={`shrink-0 px-3 py-2 rounded-full text-xs font-bold border ${category === item.value ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{item.label}</button>
             ))}
           </div>
-          <input aria-label="Search properties by title, category or location" maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by property or location..." className="w-full lg:max-w-xs bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm" />
+          <div className="flex w-full flex-col gap-2 sm:flex-row lg:max-w-xl">
+            <input aria-label="Search properties by title, category or location" maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by property or location..." className="w-full min-w-0 flex-1 bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm" />
+            <select aria-label="Sort property listings" value={sortOrder} onChange={(event) => setSortOrder(event.target.value as PropertySortOrder)} className="w-full sm:w-auto bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-700">
+              <option value="default">Recommended order</option>
+              <option value="newest">Newest first</option>
+              <option value="price-low-high">Price: low to high</option>
+              <option value="price-high-low">Price: high to low</option>
+              <option value="title-a-z">Title: A to Z</option>
+            </select>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto pb-1" aria-label="Quick location filters">
