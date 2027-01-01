@@ -282,6 +282,40 @@ try {
   const desktopContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const desktop = await desktopContext.newPage();
   const leadSubmissionRequests = [];
+  const mockedPropertyEnquiries = [];
+  const browserQaProperty = {
+    id: 'browser-qa-property',
+    title: 'Browser QA Residential Listing',
+    category: 'Residential Property',
+    location: 'Sector 62, Noida',
+    plotArea: '1200 sq ft',
+    builtUpArea: '900 sq ft',
+    askingPrice: 10000000,
+    availability: 'Available for Sale',
+    imageUrl: '',
+    additionalImages: [],
+    description: 'Synthetic browser-test listing; not a real customer or property record.',
+    features: ['Browser QA feature'],
+    isSample: true,
+    isPublished: true,
+  };
+  desktop.route('**/api/properties', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ properties: [browserQaProperty] }),
+    });
+  });
+  desktop.route('**/api/properties/enquiries', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    mockedPropertyEnquiries.push(route.request().postDataJSON());
+    await route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, leadId: 'browser-qa-mock-lead' }),
+    });
+  });
   desktop.on('pageerror', (error) => pageErrors.push(error.message));
   desktop.on('request', (request) => {
     const requestUrl = new URL(request.url());
@@ -397,6 +431,39 @@ try {
   await desktop.waitForURL(/#property-category\/Residential%20Property$/);
   await desktop.getByRole('button', { name: 'All Properties for Sale', exact: true }).click();
   await desktop.waitForURL((url) => !url.hash.startsWith('#property-category/'));
+
+  // Exercise the property details and enquiry success states with a synthetic listing
+  // and intercepted POST response. No real property or customer record is read or written.
+  const propertyCard = desktop.locator('.kk-property-card').filter({ hasText: 'Browser QA Residential Listing' });
+  await propertyCard.getByRole('button', { name: 'View Details' }).click();
+  const propertyDetailsDialog = desktop.getByRole('dialog', { name: 'Browser QA Residential Listing' });
+  await propertyDetailsDialog.waitFor({ state: 'visible' });
+  assert.equal(await propertyDetailsDialog.getAttribute('aria-describedby'), 'property-details-description');
+  assert.equal(await propertyDetailsDialog.locator('#property-details-description').count(), 1);
+  await propertyDetailsDialog.getByRole('button', { name: 'Close property details' }).click();
+  await propertyDetailsDialog.waitFor({ state: 'detached' });
+  await propertyCard.getByRole('button', { name: 'Enquire Now' }).click();
+
+  const propertyEnquiryDialog = desktop.getByRole('dialog', { name: 'Property Enquiry' });
+  await propertyEnquiryDialog.waitFor({ state: 'visible' });
+  assert.equal(await propertyEnquiryDialog.getAttribute('aria-describedby'), 'property-enquiry-description');
+  assert.equal(await propertyEnquiryDialog.locator('#property-enquiry-description').count(), 1);
+  await propertyEnquiryDialog.locator('input[autocomplete="name"]').fill('Browser QA Synthetic User');
+  await propertyEnquiryDialog.locator('input[autocomplete="tel"]').fill('9876543210');
+  await propertyEnquiryDialog.getByRole('button', { name: 'Submit Enquiry' }).click();
+  await propertyEnquiryDialog.getByRole('status').getByText(/Aapki enquiry website par record ho gayi hai/).waitFor({ state: 'visible' });
+  assert.equal(await propertyEnquiryDialog.getAttribute('aria-describedby'), 'property-enquiry-description',
+    'The enquiry dialog must retain its accessible description after a successful submission.');
+  assert.equal(await propertyEnquiryDialog.locator('#property-enquiry-description').count(), 1,
+    'The aria-describedby target must remain in the DOM in the success state.');
+  assert.equal(mockedPropertyEnquiries.length, 1, 'The synthetic enquiry must be intercepted exactly once.');
+  assert.equal(mockedPropertyEnquiries[0]?.enquiry?.name, 'Browser QA Synthetic User');
+  assert.equal(mockedPropertyEnquiries[0]?.enquiry?.phone, '9876543210');
+  await desktop.keyboard.press('Escape');
+  await propertyEnquiryDialog.waitFor({ state: 'detached' });
+  assert.equal(await propertyCard.getByRole('button', { name: 'Enquire Now' }).evaluate((element) => element === document.activeElement),
+    true, 'Closing the successful enquiry dialog must restore focus to its opener.');
+  console.log('PASS property dialogs: details and mocked enquiry success retain accessible descriptions and restore focus');
 
   // Exercise public Contact form constraints without submitting an enquiry or creating a lead.
   await sidebar.getByRole('button', { name: 'Contact Us', exact: true }).click();
