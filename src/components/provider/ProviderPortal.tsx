@@ -5,6 +5,7 @@ import { GST_STATE_CODES } from '../../data/companyDetails';
 import { formatINR, formatDateIN, calculateGSTBreakdown } from '../../utils/gstHelper';
 import { getProviderQuotationTerms } from '../../utils/providerQuotationTerms.ts';
 import { isValidProviderQuotationAmount, MAX_PROVIDER_QUOTATION_AMOUNT } from '../../utils/quotationLimits.ts';
+import { ProfileSettings } from '../common/ProfileSettings';
 import {
   Wrench,
   CheckCircle,
@@ -317,6 +318,8 @@ export const ProviderPortal: React.FC = () => {
             </p>
           </div>
         </div>
+
+        <ProfileSettings />
 
         {/* Quick Stats */}
         <div className="grid grid-cols-3 gap-3 text-center w-full md:w-auto">
