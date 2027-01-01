@@ -319,6 +319,84 @@ export function createAuthRouter(pool: Pool | null): Router {
     }
   });
 
+  router.patch('/profile', async (req: Request, res: Response) => {
+    if (!isSameOrigin(req)) {
+      return res.status(403).json({ error: 'Request origin could not be verified.' });
+    }
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ error: 'A JSON object is required.' });
+    }
+    const allowedKeys = new Set(['name', 'phone', 'companyName']);
+    if (Object.keys(body).some((key) => !allowedKeys.has(key)) || Object.keys(body).length === 0) {
+      return res.status(400).json({ error: 'Only name, phone, and company name can be updated.' });
+    }
+    const name = typeof body.name === 'string' ? body.name.trim() : undefined;
+    const phone = typeof body.phone === 'string' ? body.phone.trim() : undefined;
+    const companyName = body.companyName === null ? null
+      : typeof body.companyName === 'string' ? body.companyName.trim() : undefined;
+    if ((name !== undefined && (!name || name.length > 160))
+      || (phone !== undefined && (!phone || phone.length > 40 || !normalizeIndianMobile(phone)))
+      || (companyName !== undefined && companyName !== null && companyName.length > 160)) {
+      return res.status(400).json({ error: 'Enter a valid name, Indian mobile number, and company name.' });
+    }
+    if (await isSharedRateLimited(pool, req, 'auth:profile', 15 * 60 * 1000, 20)) {
+      return res.status(429).json({ error: 'Too many profile updates. Please try again later.' });
+    }
+    if (!requireDatabase(res, pool)) return;
+    const token = getCookie(req, SESSION_COOKIE_NAME);
+    if (!token) return res.status(401).json({ error: 'Authentication required.' });
+
+    let client: PoolClient | null = null;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const session = await client.query<SessionUserRow>(
+        `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.role, u.status,
+                u.created_at, u.last_login_at
+         FROM user_sessions s
+         JOIN user_accounts u ON u.id = s.user_id
+         WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
+         FOR UPDATE OF u`,
+        [hashSessionToken(token)],
+      );
+      const user = session.rows[0];
+      if (!user || user.status !== 'active') {
+        await client.query('ROLLBACK');
+        return res.status(401).json({ error: 'Authentication required.' });
+      }
+      if (user.role === 'admin') {
+        await client.query('ROLLBACK');
+        return res.status(403).json({ error: 'Profile self-service is available for customer and provider accounts only.' });
+      }
+      const updated = await client.query<SessionUserRow>(
+        `UPDATE user_accounts
+         SET full_name = $2, phone = $3, company_name = $4, updated_at = now()
+         WHERE id = $1
+         RETURNING id, email, full_name, phone, company_name, role, status, created_at, last_login_at`,
+        [
+          user.id,
+          name === undefined ? user.full_name : name,
+          phone === undefined ? user.phone : phone,
+          companyName === undefined ? user.company_name : companyName,
+        ],
+      );
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'account.profile.updated', 'user', $1, $2)`,
+        [user.id, JSON.stringify({ fields: Object.keys(body).sort() })],
+      );
+      await client.query('COMMIT');
+      return res.json({ user: toPublicUser(updated.rows[0]) });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Profile update failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Profile update is temporarily unavailable.' });
+    } finally {
+      client?.release();
+    }
+  });
+
   router.post('/logout', async (req: Request, res: Response) => {
     if (!isSameOrigin(req)) {
       return res.status(403).json({ error: 'Request origin could not be verified.' });
