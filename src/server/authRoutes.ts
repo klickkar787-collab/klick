@@ -331,10 +331,18 @@ export function createAuthRouter(pool: Pool | null): Router {
     if (Object.keys(body).some((key) => !allowedKeys.has(key)) || Object.keys(body).length === 0) {
       return res.status(400).json({ error: 'Only name, phone, and company name can be updated.' });
     }
-    const name = typeof body.name === 'string' ? body.name.trim() : undefined;
-    const phone = typeof body.phone === 'string' ? body.phone.trim() : undefined;
+    const hasName = Object.prototype.hasOwnProperty.call(body, 'name');
+    const hasPhone = Object.prototype.hasOwnProperty.call(body, 'phone');
+    const hasCompanyName = Object.prototype.hasOwnProperty.call(body, 'companyName');
+    if ((hasName && typeof body.name !== 'string')
+      || (hasPhone && typeof body.phone !== 'string')
+      || (hasCompanyName && body.companyName !== null && typeof body.companyName !== 'string')) {
+      return res.status(400).json({ error: 'Profile fields must use valid text values.' });
+    }
+    const name = hasName ? (body.name as string).trim() : undefined;
+    const phone = hasPhone ? (body.phone as string).trim() : undefined;
     const companyName = body.companyName === null ? null
-      : typeof body.companyName === 'string' ? body.companyName.trim() : undefined;
+      : hasCompanyName ? (body.companyName as string).trim() : undefined;
     if ((name !== undefined && (!name || name.length > 160))
       || (phone !== undefined && (!phone || phone.length > 40 || !normalizeIndianMobile(phone)))
       || (companyName !== undefined && companyName !== null && companyName.length > 160)) {
