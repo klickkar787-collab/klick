@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatINR, formatDateIN } from '../../utils/gstHelper';
 import { getConfirmedInvoiceReceipts } from '../../utils/paymentDisplay';
+import { ProfileSettings } from '../common/ProfileSettings';
 import {
   FileText,
   Calendar,
@@ -205,13 +206,16 @@ export const CustomerPortal: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsBookingModalOpen(true)}
-          className="bg-white hover:bg-slate-100 text-blue-900 font-bold px-5 py-2.5 rounded-xl text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer shrink-0"
-        >
-          <Plus className="w-4 h-4 text-blue-700" />
-          <span>New Project Booking</span>
-        </button>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          <ProfileSettings />
+          <button
+            onClick={() => setIsBookingModalOpen(true)}
+            className="bg-white hover:bg-slate-100 text-blue-900 font-bold px-5 py-2.5 rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0"
+          >
+            <Plus className="w-4 h-4 text-blue-700" />
+            <span>New Project Booking</span>
+          </button>
+        </div>
       </div>
 
       {/* Tabs & Search */}
