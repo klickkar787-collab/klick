@@ -5,6 +5,21 @@ const STAGING_ORIGIN = 'https://klickkar-security-staging.onrender.com';
 const baseUrl = process.env.STAGING_BASE_URL;
 assert.equal(baseUrl, STAGING_ORIGIN, 'Browser smoke is restricted to the approved staging origin.');
 
+async function assertNoHorizontalOverflow(targetPage, label) {
+  const dimensions = await targetPage.evaluate(() => ({
+    viewportWidth: document.documentElement.clientWidth,
+    documentWidth: Math.max(
+      document.documentElement.scrollWidth,
+      document.body?.scrollWidth ?? 0,
+    ),
+  }));
+  assert.ok(
+    dimensions.documentWidth <= dimensions.viewportWidth + 1,
+    `${label} has horizontal overflow: document ${dimensions.documentWidth}px exceeds viewport ${dimensions.viewportWidth}px.`,
+  );
+}
+
+
 const browser = await chromium.launch({ headless: true });
 const pageErrors = [];
 try {
@@ -43,6 +58,34 @@ try {
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Open navigation menu' }).waitFor({ state: 'visible' });
   assert.equal(await page.getByRole('button', { name: 'Open navigation menu' }).getAttribute('aria-expanded'), 'false');
+
+
+  // Stress the mobile-first layouts at a narrow 320px viewport. Exercise the
+  // public homepage, service landing page, and property discovery page without
+  // submitting an enquiry, booking, or other business record.
+  const narrowContext = await browser.newContext({
+    viewport: { width: 320, height: 740 },
+    isMobile: true,
+    deviceScaleFactor: 1,
+  });
+  const narrowPage = await narrowContext.newPage();
+  narrowPage.on('pageerror', (error) => pageErrors.push(error.message));
+  await narrowPage.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+  await narrowPage.locator('#root').waitFor({ state: 'attached', timeout: 20_000 });
+  await assertNoHorizontalOverflow(narrowPage, '320px homepage');
+
+  await narrowPage.getByRole('button', { name: 'Open navigation menu' }).click();
+  const narrowSidebar = narrowPage.locator('#klickkar-primary-sidebar');
+  await narrowSidebar.waitFor({ state: 'attached', timeout: 20_000 });
+  await narrowSidebar.getByRole('button', { name: 'Our Services', exact: true }).click();
+  await narrowPage.getByRole('heading', { name: 'Services for Projects, Homes & Businesses' }).waitFor({ state: 'visible' });
+  await assertNoHorizontalOverflow(narrowPage, '320px Our Services page');
+
+  await narrowSidebar.getByRole('button', { name: 'KlickKar Property', exact: true }).click();
+  await narrowPage.getByRole('heading', { name: 'Properties for Sale' }).waitFor({ state: 'visible' });
+  await assertNoHorizontalOverflow(narrowPage, '320px property discovery page');
+  await narrowContext.close();
+  console.log('PASS narrow mobile layout: homepage, Our Services and property discovery have no horizontal document overflow at 320px');
 
   await context.close();
 
