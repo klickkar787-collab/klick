@@ -5,6 +5,7 @@ on:
     branches:
       - security-hardening-dev
       - 'work/**'
+      - 'fix/gallery-cms-diagnostics-sidebar'
   pull_request:
     branches:
       - main
@@ -99,6 +100,33 @@ jobs:
           path: package-lock.json
           if-no-files-found: error
           retention-days: 1
+
+  commit-npm-lockfile:
+    needs: npm-audit-report
+    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/gallery-cms-diagnostics-sidebar'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: fix/gallery-cms-diagnostics-sidebar
+      - uses: actions/download-artifact@v7
+        with:
+          name: npm-lockfile-${{ github.run_id }}
+          path: .npm-lockfile-artifact
+      - name: Commit audited npm lockfile
+        run: |
+          cp .npm-lockfile-artifact/package-lock.json package-lock.json
+          if git diff --quiet -- package-lock.json; then
+            echo "package-lock.json is already current"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "build: lock npm dependency graph for Render"
+          git push origin HEAD:fix/gallery-cms-diagnostics-sidebar
 
   commit-lockfile:
     needs: verify
