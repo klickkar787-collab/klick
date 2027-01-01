@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright';
 import { assertWorkflowSnapshotScope } from './staging-authenticated-readonly-assertions.mjs';
 
 const STAGING_ORIGIN = 'https://klickkar-security-staging.onrender.com';
@@ -64,6 +68,7 @@ async function verifySnapshot(cookieName, token, role, userId) {
   const response = await expectStatus('/api/workflows/snapshot', cookieName, token, 200);
   const payload = await response.json();
   assertWorkflowSnapshotScope(payload, role, userId);
+  return payload;
 }
 
 async function verifyAdmin(cookieName, token) {
@@ -90,7 +95,7 @@ async function verifyAdmin(cookieName, token) {
   }, 'Admin database diagnostics must verify the expected branch without exposing branch identifiers or connection strings.');
 
   await expectStatus('/api/properties/admin', cookieName, token, 200);
-  await verifySnapshot(cookieName, token, 'admin', undefined);
+  return await verifySnapshot(cookieName, token, 'admin', undefined);
 }
 
 async function verifyNonAdminBoundaries(cookieName, token, role, userId) {
@@ -101,11 +106,95 @@ async function verifyNonAdminBoundaries(cookieName, token, role, userId) {
   await verifySnapshot(cookieName, token, role, userId);
 }
 
+async function verifyExistingInvoicePdf(cookieName, token, invoiceCount) {
+  if (invoiceCount === 0) {
+    console.log('SKIP authenticated invoice PDF browser smoke: staging contains no existing invoice; no fixture will be created.');
+    return;
+  }
+
+  const browser = await chromium.launch({ headless: true });
+  let temporaryDirectory;
+  try {
+    const context = await browser.newContext({ acceptDownloads: true });
+    await context.addCookies([{
+      name: cookieName,
+      value: token,
+      url: baseUrl,
+      httpOnly: true,
+      secure: cookieName.startsWith('__Host-'),
+      sameSite: 'Lax',
+    }]);
+    const page = await context.newPage();
+    const pageErrors = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+
+    await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+    const accountTrigger = page.locator('button[title^="Logged in as "]');
+    await accountTrigger.waitFor({ state: 'visible', timeout: 20_000 });
+    await accountTrigger.click();
+
+    const invoicesTab = page.getByRole('tab', { name: /GST Invoices/ });
+    await invoicesTab.waitFor({ state: 'visible', timeout: 20_000 });
+    await invoicesTab.click();
+
+    const viewButtons = page.getByRole('button', { name: /View \/ Print/ });
+    await viewButtons.first().waitFor({ state: 'visible', timeout: 20_000 });
+    await viewButtons.first().click();
+
+    const printArea = page.locator('#printable-invoice');
+    await printArea.waitFor({ state: 'visible', timeout: 20_000 });
+    assert.ok((await printArea.innerText()).trim().length > 100,
+      'The existing invoice print area must contain rendered document content.');
+
+    await page.evaluate(() => {
+      window.__klickKarPrintCalled = false;
+      window.print = () => { window.__klickKarPrintCalled = true; };
+    });
+    await page.getByRole('button', { name: 'Print', exact: true }).click();
+    assert.equal(await page.evaluate(() => window.__klickKarPrintCalled), true,
+      'The invoice Print action must invoke the browser print handler.');
+
+    await page.emulateMedia({ media: 'print' });
+    const printStyle = await printArea.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { visibility: style.visibility, display: style.display, position: style.position };
+    });
+    assert.deepEqual(printStyle, { visibility: 'visible', display: 'block', position: 'fixed' },
+      'The invoice must be isolated and visible in print media.');
+    await page.emulateMedia({ media: 'screen' });
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 20_000 }),
+      page.getByRole('button', { name: 'Download PDF', exact: true }).click(),
+    ]);
+    assert.match(download.suggestedFilename(), /\.pdf$/i,
+      'Invoice PDF download must use a PDF filename.');
+
+    temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'klickkar-invoice-pdf-'));
+    const pdfPath = path.join(temporaryDirectory, 'invoice.pdf');
+    await download.saveAs(pdfPath);
+    const pdf = await readFile(pdfPath);
+    assert.equal(pdf.subarray(0, 5).toString('ascii'), '%PDF-',
+      'Downloaded invoice must have a valid PDF file signature.');
+    assert.ok(pdf.length > 500, 'Downloaded invoice PDF must not be empty or truncated.');
+    assert.deepEqual(pageErrors, [], 'Invoice print/download must not produce browser page errors.');
+
+    console.log('PASS authenticated invoice PDF smoke: existing invoice view, print media and PDF download; no writes performed.');
+  } finally {
+    await browser.close();
+    if (temporaryDirectory) await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+}
+
 for (const { role, token } of roleSessions) {
   assertSessionToken(token, role);
   const session = await resolveSessionCookieName(token, role);
-  if (role === 'admin') await verifyAdmin(session.cookieName, token);
-  else await verifyNonAdminBoundaries(session.cookieName, token, role, session.userId);
+  if (role === 'admin') {
+    const snapshot = await verifyAdmin(session.cookieName, token);
+    await verifyExistingInvoicePdf(session.cookieName, token, snapshot.invoices.length);
+  } else {
+    await verifyNonAdminBoundaries(session.cookieName, token, role, session.userId);
+  }
   console.log(`PASS authenticated read-only staging smoke: ${role} account and role-scoped GET endpoints`);
 }
 
