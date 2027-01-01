@@ -2,9 +2,27 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { paginatePdfItems } from '../src/utils/pdfGenerator.ts';
+import { getConfirmedInvoiceReceipts } from '../src/utils/paymentDisplay.ts';
+import type { PaymentRecord } from '../src/types/index.ts';
 import { getInvoiceGstDisplayType } from '../src/utils/gstHelper.ts';
 import { CASHFREE_RETURN_MAX_ATTEMPTS, CASHFREE_RETURN_RETRY_DELAY_MS, getCashfreeReturnAction } from '../src/utils/cashfreeReturn.ts';
 
+
+test('customer receipt selection includes only confirmed payments for the requested invoice', () => {
+  const payments = [
+    { id: 'paid', invoiceId: 'invoice-1', status: 'Paid' },
+    { id: 'partial', invoiceId: 'invoice-1', status: 'Partially Paid' },
+    { id: 'pending', invoiceId: 'invoice-1', status: 'Pending' },
+    { id: 'failed', invoiceId: 'invoice-1', status: 'Failed' },
+    { id: 'other-invoice', invoiceId: 'invoice-2', status: 'Paid' },
+  ] as unknown as PaymentRecord[];
+
+  assert.deepEqual(
+    getConfirmedInvoiceReceipts(payments, 'invoice-1').map((payment) => payment.id),
+    ['paid', 'partial'],
+  );
+  assert.deepEqual(getConfirmedInvoiceReceipts(payments, 'invoice-missing'), []);
+});
 
 test('invoice PDF row pagination reserves space for totals and sign-off on the final page', () => {
   const items = Array.from({ length: 40 }, (_, index) => ({ id: index + 1 }));
@@ -80,6 +98,13 @@ test('invoice modal uses the same validated GST classification as the PDF', asyn
   assert.ok(!source.includes("selectedInvoice.placeOfSupply?.startsWith('09')"));
 });
 
+
+test('customer invoices expose receipt actions only through the confirmed-payment selector', async () => {
+  const source = await readFile(new URL('../src/components/customer/CustomerPortal.tsx', import.meta.url), 'utf8');
+  assert.ok(source.includes('getConfirmedInvoiceReceipts(payments, inv.id)'));
+  assert.ok(source.includes('setActiveReceipt(receipt)'));
+  assert.ok(source.includes('aria-label={`View receipt ${receipt.receiptNumber}`}'));
+});
 
 test('application mounts payment and receipt modals from shared workflow state', async () => {
   const { readFile } = await import('node:fs/promises');
