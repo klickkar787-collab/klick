@@ -361,7 +361,7 @@ try {
 
   // Verify transient header overlays dismiss on an outside pointer without
   // activating a navigation item or creating a business record.
-  const portalLogin = desktop.getByRole('button', { name: 'Portal Login' });
+  const portalLogin = desktop.getByRole('button', { name: 'Portal Login', exact: true });
   assert.equal(await portalLogin.getAttribute('aria-expanded'), 'false');
   assert.equal(await portalLogin.getAttribute('aria-controls'), 'klickkar-portal-login-menu');
   await portalLogin.click();
