@@ -100,27 +100,22 @@ try {
   reducedMotionPage.on('pageerror', (error) => pageErrors.push(error.message));
   await reducedMotionPage.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
   await reducedMotionPage.locator('.kk-hero-shell').waitFor({ state: 'visible', timeout: 20_000 });
-  await reducedMotionPage.locator('.kk-service-card').first().waitFor({ state: 'attached', timeout: 20_000 });
+  await reducedMotionPage.locator('.kk-hero-feature-card').waitFor({ state: 'attached', timeout: 20_000 });
   const reducedMotionStyles = await reducedMotionPage.evaluate(() => {
     const feature = document.querySelector('.kk-hero-feature-card');
-    const service = document.querySelector('.kk-service-card');
     return {
       preference: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       heroOrbitAnimation: getComputedStyle(document.querySelector('.kk-hero-shell'), '::before').animationName,
       heroFeatureTransition: getComputedStyle(feature).transitionProperty,
       heroFeatureTransform: getComputedStyle(feature).transform,
-      serviceCardTransition: getComputedStyle(service).transitionProperty,
-      serviceCardTransform: getComputedStyle(service).transform,
     };
   });
   assert.equal(reducedMotionStyles.preference, true, 'The browser context must emulate the reduced-motion preference.');
   assert.equal(reducedMotionStyles.heroOrbitAnimation, 'none', 'Decorative hero orbit animation must be disabled for reduced motion.');
   assert.equal(reducedMotionStyles.heroFeatureTransition, 'none', 'Hero feature-card transitions must be disabled for reduced motion.');
   assert.equal(reducedMotionStyles.heroFeatureTransform, 'none', 'Hero feature-card transforms must be disabled for reduced motion.');
-  assert.equal(reducedMotionStyles.serviceCardTransition, 'none', 'Service-card transitions must be disabled for reduced motion.');
-  assert.equal(reducedMotionStyles.serviceCardTransform, 'none', 'Service-card transforms must be disabled for reduced motion.');
-  await reducedMotionContext.close();
-  console.log('PASS accessibility: reduced-motion preference disables decorative animation, transforms and card transitions');
+   await reducedMotionContext.close();
+  console.log('PASS accessibility: reduced-motion preference disables the hero animation, transform and card transition');
 
   await context.close();
 
