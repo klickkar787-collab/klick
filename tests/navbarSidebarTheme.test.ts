@@ -30,5 +30,6 @@ test('KlickKar header uses the wide logo, branded search field and aligned booki
   assert.ok(source.includes('h-full min-w-0 flex-1'));
   assert.ok(source.includes('Search services or properties...'));
   assert.ok(source.includes('Book / Get Quote'));
-  assert.ok(source.includes('bg-gradient-to-r from-blue-700 to-blue-600 hover:from-blue-800 hover:to-blue-700'));
+  assert.ok(source.includes('bg-gradient-to-r from-blue-700 to-blue-600'));
+  assert.ok(source.includes('hover:from-blue-800 hover:to-blue-700'));
 });
