@@ -41,11 +41,12 @@ jobs:
       - name: Detect optional authenticated staging sessions
         id: auth-session-check
         run: |
-          if [ -n "$ADMIN_TOKEN" ] && [ -n "$CUSTOMER_TOKEN" ] && [ -n "$PROVIDER_TOKEN" ]; then
+          if [ -n "$ADMIN_TOKEN" ] || [ -n "$CUSTOMER_TOKEN" ] || [ -n "$PROVIDER_TOKEN" ]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Authenticated read-only staging checks will run for each configured role session; roles without a session secret are skipped."
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Skipping authenticated staging checks: configure all three role-session secrets (Admin, Customer and Provider) to enable this read-only QA step."
+            echo "::notice::Skipping authenticated staging checks: configure at least one role-session secret (Admin, Customer or Provider) to enable this read-only QA step."
           fi
         env:
           ADMIN_TOKEN: ${{ secrets.STAGING_ADMIN_SESSION_TOKEN }}
