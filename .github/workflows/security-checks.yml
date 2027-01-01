@@ -49,6 +49,26 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  bun-lockfile-candidate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+      - name: Generate candidate lockfile for the dependency update
+        run: bun install --lockfile-only
+      - name: Upload candidate Bun lockfile
+        uses: actions/upload-artifact@v6
+        with:
+          name: bun-lockfile-candidate-${{ github.run_id }}
+          path: bun.lock
+          if-no-files-found: error
+          retention-days: 1
+
   npm-audit-report:
     runs-on: ubuntu-latest
     permissions:
