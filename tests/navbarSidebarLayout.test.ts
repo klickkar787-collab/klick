@@ -47,6 +47,7 @@ test('compact site search is capped in width on desktop and mobile', async () =>
 
   assert.ok(searchIndex >= 0 && bookingIndex > searchIndex, 'search must appear before the booking CTA in the main bar');
   assert.ok(searchLayout.includes('md:flex-none'));
+  assert.ok(searchLayout.includes('md:ml-auto'), 'search should align beside the booking CTA at the right edge on desktop');
   assert.ok(searchLayout.includes('md:w-[clamp(14rem,28vw,20rem)]'));
   assert.ok(searchLayout.includes('max-w-[20rem]'));
   assert.ok(searchLayout.includes('order-3 mx-auto w-full'));

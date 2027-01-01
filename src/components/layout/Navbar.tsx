@@ -527,8 +527,8 @@ export const Navbar: React.FC = () => {
             })}
           </nav>
 
-          {/* Compact site-wide search sits directly beside the primary booking CTA on desktop. */}
-          <div className="order-3 mx-auto w-full max-w-[20rem] min-w-0 md:order-none md:mx-0 md:w-[clamp(14rem,28vw,20rem)] md:max-w-none md:flex-none md:px-1 lg:px-2">
+          {/* Compact site-wide search is right-aligned beside the primary booking CTA on desktop. */}
+          <div className="order-3 mx-auto w-full max-w-[20rem] min-w-0 md:order-none md:ml-auto md:mx-0 md:w-[clamp(14rem,28vw,20rem)] md:max-w-none md:flex-none md:px-1 lg:px-2">
             <div ref={siteSearchRef} className="relative mx-auto w-full max-w-[20rem] rounded-lg bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-500 p-px shadow-md shadow-blue-900/10">
           <label htmlFor="klickkar-site-search" className="sr-only">Search services and categories</label>
           <div className="flex items-center gap-1.5 rounded-[7px] bg-white px-2.5 py-0 focus-within:ring-2 focus-within:ring-cyan-200">

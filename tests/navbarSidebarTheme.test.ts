@@ -26,6 +26,7 @@ test('KlickKar header uses the wide logo, branded search field and aligned booki
   assert.ok(source.includes('max-w-[20rem] rounded-lg bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-500'));
   assert.ok(source.includes('max-w-[20rem]'));
   assert.ok(source.includes('md:w-[clamp(14rem,28vw,20rem)]'));
+  assert.ok(source.includes('md:ml-auto'), 'site search should sit beside the booking CTA on desktop');
   assert.ok(source.includes('h-9 min-w-0 flex-1'));
   assert.ok(source.includes('Search services or properties...'));
   assert.ok(source.includes('Book / Get Quote'));
