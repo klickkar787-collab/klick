@@ -77,6 +77,66 @@ const CATEGORY_COPY: Record<string, Omit<ServicePageContent, 'description'>> = {
   },
 };
 
+// Service-specific prompts are enquiry guidance, not promised inclusions or technical specifications.
+// Explicit CMS feature content always takes precedence over these unpublished draft defaults.
+const SERVICE_SCOPE_BY_ID: Record<string, string> = {
+  "srv-ac-clean-split": "Split-unit filter, coil, panel and drainage cleaning, with unit condition and indoor/outdoor access confirmed before the service scope is set.",
+  "srv-ac-repair-split": "Split-unit diagnosis for the reported cooling, airflow, noise, leakage or control concern, with any parts identified separately for approval.",
+  "srv-ac-foam-jet": "Foam-jet cleaning suitability for one to five window or split units, including surface condition, drainage, water protection and access.",
+  "srv-ac-gas": "Refrigerant type and unit condition review, including assessment of leakage indicators before any refill is considered.",
+  "srv-ac-install-service": "Window AC installation or removal requirements, including opening dimensions, mounting support, electrical point and access.",
+  "srv-ac-install-uninstall": "Split AC installation or removal scope, including indoor/outdoor placement, piping route, drainage, power and mounting.",
+  "srv-ac-repair": "Window AC diagnosis for cooling, airflow, controls and drainage concerns, with any replacement parts separately approved.",
+  "srv-ac-service": "Window AC routine cleaning scope for filters, coils, casing and drainage, with faults outside cleaning quoted separately.",
+  "srv-carpenter": "Carpentry requirements for doors, windows, cabinets or furniture, including measurements, hardware, material and finish.",
+  "srv-minor-repairs": "A listed set of small repair tasks by room or area, with measurements, materials and access requirements confirmed.",
+  "srv-electrical": "Electrical point, fixture or circuit requirements, including load, wiring condition, access and suitable safety arrangements.",
+  "srv-plumber": "Plumbing issue review for leaks, blockage, low flow or fixture work, including pipe type, shut-off access and repair scope.",
+  "srv-geyser-repair": "Geyser type and symptom review covering heating, controls and visible plumbing connections, with parts assessed separately.",
+  "srv-inverter-repair": "Inverter make, capacity and backup/charging symptoms reviewed, with battery or wiring concerns referred for qualified inspection.",
+  "srv-chimney-repair": "Kitchen chimney diagnosis for suction, noise, controls or lighting, with motor, switch and duct work separately scoped.",
+  "srv-microwave-repair": "Microwave type and reported heating, control or door concern recorded for qualified assessment and parts review.",
+  "srv-refrigerator-repair": "Refrigerator diagnosis for cooling, airflow, frost or noise symptoms, with component work scoped after inspection.",
+  "srv-washing-machine-repair": "Washer type and reported water intake, drainage, spin or vibration issue reviewed with model and access details.",
+  "srv-ro-repair": "RO or purifier configuration and flow/leakage concern reviewed, including filter stages, pump and replacement consumables.",
+  "srv-cctv-repair": "Existing camera, recorder, power and network issue reviewed against affected areas, storage needs and authorised access.",
+  "srv-civil-work": "Defined civil repair or construction area reviewed for dimensions, substrate, materials, access and adjacent-work coordination.",
+  "srv-false-ceiling": "False-ceiling area, height, layout, access panels, finish and coordination with lights, fans and building services.",
+  "srv-house-paint": "Residential paintable areas and surface condition reviewed, including preparation, primer, finish, shade and coat schedule.",
+  "srv-office-paint": "Office painting scope reviewed by zone, surface, operating hours, access restrictions and agreed finish schedule.",
+  "srv-cleaning-services": "Cleaning scope defined by property type, area, room count, occupancy, access window and requested tasks.",
+  "srv-pest-control": "Pest concern and affected areas reviewed with property conditions, treatment suitability, preparation and provider safety guidance.",
+  "srv-sanitization": "Sanitization area and objective reviewed alongside surface materials, ventilation, method suitability and product guidance.",
+  "srv-sofa-cleaning": "Upholstery item count and covering type reviewed with stains, colour stability, cleaning method and drying needs.",
+  "srv-mattress-cleaning": "Mattress size and material reviewed with visible stains, odour concerns, method compatibility and drying arrangements.",
+  "srv-bathroom-cleaning": "Bathroom areas and fixtures scoped across tiles, grout, glass, taps and sanitaryware with surface-compatible methods.",
+  "srv-kitchen-cleaning": "Kitchen surfaces scoped across counters, backsplash, sink and cabinet exteriors, with appliance/chimney work clarified separately.",
+  "srv-floor-cleaning-polishing": "Floor material and area reviewed to determine whether deep cleaning, stain treatment or polishing is suitable.",
+  "srv-carpet-cleaning": "Carpet or rug fibre, backing, size and stains reviewed to select an appropriate cleaning method and drying plan.",
+  "srv-window-glass-cleaning": "Glass, windows, frames and tracks scoped with height, reach, access equipment and site-safety needs reviewed first.",
+  "srv-move-in-out-cleaning": "Vacant-property rooms and storage areas listed for handover cleaning, including wardrobes, cabinets, bathrooms and floors.",
+  "srv-office-deep-cleaning": "Office zones scoped across workspaces, conference rooms, partitions, pantry and washrooms around operating hours.",
+  "srv-balcony-cleaning": "Balcony floor, railing, glass and drain areas reviewed with water access, drainage and safe reach requirements.",
+  "srv-chimney-cleaning": "Chimney filters, oil collector, canopy and accessible blower areas scoped by appliance make/model and grease condition.",
+  "srv-post-construction-cleaning": "Renovated area and handover stage reviewed for dust, paint marks, adhesive residue and surface-specific cleaning.",
+  "srv-home-tank-cleaning": "Domestic rooftop tank type, capacity, number, access and water-supply arrangements reviewed before scheduling.",
+  "srv-underground-tank-cleaning": "Underground tank construction, capacity, access and confined-space/site-safety requirements assessed before accepting the scope.",
+  "srv-commercial-tank-cleaning": "Commercial tank count, capacity, shutdown window, operating constraints and requested service records defined.",
+  "srv-industrial-tank-cleaning": "Industrial tank use, contents history, access controls, permits, isolation and specialist safety requirements reviewed.",
+  "srv-hotel-tank-cleaning": "Hotel tank capacity, number, operating schedule, water-supply continuity and handover records considered in the service plan.",
+  "srv-home-deep-clean": "Home size, room count, occupancy and priority areas reviewed across kitchen, bathrooms, bedrooms, balconies and floors.",
+  "srv-masonry": "Masonry area and outcome reviewed across walls, floors or other surfaces, including dimensions, substrate and finish.",
+  "srv-welding": "Metal type, component dimensions, joint location, preparation, access and finish reviewed for workshop or on-site welding.",
+  "srv-home-office-remodel": "Home or office zones, existing layout, desired changes, measurements, finishes, utilities and trade sequencing reviewed.",
+  "srv-kitchen-bath-renovation": "Kitchen/bath layout and condition reviewed with plumbing, drainage, waterproofing, electrical, tile and fixture coordination.",
+  "srv-waterproofing": "Affected area and moisture symptoms assessed with likely source, substrate condition and suitable waterproofing system.",
+  "srv-turnkey-construction": "Plot, intended use, available drawings, approvals, specifications, project stages and scope responsibilities reviewed.",
+  "srv-civil-rcc": "Available structural drawings, site conditions, dimensions, engineering review and execution responsibilities clarified.",
+  "srv-brick-plaster-foundation": "Foundation, brickwork or plaster area reviewed with drawings, measurements, ground/site conditions and material specification.",
+  "srv-boundary-flooring": "Boundary dimensions or flooring area reviewed with base condition, levels, drainage, material and finish details.",
+  "srv-pop-work": "POP or false-ceiling area reviewed with ceiling height, design, service openings, access panels and lighting coordination.",
+};
+
 function categoryKey(category: string): string {
   const value = category.trim().toLowerCase();
   if (value === 'ac services') return 'ac services';
@@ -91,7 +151,15 @@ export function getServicePageContent(service: ServiceItem): ServicePageContent 
   const existingFeatures = service.features.filter(Boolean);
   return {
     description,
-    features: existingFeatures.length ? existingFeatures : defaults.features,
+    features: existingFeatures.length
+      ? existingFeatures
+      : SERVICE_SCOPE_BY_ID[service.id]
+        ? [
+            `Service-specific scope: ${SERVICE_SCOPE_BY_ID[service.id]}`,
+            defaults.features[1],
+            defaults.excluded[0],
+          ]
+        : defaults.features,
     benefits: service.benefits?.length ? service.benefits : defaults.benefits,
     included: service.included?.length ? service.included : defaults.included,
     excluded: service.excluded?.length ? service.excluded : defaults.excluded,

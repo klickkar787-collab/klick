@@ -43,3 +43,22 @@ test('category content stays relevant for distinct service families', () => {
   assert.match(getServicePageContent(service('Automation')).features.join(' '), /gate|shutter|system/i);
   assert.match(getServicePageContent(service('Construction')).features.join(' '), /site|project|drawing/i);
 });
+
+
+test('all 55 unpublished service drafts receive distinct service-level feature prompts', async () => {
+  const { HOME_SERVICE_DRAFTS } = await import('../src/data/draftServiceCatalog.ts');
+  assert.equal(HOME_SERVICE_DRAFTS.length, 55);
+
+  const featureSets = HOME_SERVICE_DRAFTS.map((draft) => {
+    assert.equal(draft.published, false, draft.id);
+    assert.equal(draft.priceOnRequest, true, draft.id);
+    assert.equal(draft.basePrice, 0, draft.id);
+    const content = getServicePageContent(draft);
+    assert.ok(content.features.length >= 3, draft.id);
+    assert.match(content.features[0], /^Service-specific scope:/, draft.id);
+    return JSON.stringify(content.features);
+  });
+
+  assert.equal(new Set(featureSets).size, HOME_SERVICE_DRAFTS.length,
+    'each service draft should have its own feature set rather than repeating category-generic bullets');
+});
