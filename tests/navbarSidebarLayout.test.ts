@@ -67,3 +67,15 @@ test('mobile drawer manages keyboard focus and removes closed navigation from th
   assert.ok(source.includes('(event.shiftKey ? last : first).focus()'));
   assert.ok(source.includes('mobileMenuToggleRef.current?.focus()'));
 });
+
+test('mobile drawer focus containment is disabled across desktop breakpoints and restored on mobile', async () => {
+  const source = await readNavbar();
+
+  assert.ok(source.includes('setIsDesktopViewport(desktop);'));
+  assert.ok(source.includes('setMobileMenuOpen(false);'));
+  assert.ok(source.includes("event.key !== 'Tab' || !mobileMenuOpen || isDesktopViewport"));
+  assert.ok(source.includes('if (mobileMenuOpen && !isDesktopViewport)'));
+  assert.ok(source.includes('focusWasInSidebar || focusWasOnDesktopCollapseControl'));
+  assert.ok(source.includes('mobileMenuToggleRef.current?.focus({ preventScroll: true })'));
+  assert.ok(source.includes('}, [mobileMenuOpen, isDesktopViewport]);'));
+});
