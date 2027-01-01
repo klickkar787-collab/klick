@@ -100,3 +100,12 @@ test('global search and portal login overlays close when pointer interaction occ
   assert.ok(source.includes('if (!siteSearchRef.current?.contains(event.target)) setShowSearchResults(false);'));
   assert.ok(source.includes('if (!portalDropdownRef.current?.contains(event.target)) setShowPortalDropdown(false);'));
 });
+
+
+test('portal login disclosure exposes its expanded state and controlled options to assistive technology', async () => {
+  const source = await readNavbar();
+  assert.ok(source.includes('aria-haspopup="true"'));
+  assert.ok(source.includes('aria-expanded={showPortalDropdown}'));
+  assert.ok(source.includes('aria-controls="klickkar-portal-login-menu"'));
+  assert.ok(source.includes('id="klickkar-portal-login-menu" role="group" aria-label="Portal login options"'));
+});
