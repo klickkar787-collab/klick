@@ -28,6 +28,10 @@ jobs:
           node-version: 24
       - name: Install temporary browser test runner
         run: npm install --no-save --package-lock=false playwright
+      - name: Validate authenticated read-only smoke script syntax
+        run: |
+          node --check scripts/staging-authenticated-readonly-smoke.mjs
+          node --check scripts/staging-authenticated-readonly-assertions.mjs
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Check mobile and desktop staging interactions
