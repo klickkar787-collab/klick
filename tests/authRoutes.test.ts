@@ -610,6 +610,7 @@ test('customer registration creates the account and session atomically', async (
         email: user.email,
         name: user.full_name,
         phone: user.phone,
+        avatarPreset: 'neutral',
         role: 'customer',
         status: 'Active',
         createdAt: '2026-12-22',

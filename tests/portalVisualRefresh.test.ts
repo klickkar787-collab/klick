@@ -61,7 +61,9 @@ test('customer and provider portals expose the shared authenticated profile edit
   assert.ok(profile.includes('aria-labelledby="kk-profile-title"'));
   assert.ok(profile.includes('currentUser.email'));
   assert.ok(profile.includes('Save Profile'));
-  assert.ok(profile.includes('updateOwnProfile({ name, phone, companyName })'));
+  assert.ok(profile.includes('updateOwnProfile({'));
+  assert.ok(profile.includes('avatarPreset'));
+  assert.ok(profile.includes('Choose an avatar style'));
   assert.ok(context.includes("fetch('/api/auth/profile'"));
   assert.ok(auth.includes("router.patch('/profile'"));
   assert.ok(auth.includes("'account.profile.updated'"));
