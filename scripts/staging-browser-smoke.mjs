@@ -221,6 +221,57 @@ try {
 
   await context.close();
 
+  // Verify that the mobile focus trap is released when crossing to desktop,
+  // and that focus is moved back to the hamburger when returning to mobile.
+  const breakpointContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+  });
+  const breakpointPage = await breakpointContext.newPage();
+  await breakpointPage.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+  const breakpointSidebar = breakpointPage.locator('#klickkar-primary-sidebar');
+  await breakpointSidebar.waitFor({ state: 'attached', timeout: 20_000 });
+  const breakpointToggle = breakpointPage.locator('button[aria-controls="klickkar-primary-sidebar"]');
+  await breakpointToggle.click();
+  await breakpointPage.waitForFunction(() => document.activeElement?.id === 'klickkar-sidebar-search');
+  await breakpointSidebar.getByRole('button', { name: 'Book Now' }).focus();
+
+  await breakpointPage.setViewportSize({ width: 1440, height: 900 });
+  await breakpointPage.waitForFunction(() => {
+    const sidebar = document.querySelector('#klickkar-primary-sidebar');
+    const toggle = document.querySelector('button[aria-controls="klickkar-primary-sidebar"]');
+    return window.matchMedia('(min-width: 1024px)').matches
+      && sidebar?.getAttribute('aria-hidden') === 'false'
+      && !sidebar.hasAttribute('inert')
+      && toggle?.getAttribute('aria-expanded') === 'false';
+  });
+  await breakpointPage.keyboard.press('Tab');
+  assert.equal(
+    await breakpointPage.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+    'Collapse sidebar navigation',
+    'The mobile focus trap must be released on desktop so Tab can continue to desktop controls.',
+  );
+
+  await breakpointPage.locator('button[aria-label="Collapse sidebar navigation"]').focus();
+  await breakpointPage.setViewportSize({ width: 390, height: 844 });
+  await breakpointPage.waitForFunction(() => {
+    const sidebar = document.querySelector('#klickkar-primary-sidebar');
+    return !window.matchMedia('(min-width: 1024px)').matches
+      && sidebar?.getAttribute('aria-hidden') === 'true'
+      && sidebar.hasAttribute('inert')
+      && document.activeElement?.getAttribute('aria-label') === 'Open navigation menu';
+  });
+  await breakpointToggle.click();
+  await breakpointPage.waitForFunction(() => document.activeElement?.id === 'klickkar-sidebar-search');
+  await breakpointPage.keyboard.press('Escape');
+  assert.equal(
+    await breakpointPage.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+    'Open navigation menu',
+    'Mobile navigation must regain focus after resizing back from desktop.',
+  );
+  await breakpointContext.close();
+  console.log('PASS accessibility: mobile drawer focus behaviour resets correctly across desktop and mobile breakpoints');
+
   const desktopContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const desktop = await desktopContext.newPage();
   const leadSubmissionRequests = [];
