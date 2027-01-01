@@ -466,7 +466,7 @@ export const Navbar: React.FC = () => {
 
       {/* Main Bar with Logo & Customer Navigation */}
       <div className="w-full px-4 sm:px-6 lg:px-4">
-        <div className="flex min-h-20 flex-wrap items-center justify-between gap-2 py-2">
+        <div className="flex min-h-16 flex-wrap items-center justify-between gap-2 py-2">
           {/* Official KlickKar wide logo: larger, legible and aligned to the left edge. */}
           <button
             type="button"
@@ -477,7 +477,7 @@ export const Navbar: React.FC = () => {
             <img
               src={ASSETS.logoWide}
               alt="KlickKar"
-              className="h-14 sm:h-16 w-auto max-w-[280px] object-contain object-left"
+              className="h-[42px] w-auto max-w-[190px] object-contain object-left"
             />
           </button>
 
@@ -528,10 +528,10 @@ export const Navbar: React.FC = () => {
           </nav>
 
           {/* Compact site-wide search is right-aligned beside the primary booking CTA on desktop. */}
-          <div className="order-3 mx-auto w-full max-w-[20rem] min-w-0 md:order-none md:ml-auto md:mx-0 md:w-[clamp(14rem,28vw,20rem)] md:max-w-none md:flex-none md:px-1 lg:px-2">
-            <div ref={siteSearchRef} className="relative mx-auto w-full max-w-[20rem] rounded-lg bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-500 p-px shadow-md shadow-blue-900/10">
+          <div className="order-3 mx-auto h-[42px] w-full max-w-[20rem] min-w-0 md:order-none md:ml-auto md:mx-0 md:w-[clamp(14rem,28vw,20rem)] md:max-w-none md:flex-none md:px-1 lg:px-2">
+            <div ref={siteSearchRef} className="relative mx-auto h-[42px] w-full max-w-[20rem] rounded-lg bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-500 p-px shadow-md shadow-blue-900/10">
           <label htmlFor="klickkar-site-search" className="sr-only">Search services and categories</label>
-          <div className="flex items-center gap-1.5 rounded-[7px] bg-white px-2.5 py-0 focus-within:ring-2 focus-within:ring-cyan-200">
+          <div className="flex h-full items-center gap-1.5 rounded-[7px] bg-white px-2.5 focus-within:ring-2 focus-within:ring-cyan-200">
             <Search className="h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
             <input
               id="klickkar-site-search"
@@ -542,7 +542,7 @@ export const Navbar: React.FC = () => {
               onKeyDown={(event) => { if (event.key === 'Escape') setShowSearchResults(false); }}
               placeholder="Search services or properties..."
               autoComplete="off"
-              className="h-9 min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-800 outline-none placeholder:text-slate-400"
+              className="h-full min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-800 outline-none placeholder:text-slate-400"
               aria-controls="klickkar-search-results"
               aria-expanded={showSearchResults && searchQuery.trim().length > 0}
             />
@@ -598,7 +598,7 @@ export const Navbar: React.FC = () => {
           <div className="hidden md:flex items-center shrink-0 gap-2">
             <button
               onClick={() => setIsBookingModalOpen(true)}
-              className="bg-gradient-to-r from-blue-700 to-blue-600 hover:from-blue-800 hover:to-blue-700 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-md shadow-blue-900/15 hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer"
+              className="inline-flex h-[42px] items-center gap-2 rounded-xl bg-gradient-to-r from-blue-700 to-blue-600 px-3 text-sm font-bold text-white shadow-md shadow-blue-900/15 transition-all hover:from-blue-800 hover:to-blue-700 hover:shadow-lg cursor-pointer"
             >
               <Calendar className="w-4 h-4" />
               <span>Book / Get Quote</span>
