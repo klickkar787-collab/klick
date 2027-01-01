@@ -54,3 +54,16 @@ test('large site search is adjacent to the booking CTA on desktop and full-width
   assert.ok(searchLayout.includes('sm:text-xl'));
   assert.ok(source.includes('flex min-h-24 flex-wrap items-center justify-between gap-3 py-3'));
 });
+
+test('mobile drawer manages keyboard focus and removes closed navigation from the tab order', async () => {
+  const source = await readNavbar();
+
+  assert.ok(source.includes('const sidebarRef = useRef<HTMLElement>(null);'));
+  assert.ok(source.includes("window.matchMedia('(min-width: 1024px)')"));
+  assert.ok(source.includes('aria-hidden={!mobileMenuOpen && !isDesktopViewport}'));
+  assert.ok(source.includes('inert={!mobileMenuOpen && !isDesktopViewport}'));
+  assert.ok(source.includes("event.key !== 'Tab' || !mobileMenuOpen"));
+  assert.ok(source.includes('initialFocus?.focus({ preventScroll: true })'));
+  assert.ok(source.includes('(event.shiftKey ? last : first).focus()'));
+  assert.ok(source.includes('mobileMenuToggleRef.current?.focus()'));
+});
