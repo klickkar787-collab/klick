@@ -1,6 +1,6 @@
 # KlickKar staging configuration and QA handoff
 
-Last reviewed: 2026-12-25  
+Last reviewed: 2027-01-01  
 Scope: development branch and Render staging only. Production is intentionally out of scope.
 
 ## Current release-readiness checkpoint (2027-01-01)
@@ -14,6 +14,15 @@ The current feature branch has a CI-verified, read-only migration-state verifier
 - It reads the existing `schema_migrations` table using the active PostgreSQL `search_path`, then compares repository migration filenames and SHA-256 checksums with recorded versions. It reports pending, changed-checksum, and unknown-applied versions.
 - The verifier is read-only: it does not create the migration table, apply SQL, or insert/update/delete rows. A mismatch exits non-zero and must be investigated before any migration is considered.
 - `bun run db:migrate` is a separate write operation. Do not run it, bootstrap an admin, or change a database until the intended staging branch and the exact operation have explicit owner authorization. Never point staging commands at production.
+
+### Direct Neon staging branch check (2027-01-01 13:15 UTC)
+
+- Project: `klickkar-dev`; branch: `klickkar-staging`; Neon reported the branch state as `ready`.
+- A read-only query against the explicit branch confirmed `current_setting('neon.branch_id', true)` matched `br-misty-mouse-a19uczzs`, database `neondb`, and `schema_migrations` was present in the active search path.
+- The table contains exactly four applied versions: `0001_initial_schema`, `0002_property_listings`, `0003_workflow_metadata`, and `0004_shared_rate_limits`.
+- Each recorded SHA-256 checksum was independently recalculated from the corresponding migration file at the current feature-branch HEAD and matched exactly: **0 pending, 0 checksum mismatches, 0 unknown applied versions**.
+- The inspection used SELECT-only queries; no migrations, schema changes, or data writes were made.
+- **Scope limitation:** this verifies the direct Neon `klickkar-staging` branch only. It does not prove Render's application pool uses that branch. Render's `DATABASE_URL` and `KLICKKAR_EXPECTED_NEON_BRANCH_ID` variable names are present, but their values were not read. The authenticated runtime diagnostic `GET /api/admin/system/database-target` and the official `bun run db:verify` against Render's configured connection remain pending.
 
 ### Optional authenticated staging QA
 
@@ -48,7 +57,7 @@ Production remains out of scope. Do not run migrations or change secret values w
 
 | Variable | Purpose | Required |
 |---|---|---|
-| `DATABASE_URL` | Application PostgreSQL connection; staging must target the Neon development branch | Yes for database-backed routes |
+| `DATABASE_URL` | Application PostgreSQL connection; staging must target the verified `klickkar-staging` Neon branch. The Render runtime target is still pending authenticated confirmation. | Yes for database-backed routes |
 | `NODE_ENV` | Set to `production` on Render so secure session-cookie settings are used | Yes on hosted staging |
 | `DB_POOL_MAX` | PostgreSQL pool size (integer 1–20); invalid or missing values default to 5 | No |
 | `PORT` | Server TCP port (integer 1–65535); invalid or missing values default to 3000 | No |
@@ -77,7 +86,7 @@ Cashfree remains unverified end-to-end until the staging values are checked in R
 - Before running a migration, verify the selected Neon project, branch and database. Never run staging migration commands against production.
 - Do not seed invented service, testimonial, client, property, or gallery content. Admin-approved business data must come from the owner.
 - Historical snapshot (2026-12-20): Neon development branch `br-falling-thunder-a14kjtu7` was READY and application tables were present. This is not current evidence.
-- Current check (2026-12-25): Neon project `klickkar-dev` (`polished-wildflower-63387762`) returned three branches — `production`, `development`, and `test-regression` — and all three currently report `current_state: archived`. No branch was unarchived, no database was modified, and no migration was run. Treat staging database readiness and the Render runtime target as BLOCKED until an authorized project owner restores/provisions the intended staging branch and the admin runtime diagnostic verifies it.
+- Historical check (2026-12-25): Neon project `klickkar-dev` returned `production`, `development`, and `test-regression` as archived. This finding is superseded by the 2027-01-01 direct inspection: a separate `klickkar-staging` branch is now READY. No branch restore was performed in this session.
 - The actual target branch of Render's secret `DATABASE_URL` is not independently verified until the authenticated admin diagnostic `GET /api/admin/system/database-target` returns `status: verified`. The diagnostic compares `current_setting('neon.branch_id', true)` from the application pool against `KLICKKAR_EXPECTED_NEON_BRANCH_ID`; it returns only configured/match booleans and never returns either branch ID or a connection string. Configure the expected branch ID in the Render web service environment. A missing/malformed expected ID, mismatch, or database error fails closed. Do not infer the runtime target from the variable name or expose the `DATABASE_URL` value. A successful direct query to Neon proves the Neon branch is reachable through its connector, not that Render is connected to it.
 
 ## Render health check
