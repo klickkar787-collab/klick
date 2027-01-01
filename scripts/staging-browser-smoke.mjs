@@ -60,8 +60,8 @@ try {
   await servicesButton.click();
   await page.getByRole('heading', { name: 'Services for Projects, Homes & Businesses' }).waitFor({ state: 'visible' });
   assert.equal(
-    await mobileSidebar.getByRole('button', { name: 'Our Services', exact: true }).getAttribute('aria-current'),
-    'page',
+    await mobileSidebar.locator('nav[aria-label="Sidebar navigation"] button[aria-current="page"]').first().innerText(),
+    'Our Services',
     'Mobile sidebar navigation should activate the Our Services page.',
   );
   assert.equal(await mobileSidebar.getAttribute('aria-hidden'), 'true',
