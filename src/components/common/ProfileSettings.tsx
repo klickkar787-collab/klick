@@ -81,7 +81,7 @@ export const ProfileSettings: React.FC = () => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="kk-profile-title"
-            className="my-auto flex translate-y-[1in] max-h-[min(62dvh,26rem)] w-full max-w-sm flex-col overflow-hidden rounded-xl bg-white p-3 shadow-2xl"
+            className="my-auto flex translate-y-[1.5in] max-h-[min(62dvh,26rem)] w-full max-w-sm flex-col overflow-hidden rounded-xl bg-white p-3 shadow-2xl"
           >
             <div className="mb-2 flex shrink-0 items-start justify-between gap-2">
               <div>
