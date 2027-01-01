@@ -32,10 +32,29 @@ try {
 
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
   await page.locator('#root').waitFor({ state: 'attached', timeout: 20_000 });
-  // The mobile sidebar is mounted only after the navigation menu is opened.
-  await page.getByRole('button', { name: 'Open navigation menu' }).click();
   const mobileSidebar = page.locator('#klickkar-primary-sidebar');
   await mobileSidebar.waitFor({ state: 'attached', timeout: 20_000 });
+  assert.equal(await mobileSidebar.getAttribute('aria-hidden'), 'true',
+    'A closed mobile sidebar must be hidden from assistive technology.');
+  assert.equal(await mobileSidebar.evaluate((element) => element.hasAttribute('inert')), true,
+    'A closed mobile sidebar must be removed from the keyboard tab order.');
+
+  await page.getByRole('button', { name: 'Open navigation menu' }).click();
+  await page.waitForFunction(() => document.activeElement?.id === 'klickkar-sidebar-search');
+  assert.equal(await mobileSidebar.getAttribute('aria-hidden'), 'false',
+    'An open mobile sidebar must be exposed to assistive technology.');
+  assert.equal(await mobileSidebar.evaluate((element) => element.hasAttribute('inert')), false,
+    'An open mobile sidebar must allow keyboard interaction.');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.textContent?.trim()),
+    'Book Now',
+    'Shift+Tab from the first mobile drawer control must wrap to the last control.',
+  );
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'klickkar-sidebar-search',
+    'Tab from the last mobile drawer control must wrap to the first control.');
+
   const servicesButton = mobileSidebar.getByRole('button', { name: 'Our Services', exact: true });
   await servicesButton.waitFor({ state: 'visible' });
   await servicesButton.click();
@@ -44,6 +63,15 @@ try {
     await mobileSidebar.getByRole('button', { name: 'Our Services', exact: true }).getAttribute('aria-current'),
     'page',
     'Mobile sidebar navigation should activate the Our Services page.',
+  );
+  assert.equal(await mobileSidebar.getAttribute('aria-hidden'), 'true',
+    'Selecting a mobile destination must hide the closed sidebar from assistive technology.');
+  assert.equal(await mobileSidebar.evaluate((element) => element.hasAttribute('inert')), true,
+    'Selecting a mobile destination must remove the closed sidebar from the tab order.');
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+    'Open navigation menu',
+    'Selecting a mobile destination must return focus to the menu toggle.',
   );
 
   const loginCta = page.getByRole('button', { name: 'Log in to your customer account' });
@@ -57,7 +85,17 @@ try {
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Open navigation menu' }).waitFor({ state: 'visible' });
   assert.equal(await page.getByRole('button', { name: 'Open navigation menu' }).getAttribute('aria-expanded'), 'false');
+  assert.equal(await mobileSidebar.getAttribute('aria-hidden'), 'true');
+  assert.equal(await mobileSidebar.evaluate((element) => element.hasAttribute('inert')), true);
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Open navigation menu',
+    'Escape must close the drawer and restore focus to its toggle.');
 
+  await page.getByRole('button', { name: 'Open navigation menu' }).click();
+  await page.getByRole('button', { name: 'Close navigation overlay' }).click({ position: { x: 300, y: 500 } });
+  assert.equal(await mobileSidebar.getAttribute('aria-hidden'), 'true',
+    'Activating the navigation overlay must close the drawer.');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Open navigation menu',
+    'Closing the navigation overlay must restore focus to its toggle.');
 
   // Stress the mobile-first layouts at a narrow 320px viewport. Exercise the
   // public homepage, service landing page, and property discovery page without
@@ -243,6 +281,10 @@ try {
 
   const sidebar = desktop.locator('#klickkar-primary-sidebar');
   await sidebar.waitFor({ state: 'attached' });
+  assert.equal(await sidebar.getAttribute('aria-hidden'), 'false',
+    'The desktop sidebar must remain exposed when the mobile drawer is closed.');
+  assert.equal(await sidebar.evaluate((element) => element.hasAttribute('inert')), false,
+    'The desktop sidebar must remain keyboard-accessible when the mobile drawer is closed.');
 
   const collapseButton = desktop.getByRole('button', { name: 'Collapse sidebar navigation' });
   await collapseButton.waitFor({ state: 'visible' });
