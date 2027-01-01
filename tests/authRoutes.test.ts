@@ -977,6 +977,7 @@ test('profile update rejects unknown fields, invalid field types and untrusted o
       { name: 42 },
       { phone: null },
       { companyName: false },
+      { phone: '1234567890' },
       {},
     ];
     for (const body of invalidPayloads) {
@@ -1044,4 +1045,52 @@ test('profile update requires a live session and refuses administrator self-serv
     assert.equal(adminResponse.status, 403);
     assert.equal(sessionQueries, 1);
   }, '127.0.0.14', pool);
+});
+
+
+test('provider accounts can update their own contact profile through the same authenticated route', async () => {
+  const providerUser = {
+    id: 'd23e4567-e89b-42d3-a456-426614174012',
+    email: 'provider-profile@example.test',
+    full_name: 'Provider Before',
+    phone: '+919876543210',
+    company_name: null,
+    role: 'provider',
+    status: 'active',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const client = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [providerUser], rowCount: 1 };
+      if (sql.includes('UPDATE user_accounts')) {
+        return { rows: [{ ...providerUser, full_name: 'Provider After' }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('INSERT INTO rate_limit_counters')
+      ? { rows: [{ hit_count: 1 }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+
+  await withAuthServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=provider-profile-session`,
+      },
+      body: JSON.stringify({ name: 'Provider After' }),
+    });
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.user.name, 'Provider After');
+    assert.equal(payload.user.role, 'provider');
+    assert.equal(payload.user.email, providerUser.email);
+  }, '127.0.0.15', pool);
 });
