@@ -1130,6 +1130,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateOwnProfile = async (profile: { name: string; phone: string; companyName?: string }): Promise<UserAccount> => {
     const editingUserId = currentUser?.id;
+    const editingAuthVersion = authStateVersionRef.current;
     if (!editingUserId || (currentUser?.role !== 'customer' && currentUser?.role !== 'provider')) {
       throw new Error('Only signed-in customer and provider accounts can edit their profile.');
     }
@@ -1143,7 +1144,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!response.ok || !payload?.user) {
       throw new Error(payload?.error || 'Unable to update profile.');
     }
-    if (authStateVersionRef.current < 0 || currentUser?.id !== editingUserId) {
+    if (authStateVersionRef.current !== editingAuthVersion) {
       throw new Error('Account changed while the profile was being saved. Please refresh and try again.');
     }
     const updatedUser: UserAccount = { ...payload.user, password: '' };
