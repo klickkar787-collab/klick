@@ -100,6 +100,7 @@ interface AppContextType {
   users: UserAccount[];
   login: (email: string, password: string, requiredRole?: UserRole) => Promise<{ success: boolean; message?: string; user?: UserAccount }>;
   logout: () => Promise<void>;
+  updateOwnProfile: (profile: { name: string; phone: string; companyName?: string }) => Promise<UserAccount>;
   registerCustomer: (data: {
     name: string;
     email: string;
@@ -1125,6 +1126,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       return { success: false, message: 'Unable to reach the authentication service. Please try again.' };
     }
+  };
+
+  const updateOwnProfile = async (profile: { name: string; phone: string; companyName?: string }): Promise<UserAccount> => {
+    const editingUserId = currentUser?.id;
+    if (!editingUserId || (currentUser?.role !== 'customer' && currentUser?.role !== 'provider')) {
+      throw new Error('Only signed-in customer and provider accounts can edit their profile.');
+    }
+    const response = await fetch('/api/auth/profile', {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(profile),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload?.user) {
+      throw new Error(payload?.error || 'Unable to update profile.');
+    }
+    if (authStateVersionRef.current < 0 || currentUser?.id !== editingUserId) {
+      throw new Error('Account changed while the profile was being saved. Please refresh and try again.');
+    }
+    const updatedUser: UserAccount = { ...payload.user, password: '' };
+    setCurrentUser((previous) => previous?.id === editingUserId ? updatedUser : previous);
+    setUsers((previous) => previous.map((item) => item.id === editingUserId ? updatedUser : item));
+    return updatedUser;
   };
 
   const logout = async () => {
@@ -2430,6 +2455,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         users,
         login,
         logout,
+        updateOwnProfile,
         registerCustomer,
         addUser,
         updateUserStatus,
