@@ -92,6 +92,13 @@ jobs:
               process.exit(1);
             }
           '
+      - name: Upload audited npm lockfile for Render reproducibility
+        uses: actions/upload-artifact@v6
+        with:
+          name: npm-lockfile-${{ github.run_id }}
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 1
 
   commit-lockfile:
     needs: verify
