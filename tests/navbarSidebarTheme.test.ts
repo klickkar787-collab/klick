@@ -22,12 +22,12 @@ test('desktop sidebar uses branded navy accordion with full-width aligned catego
 test('KlickKar header uses the wide logo, branded search field and aligned booking action', async () => {
   const source = await readNavbar();
   assert.ok(source.includes('src={ASSETS.logoWide}'));
-  assert.ok(source.includes('h-14 sm:h-16 w-auto max-w-[280px]'));
-  assert.ok(source.includes('max-w-[20rem] rounded-lg bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-500'));
-  assert.ok(source.includes('max-w-[20rem]'));
-  assert.ok(source.includes('md:w-[clamp(14rem,28vw,20rem)]'));
+  assert.ok(source.includes('h-[38px] w-auto max-w-[176px]'));
+  assert.ok(source.includes('h-[38px] w-full max-w-[19rem] rounded-lg bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-500'));
+  assert.ok(source.includes('max-w-[19rem]'));
+  assert.ok(source.includes('md:w-[clamp(13rem,26vw,19rem)]'));
   assert.ok(source.includes('md:ml-auto'), 'site search should sit beside the booking CTA on desktop');
-  assert.ok(source.includes('h-9 min-w-0 flex-1'));
+  assert.ok(source.includes('h-full min-w-0 flex-1'));
   assert.ok(source.includes('Search services or properties...'));
   assert.ok(source.includes('Book / Get Quote'));
   assert.ok(source.includes('bg-gradient-to-r from-blue-700 to-blue-600 hover:from-blue-800 hover:to-blue-700'));

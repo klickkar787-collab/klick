@@ -48,16 +48,16 @@ test('compact site search is capped in width on desktop and mobile', async () =>
   assert.ok(searchIndex >= 0 && bookingIndex > searchIndex, 'search must appear before the booking CTA in the main bar');
   assert.ok(searchLayout.includes('md:flex-none'));
   assert.ok(searchLayout.includes('md:ml-auto'), 'search should align beside the booking CTA at the right edge on desktop');
-  assert.ok(searchLayout.includes('md:w-[clamp(14rem,28vw,20rem)]'));
-  assert.ok(searchLayout.includes('max-w-[20rem]'));
-  assert.ok(searchLayout.includes('order-3 mx-auto w-full'));
-  assert.ok(searchLayout.includes('h-9'));
+  assert.ok(searchLayout.includes('md:w-[clamp(13rem,26vw,19rem)]'));
+  assert.ok(searchLayout.includes('max-w-[19rem]'));
+  assert.ok(searchLayout.includes('order-3 mx-auto h-[38px] w-full'));
+  assert.ok(searchLayout.includes('h-[38px]'));
   assert.ok(searchLayout.includes('text-sm font-medium'));
   assert.ok(searchLayout.includes('h-4 w-4 shrink-0'));
   assert.ok(!searchLayout.includes('md:flex-1'));
   assert.ok(!searchLayout.includes('lg:min-w-[420px]'));
-  assert.ok(source.includes('flex min-h-20 flex-wrap items-center justify-between gap-2 py-2'));
-  assert.ok(source.includes('className="h-14 sm:h-16 w-auto max-w-[280px] object-contain object-left"'));
+  assert.ok(source.includes('flex min-h-14 flex-wrap items-center justify-between gap-1.5 py-1'));
+  assert.ok(source.includes('className="h-[38px] w-auto max-w-[176px] object-contain object-left"'));
 });
 
 test('mobile drawer manages keyboard focus and removes closed navigation from the tab order', async () => {

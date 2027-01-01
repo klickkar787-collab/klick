@@ -64,10 +64,10 @@ test('customer and provider portals expose the shared authenticated profile edit
   assert.ok(profile.includes('updateOwnProfile({'));
   assert.ok(profile.includes('avatarPreset'));
   assert.ok(profile.includes('Choose an avatar style'));
-  assert.ok(profile.includes('max-h-[68dvh]'));
-  assert.ok(profile.includes('max-w-md'));
-  assert.ok(profile.includes('space-y-3 overflow-y-auto overscroll-contain'));
-  assert.ok(profile.includes('h-12 w-12 rounded-full object-cover'));
+  assert.ok(profile.includes('max-h-[min(62dvh,26rem)]'));
+  assert.ok(profile.includes('max-w-sm'));
+  assert.ok(profile.includes('space-y-2 overflow-y-auto overscroll-contain'));
+  assert.ok(profile.includes('h-9 w-9 rounded-full object-cover'));
   assert.ok(profile.includes('shrink-0 flex-col-reverse'));
   assert.ok(context.includes("fetch('/api/auth/profile'"));
   assert.ok(auth.includes("router.patch('/profile'"));
