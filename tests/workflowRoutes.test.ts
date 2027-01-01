@@ -317,6 +317,7 @@ test('payment idempotency replay must match invoice, amount, payment mode and tr
     transactionReference: 'UTR-12345',
   };
   assert.equal(isSamePaymentRequest(existing, input), true);
+  assert.equal(isSamePaymentRequest(existing, { ...input, transactionReference: 'utr-12345' }), true);
   assert.equal(isSamePaymentRequest(existing, { ...input, amount: 501 }), false);
   assert.equal(isSamePaymentRequest(existing, { ...input, paymentMode: 'NEFT' }), false);
   assert.equal(isSamePaymentRequest(existing, { ...input, transactionReference: 'UTR-OTHER' }), false);

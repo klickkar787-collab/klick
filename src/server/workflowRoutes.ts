@@ -269,7 +269,7 @@ export function isSamePaymentRequest(
   return existing.invoice_id === input.invoiceId
     && Number(existing.amount) === input.amount
     && existing.payment_mode === input.paymentMode
-    && String(existing.transaction_reference ?? '') === input.transactionReference;
+    && String(existing.transaction_reference ?? '').toLowerCase() === input.transactionReference.toLowerCase();
 }
 
 export function parsePaymentInput(value: unknown): {
