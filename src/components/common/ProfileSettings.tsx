@@ -74,33 +74,33 @@ export const ProfileSettings: React.FC = () => {
         Edit Profile
       </button>
       {open && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-2 sm:p-4" role="presentation" onMouseDown={(event) => {
+        <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-2" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !saving) setOpen(false);
         }}>
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="kk-profile-title"
-            className="my-auto flex max-h-[68dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white p-3 shadow-2xl sm:max-h-[min(68dvh,32rem)] sm:p-4"
+            className="my-auto flex max-h-[min(62dvh,26rem)] w-full max-w-sm flex-col overflow-hidden rounded-xl bg-white p-3 shadow-2xl"
           >
-            <div className="mb-3 flex shrink-0 items-start justify-between gap-3">
+            <div className="mb-2 flex shrink-0 items-start justify-between gap-2">
               <div>
-                <h2 id="kk-profile-title" className="text-lg font-black text-slate-900">Profile Settings</h2>
-                <p className="mt-0.5 text-xs text-slate-500">Update your account details and avatar.</p>
+                <h2 id="kk-profile-title" className="text-base font-black text-slate-900">Profile Settings</h2>
+                <p className="text-[11px] text-slate-500">Update your account details and avatar.</p>
               </div>
               <button type="button" aria-label="Close profile settings" disabled={saving} onClick={() => setOpen(false)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50">
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col"> 
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1">
+            <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1">
               <div>
                 <label htmlFor="kk-profile-name" className="mb-1 block text-xs font-semibold text-slate-700">Full name</label>
                 <input id="kk-profile-name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={160} autoComplete="name" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
               </div>
               <div>
-                <label htmlFor="kk-profile-email" className="mb-1.5 block text-sm font-semibold text-slate-700">Login email</label>
-                <input id="kk-profile-email" value={currentUser.email} readOnly aria-readonly="true" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500" />
+                <label htmlFor="kk-profile-email" className="mb-1 block text-xs font-semibold text-slate-700">Login email</label>
+                <input id="kk-profile-email" value={currentUser.email} readOnly aria-readonly="true" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm text-slate-500" />
                 <p className="mt-1 text-xs text-slate-500">Email changes are handled through account verification.</p>
               </div>
               <div>
@@ -113,9 +113,9 @@ export const ProfileSettings: React.FC = () => {
               </div>
 
               <fieldset>
-                <legend className="mb-2 text-sm font-semibold text-slate-700">Choose an avatar style</legend>
-                <p className="mb-3 text-xs text-slate-500">This changes only the illustration, not your gender or account details.</p>
-                <div className="grid grid-cols-3 gap-2">
+                <legend className="mb-1 text-xs font-semibold text-slate-700">Choose an avatar style</legend>
+                <p className="mb-1.5 text-[11px] text-slate-500">This changes only the illustration, not your gender or account details.</p>
+                <div className="grid grid-cols-3 gap-1.5">
                   {AVATAR_OPTIONS.map((option) => (
                     <button
                       key={option.value}
@@ -123,29 +123,29 @@ export const ProfileSettings: React.FC = () => {
                       disabled={saving}
                       aria-pressed={avatarPreset === option.value}
                       onClick={() => setAvatarPreset(option.value)}
-                      className={`rounded-xl border p-1.5 text-center transition focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60 ${avatarPreset === option.value ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600' : 'border-slate-200 hover:border-slate-400'}`}
+                      className={`rounded-lg border p-1 text-center transition focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60 ${avatarPreset === option.value ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600' : 'border-slate-200 hover:border-slate-400'}`}
                     >
-                      <img src={avatarAsset(option.value)} alt="" className="mx-auto mb-1 h-12 w-12 rounded-full object-cover" />
+                      <img src={avatarAsset(option.value)} alt="" className="mx-auto mb-0.5 h-9 w-9 rounded-full object-cover" />
                       <span className="block text-xs font-bold text-slate-800">{option.label}</span>
-                      <span className="mt-0.5 block text-[10px] leading-snug text-slate-500">{option.description}</span>
+                      
                       {avatarPreset === option.value && <span className="mt-1 block text-[10px] font-bold text-blue-700">Selected</span>}
                     </button>
                   ))}
                 </div>
               </fieldset>
 
-              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+              <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                   <Camera className="h-4 w-4" />
                   Use your own photo
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500">Photo upload is not enabled yet because secure persistent profile-image storage is not configured. Your selected avatar works without uploading a photo.</p>
+                <p className="mt-0.5 text-[10px] leading-snug text-slate-500">Photo upload is not enabled yet because secure persistent profile-image storage is not configured. Your selected avatar works without uploading a photo.</p>
               </div>
 
               {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
               {success && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{success}</p>}
               </div>
-              <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 bg-white pt-3 sm:flex-row sm:justify-end">
+              <div className="flex shrink-0 flex-row justify-end gap-2 border-t border-slate-100 bg-white pt-2">
                 <button type="button" disabled={saving} onClick={() => setOpen(false)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Close</button>
                 <button type="submit" disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">
                   <Save className="h-4 w-4" /> {saving ? 'Saving…' : 'Save Profile'}
