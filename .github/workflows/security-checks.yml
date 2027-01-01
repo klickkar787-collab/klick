@@ -59,8 +59,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      # Render currently resolves package.json with npm rather than the Bun lockfile.
-      # Generate a temporary npm lockfile on this runner to report that exact graph.
+      # Render uses npm install, so keep a separately audited npm lockfile committed.
+      # The frozen Bun lockfile remains the CI verification dependency graph.
       - name: Resolve npm dependency graph without running install scripts
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Report npm registry security advisories
