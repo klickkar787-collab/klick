@@ -46,3 +46,23 @@ test('login and footer visual hooks retain auth handlers and official data bindi
   assert.ok(styles.includes('@media (max-width: 640px)'));
   assert.ok(styles.includes('@media (prefers-reduced-motion: reduce)'));
 });
+
+
+test('customer and provider portals expose the shared authenticated profile editor', () => {
+  const customer = read('../src/components/customer/CustomerPortal.tsx');
+  const provider = read('../src/components/provider/ProviderPortal.tsx');
+  const profile = read('../src/components/common/ProfileSettings.tsx');
+  const context = read('../src/context/AppContext.tsx');
+  const auth = read('../src/server/authRoutes.ts');
+
+  assert.ok(customer.includes("import { ProfileSettings } from '../common/ProfileSettings'"));
+  assert.ok(provider.includes("import { ProfileSettings } from '../common/ProfileSettings'"));
+  assert.ok(profile.includes('aria-modal="true"'));
+  assert.ok(profile.includes('aria-labelledby="kk-profile-title"'));
+  assert.ok(profile.includes('currentUser.email'));
+  assert.ok(profile.includes('Save Profile'));
+  assert.ok(profile.includes('updateOwnProfile({ name, phone, companyName })'));
+  assert.ok(context.includes("fetch('/api/auth/profile'"));
+  assert.ok(auth.includes("router.patch('/profile'"));
+  assert.ok(auth.includes("'account.profile.updated'"));
+});
