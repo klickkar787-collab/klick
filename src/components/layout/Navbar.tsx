@@ -70,8 +70,8 @@ export const Navbar: React.FC = () => {
       if (!portalDropdownRef.current?.contains(event.target)) setShowPortalDropdown(false);
     };
 
-    document.addEventListener('pointerdown', handleOutsidePointerDown);
-    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
   }, [showSearchResults, showPortalDropdown]);
 
   useEffect(() => {

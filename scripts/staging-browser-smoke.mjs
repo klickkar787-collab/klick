@@ -364,6 +364,7 @@ try {
   const portalLogin = desktop.getByRole('button', { name: 'Portal Login' });
   await portalLogin.click();
   await desktop.getByRole('button', { name: 'Admin Control Panel' }).waitFor({ state: 'visible' });
+  await desktop.waitForTimeout(100);
   await desktop.getByRole('button', { name: 'KlickKar home' }).click();
   await desktop.getByRole('button', { name: 'Admin Control Panel' }).waitFor({ state: 'detached' });
   console.log('PASS header navigation: Portal Login dropdown closes on outside pointer');
@@ -372,6 +373,7 @@ try {
   await siteSearch.fill('KlickKar Property');
   const outsideSearchSuggestions = desktop.getByRole('region', { name: 'Search suggestions' });
   await outsideSearchSuggestions.waitFor({ state: 'visible' });
+  await desktop.waitForTimeout(100);
   await desktop.getByRole('button', { name: 'KlickKar home' }).click();
   await outsideSearchSuggestions.waitFor({ state: 'detached' });
   console.log('PASS global search: suggestions close on outside pointer');
