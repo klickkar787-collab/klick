@@ -81,6 +81,8 @@ try {
   await narrowPage.getByRole('heading', { name: 'Services for Projects, Homes & Businesses' }).waitFor({ state: 'visible' });
   await assertNoHorizontalOverflow(narrowPage, '320px Our Services page');
 
+  // The selected route closes the mobile drawer; reopen it before the next navigation.
+  await narrowPage.getByRole('button', { name: 'Open navigation menu' }).click();
   await narrowSidebar.getByRole('button', { name: 'KlickKar Property', exact: true }).click();
   await narrowPage.getByRole('heading', { name: 'Properties for Sale' }).waitFor({ state: 'visible' });
   await assertNoHorizontalOverflow(narrowPage, '320px property discovery page');
