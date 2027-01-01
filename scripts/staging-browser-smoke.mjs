@@ -497,9 +497,9 @@ try {
   await propertySort.selectOption('title-a-z');
   sortedTitles = await desktop.locator('.kk-property-card h2').allTextContents();
   assert.deepEqual(sortedTitles, [
-    'Browser QA Residential Listing',
     'Browser QA Listing 2',
     'Browser QA Listing 10',
+    'Browser QA Residential Listing',
   ], 'Title sorting must use natural numeric order for synthetic listing titles.');
   await propertySort.selectOption('default');
   sortedTitles = await desktop.locator('.kk-property-card h2').allTextContents();
