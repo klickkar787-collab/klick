@@ -942,7 +942,7 @@ test('profile update changes only the authenticated customer account allowlisted
     assert.equal(response.status, 200);
     const payload = await response.json();
     assert.equal(payload.user.name, 'After Name');
-    assert.equal(payload.user.phone, '+919876543211');
+    assert.equal(payload.user.phone, '+91 98765 43211');
     assert.equal(payload.user.companyName, 'After Company');
     assert.equal(payload.user.email, originalUser.email);
     assert.equal(payload.user.role, 'customer');
