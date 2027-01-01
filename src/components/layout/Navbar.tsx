@@ -412,7 +412,11 @@ export const Navbar: React.FC = () => {
             ) : (
               <div ref={portalDropdownRef} className="relative">
                 <button
+                  type="button"
                   onClick={() => setShowPortalDropdown(!showPortalDropdown)}
+                  aria-haspopup="true"
+                  aria-expanded={showPortalDropdown}
+                  aria-controls="klickkar-portal-login-menu"
                   className="bg-blue-700 hover:bg-blue-600 text-white px-2.5 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
                 >
                   <KeyRound className="w-3 h-3" />
@@ -421,7 +425,7 @@ export const Navbar: React.FC = () => {
                 </button>
 
                 {showPortalDropdown && (
-                  <div className="absolute right-0 mt-1.5 w-48 bg-white text-slate-800 rounded-xl shadow-2xl border border-slate-200 p-1.5 z-50 text-xs animate-fade-in">
+                  <div id="klickkar-portal-login-menu" role="group" aria-label="Portal login options" className="absolute right-0 mt-1.5 w-48 bg-white text-slate-800 rounded-xl shadow-2xl border border-slate-200 p-1.5 z-50 text-xs animate-fade-in">
                     <button
                       onClick={() => {
                         setShowPortalDropdown(false);
