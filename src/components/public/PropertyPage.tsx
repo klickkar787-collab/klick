@@ -310,9 +310,9 @@ export const PropertyPage: React.FC = () => {
         <div role="dialog" aria-modal="true" aria-labelledby="property-enquiry-title" aria-describedby="property-enquiry-description" className="fixed inset-0 z-[95] bg-slate-950/70 p-4 overflow-y-auto flex items-center justify-center">
           <div ref={enquiryDialogRef} tabIndex={-1} className="kk-property-dialog kk-property-enquiry-dialog bg-white rounded-2xl w-full max-w-lg p-5 sm:p-7">
             <div className="flex justify-between items-center gap-3 mb-4"><h2 id="property-enquiry-title" className="text-lg font-black">Property Enquiry</h2><button type="button" aria-label="Close property enquiry" onClick={() => !submitting && setEnquiry(null)} disabled={submitting} className="text-slate-500 font-bold disabled:opacity-50">Close</button></div>
+            <p id="property-enquiry-description" className="text-xs text-slate-500">{enquiry.title} · {enquiry.location}</p>
             {success ? <div role="status" aria-live="polite" className="p-5 bg-emerald-50 text-emerald-800 rounded-xl text-sm font-semibold">Thank you. Aapki enquiry website par record ho gayi hai. KlickKar team ise Admin enquiry panel mein review kar sakti hai.</div> : (
               <form onSubmit={submitEnquiry} className="space-y-3">
-                <p id="property-enquiry-description" className="text-xs text-slate-500">{enquiry.title} · {enquiry.location}</p>
                 <label className="block text-xs font-bold">Name *
                   <input required autoComplete="name" maxLength={120} value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full border rounded-lg p-3 font-normal" />
                 </label>
