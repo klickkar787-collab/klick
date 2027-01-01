@@ -525,7 +525,7 @@ export const CustomerPortal: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
                   <div className="text-right">
                     <div className="text-[11px] text-slate-400 font-bold uppercase">Invoice Total</div>
                     <div className="text-lg font-black text-blue-700">{formatINR(inv.grandTotal)}</div>
