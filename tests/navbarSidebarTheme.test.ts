@@ -22,8 +22,8 @@ test('desktop sidebar uses branded navy accordion with full-width aligned catego
 test('KlickKar header uses the wide logo, branded search field and aligned booking action', async () => {
   const source = await readNavbar();
   assert.ok(source.includes('src={ASSETS.logoWide}'));
-  assert.ok(source.includes('h-16 sm:h-20 w-auto max-w-[320px]'));
-  assert.ok(source.includes('max-w-5xl rounded-2xl bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-500'));
+  assert.ok(source.includes('h-14 sm:h-16 w-auto max-w-[280px]'));
+  assert.ok(source.includes('max-w-5xl rounded-xl bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-500'));
   assert.ok(source.includes('md:min-w-[300px]'));
   assert.ok(source.includes('lg:min-w-[420px]'));
   assert.ok(source.includes('Book / Get Quote'));

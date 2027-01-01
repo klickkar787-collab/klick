@@ -43,7 +43,7 @@ test('large site search is adjacent to the booking CTA on desktop and full-width
   const source = await readNavbar();
   const searchIndex = source.indexOf('id="klickkar-site-search"');
   const bookingIndex = source.indexOf('Book / Get Quote');
-  const searchLayout = source.slice(source.lastIndexOf('Large site-wide search', searchIndex), bookingIndex);
+  const searchLayout = source.slice(source.lastIndexOf('Compact site-wide search', searchIndex), bookingIndex);
 
   assert.ok(searchIndex >= 0 && bookingIndex > searchIndex, 'search must appear before the booking CTA in the main bar');
   assert.ok(searchLayout.includes('md:flex-1'));
