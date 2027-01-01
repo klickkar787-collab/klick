@@ -49,26 +49,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  bun-lockfile-candidate:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - uses: oven-sh/setup-bun@v2
-      - name: Generate candidate lockfile for the dependency update
-        run: bun install --lockfile-only
-      - name: Upload candidate Bun lockfile
-        uses: actions/upload-artifact@v6
-        with:
-          name: bun-lockfile-candidate-${{ github.run_id }}
-          path: bun.lock
-          if-no-files-found: error
-          retention-days: 1
-
   npm-audit-report:
     runs-on: ubuntu-latest
     permissions:
@@ -88,7 +68,12 @@ jobs:
           node -e '
             const report = require("./npm-audit.json");
             const vulnerabilities = report.vulnerabilities || {};
-            console.log("npm audit summary:", JSON.stringify(report.metadata?.vulnerabilities || report.error || {}));
+            const counts = report.metadata?.vulnerabilities;
+            if (!counts) {
+              console.error("npm audit did not return vulnerability metadata:", JSON.stringify(report.error || report));
+              process.exit(2);
+            }
+            console.log("npm audit summary:", JSON.stringify(counts));
             for (const [name, item] of Object.entries(vulnerabilities)) {
               const via = (item.via || []).map((entry) => typeof entry === "string"
                 ? entry
@@ -101,6 +86,10 @@ jobs:
                 fixAvailable: item.fixAvailable,
                 via
               }));
+            }
+            if ((counts.high || 0) > 0 || (counts.critical || 0) > 0) {
+              console.error("High or critical npm dependency vulnerabilities must be fixed before this check can pass.");
+              process.exit(1);
             }
           '
 
