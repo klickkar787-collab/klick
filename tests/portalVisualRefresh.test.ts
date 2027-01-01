@@ -69,7 +69,7 @@ test('customer and provider portals expose the shared authenticated profile edit
   assert.ok(profile.includes('space-y-2 overflow-y-auto overscroll-contain'));
   assert.ok(profile.includes('h-9 w-9 rounded-full object-cover'));
   assert.ok(profile.includes('flex shrink-0 flex-row'));
-  assert.ok(profile.includes('translate-y-[1.5in]'));
+  assert.ok(profile.includes('translate-y-[0.5in]'));
   assert.ok(context.includes("fetch('/api/auth/profile'"));
   assert.ok(auth.includes("router.patch('/profile'"));
   assert.ok(auth.includes("'account.profile.updated'"));
