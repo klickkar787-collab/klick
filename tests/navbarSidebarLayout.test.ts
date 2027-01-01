@@ -50,9 +50,11 @@ test('large site search is adjacent to the booking CTA on desktop and full-width
   assert.ok(searchLayout.includes('md:min-w-[300px]'));
   assert.ok(searchLayout.includes('lg:min-w-[420px]'));
   assert.ok(searchLayout.includes('order-3 w-full'));
-  assert.ok(searchLayout.includes('h-16'));
-  assert.ok(searchLayout.includes('sm:text-xl'));
-  assert.ok(source.includes('flex min-h-24 flex-wrap items-center justify-between gap-3 py-3'));
+  assert.ok(searchLayout.includes('h-11'));
+  assert.ok(searchLayout.includes('text-base font-medium'));
+  assert.ok(searchLayout.includes('h-5 w-5 shrink-0'));
+  assert.ok(source.includes('flex min-h-20 flex-wrap items-center justify-between gap-2 py-2'));
+  assert.ok(source.includes('className="h-14 sm:h-16 w-auto max-w-[280px] object-contain object-left"'));
 });
 
 test('mobile drawer manages keyboard focus and removes closed navigation from the tab order', async () => {
