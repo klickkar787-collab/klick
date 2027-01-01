@@ -31,14 +31,17 @@ jobs:
         with:
           node-version: 24
       - uses: oven-sh/setup-bun@v2
-      - name: Regenerate Bun lockfile
-        run: bun install --lockfile-only
-      - name: Verify frozen dependency installation
+      - name: Verify committed Bun lockfile
         run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run test
       - run: bun run build
-      - name: Upload verified Bun lockfile
+      # Refresh only after all validation has used the committed frozen lockfile.
+      # The narrowly scoped lockfile job below may commit this artifact on its
+      # designated trusted maintenance branch; PR verification never tests it.
+      - name: Refresh Bun lockfile after verification
+        run: bun install --lockfile-only
+      - name: Upload refreshed Bun lockfile
         uses: actions/upload-artifact@v6
         with:
           name: bun-lockfile-${{ github.run_id }}
