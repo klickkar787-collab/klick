@@ -251,7 +251,7 @@ test('managed page content preserves paragraph and bullet-list order', () => {
         'Middle paragraph',
         '- Third bullet',
         'Final paragraph',
-      ].join('\\n'),
+      ].join('\n'),
       blocks: [],
     },
   }));
