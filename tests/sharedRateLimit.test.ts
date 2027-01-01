@@ -58,8 +58,8 @@ test('successful login reset deletes only the active bucket for the client', asy
   await clearSharedRateLimit(pool, requestFor('203.0.113.14'), 'auth:login', 15 * 60 * 1000);
   assert.equal(statements.length, 1);
   assert.match(statements[0], /DELETE FROM rate_limit_counters/);
-  assert.match(statements[0], /rate_limit_counters\\.bucket = \\$1/);
-  assert.match(statements[0], /rate_limit_counters\\.window_started_at = active_window\\.window_started_at/);
+  assert.match(statements[0], /rate_limit_counters\.bucket = \\$1/);
+  assert.match(statements[0], /rate_limit_counters\.window_started_at = active_window\.window_started_at/);
 });
 
 test('failed login counter reset is non-blocking and logs only the error class', async () => {
