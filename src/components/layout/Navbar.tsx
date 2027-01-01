@@ -48,26 +48,79 @@ export const Navbar: React.FC = () => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarSearchQuery, setSidebarSearchQuery] = useState('');
   const mobileMenuToggleRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const [isDesktopViewport, setIsDesktopViewport] = useState(
+    () => typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(min-width: 1024px)').matches,
+  );
   const [showPortalDropdown, setShowPortalDropdown] = useState(false);
   const [openCategoryDropdown, setOpenCategoryDropdown] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchResults, setShowSearchResults] = useState(false);
 
   useEffect(() => {
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-
-      if (mobileMenuOpen) {
-        setMobileMenuOpen(false);
-        mobileMenuToggleRef.current?.focus();
-      }
-      setOpenCategoryDropdown(null);
-      setShowPortalDropdown(false);
-      setShowSearchResults(false);
+    const desktopMedia = window.matchMedia('(min-width: 1024px)');
+    const syncDesktopViewport = (event?: MediaQueryListEvent) => {
+      setIsDesktopViewport(event ? event.matches : desktopMedia.matches);
     };
 
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
+    syncDesktopViewport();
+    desktopMedia.addEventListener('change', syncDesktopViewport);
+    return () => desktopMedia.removeEventListener('change', syncDesktopViewport);
+  }, []);
+
+  useEffect(() => {
+    const handleKeyboardNavigation = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (mobileMenuOpen) {
+          setMobileMenuOpen(false);
+          mobileMenuToggleRef.current?.focus();
+        }
+        setOpenCategoryDropdown(null);
+        setShowPortalDropdown(false);
+        setShowSearchResults(false);
+        return;
+      }
+
+      if (event.key !== 'Tab' || !mobileMenuOpen) return;
+
+      const sidebar = sidebarRef.current;
+      if (!sidebar) return;
+
+      const focusableElements = Array.from(sidebar.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+      )).filter((element) => element.getClientRects().length > 0);
+
+      if (focusableElements.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusableElements[0];
+      const last = focusableElements[focusableElements.length - 1];
+      const activeElement = document.activeElement;
+
+      if (!sidebar.contains(activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyboardNavigation);
+
+    if (mobileMenuOpen) {
+      const initialFocus = sidebarRef.current?.querySelector<HTMLElement>('#klickkar-sidebar-search');
+      initialFocus?.focus({ preventScroll: true });
+    }
+
+    return () => document.removeEventListener('keydown', handleKeyboardNavigation);
   }, [mobileMenuOpen]);
 
   // Main navigation follows the approved KlickKar information architecture.
@@ -678,10 +731,13 @@ export const Navbar: React.FC = () => {
       {/* Responsive left sidebar: mobile drawer + collapsible desktop rail. */}
       {activeNav !== 'portal' && activeNav !== 'customer-portal' && (
         <>
-        {mobileMenuOpen && <button type="button" aria-label="Close navigation overlay" onClick={() => setMobileMenuOpen(false)} className="fixed inset-0 z-[65] bg-slate-950/55 backdrop-blur-[1px] lg:hidden" />}
+        {mobileMenuOpen && <button type="button" aria-label="Close navigation overlay" onClick={() => { setMobileMenuOpen(false); mobileMenuToggleRef.current?.focus(); }} className="fixed inset-0 z-[65] bg-slate-950/55 backdrop-blur-[1px] lg:hidden" />}
         <aside
+          ref={sidebarRef}
           id="klickkar-primary-sidebar"
           aria-label="Primary sidebar navigation"
+          aria-hidden={!mobileMenuOpen && !isDesktopViewport}
+          inert={!mobileMenuOpen && !isDesktopViewport}
           className={"fixed left-0 top-0 z-[70] flex h-dvh w-64 flex-col max-w-[88vw] overflow-y-auto overscroll-contain border-r border-slate-800 bg-slate-950 px-3 py-5 shadow-[8px_0_24px_rgba(15,23,42,0.22)] transition-[width,transform] duration-200 " + (sidebarCollapsed ? "lg:w-20 " : "lg:w-64 ") + (mobileMenuOpen ? "translate-x-0 " : "-translate-x-full lg:translate-x-0 ") + "lg:top-[13.5rem] lg:z-30 lg:h-[calc(100dvh-13.5rem)]"}
         >
           <div className={"mb-4 rounded-xl border border-slate-800 bg-slate-900 px-3 py-3 " + (sidebarCollapsed ? "lg:flex lg:justify-center lg:px-1" : "")}>
