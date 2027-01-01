@@ -3,6 +3,33 @@
 Last reviewed: 2026-12-25  
 Scope: development branch and Render staging only. Production is intentionally out of scope.
 
+## Current release-readiness checkpoint (2027-01-01)
+
+The current feature branch has a CI-verified, read-only migration-state verifier and an optional authenticated staging smoke harness. This section supersedes older dated status snapshots below where they conflict; historical notes remain for audit context.
+
+### Read-only migration-state verification
+
+- Run `bun run db:verify` (or `npm run db:verify`) only from an authorized operator environment after the staging Neon branch has been restored/provisioned and independently confirmed.
+- The verifier prefers `DATABASE_URL_DIRECT`, falls back to `DATABASE_URL`, and requires `KLICKKAR_EXPECTED_NEON_BRANCH_ID`. It checks the connected Neon branch identity before reading migration state.
+- It reads the existing `schema_migrations` table using the active PostgreSQL `search_path`, then compares repository migration filenames and SHA-256 checksums with recorded versions. It reports pending, changed-checksum, and unknown-applied versions.
+- The verifier is read-only: it does not create the migration table, apply SQL, or insert/update/delete rows. A mismatch exits non-zero and must be investigated before any migration is considered.
+- `bun run db:migrate` is a separate write operation. Do not run it, bootstrap an admin, or change a database until the intended staging branch and the exact operation have explicit owner authorization. Never point staging commands at production.
+
+### Optional authenticated staging QA
+
+Configure pre-issued staging role session tokens directly in GitHub repository **Settings → Secrets and variables → Actions**; never paste tokens into chat, commit them, or place them in logs:
+
+- `STAGING_ADMIN_SESSION_TOKEN`
+- `STAGING_CUSTOMER_SESSION_TOKEN`
+- `STAGING_PROVIDER_SESSION_TOKEN`
+
+The pull-request browser workflow runs the read-only role checks for each configured role. Missing roles are skipped, not counted as passed. The harness uses existing staging records only; invoice/receipt PDF checks skip when suitable existing records are unavailable. It does not create sessions, users, bookings, invoices, receipts, or payments.
+
+### Payment sandbox boundary
+
+Cashfree sandbox checkout, return/webhook verification, and manual-confirmation E2E are not yet verified. Do not enable or modify payment behavior, make gateway requests, or test checkout until the owner explicitly authorizes the work and verified sandbox access is available. No live payment or billing action is part of this staging checklist.
+
+
 ## Current staging deployment handoff (2026-12-25)
 
 PR #1 was merged into `security-hardening-dev`. Render service `klickkar-security-staging` tracks that branch and automatically deployed merge commit `0fcbb9a193d4e60f5a7242112ac4250483f56861`. Render reports deployment `dep-dcna64p5efls73dgm10g` as `live`; build logs show a successful production build and server startup.
