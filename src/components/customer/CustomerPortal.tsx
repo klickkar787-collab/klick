@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatINR, formatDateIN } from '../../utils/gstHelper';
+import { getConfirmedInvoiceReceipts } from '../../utils/paymentDisplay';
 import {
   FileText,
   Calendar,
@@ -29,10 +30,12 @@ export const CustomerPortal: React.FC = () => {
     bookings,
     quotations,
     invoices,
+    payments,
     currentUser,
     openAuthModal,
     setSelectedInvoice,
     setSelectedQuotation,
+    setActiveReceipt,
     openPaymentModal,
     setIsBookingModalOpen,
   } = useApp();
@@ -553,6 +556,18 @@ export const CustomerPortal: React.FC = () => {
                     <Download className="w-4 h-4 text-slate-600" />
                     <span className="hidden sm:inline">PDF</span>
                   </button>
+                  {getConfirmedInvoiceReceipts(payments, inv.id).map((receipt) => (
+                    <button
+                      key={receipt.id}
+                      type="button"
+                      aria-label={`View receipt ${receipt.receiptNumber}`}
+                      onClick={() => setActiveReceipt(receipt)}
+                      className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold px-3 py-2 rounded-xl text-xs border border-emerald-200 transition-all flex items-center gap-1 cursor-pointer"
+                    >
+                      <FileCheck2 className="w-4 h-4" />
+                      <span>Receipt</span>
+                    </button>
+                  ))}
                 </div>
               </div>
             ))
