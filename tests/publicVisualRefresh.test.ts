@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ManagedPageContentView } from '../src/components/public/ManagedPageContent.tsx';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -230,4 +233,40 @@ test('CMS editor drafts resynchronize only when their own saved content slice ch
   assert.ok(admin.includes('}, [siteContent.clients]);'));
   assert.ok(admin.includes('}, [siteContent.galleryItems]);'));
   assert.ok(admin.includes('saving one CMS section must not discard'));
+});
+
+
+test('managed page content preserves paragraph and bullet-list order', () => {
+  const markup = renderToStaticMarkup(createElement(ManagedPageContentView, {
+    content: {
+      eyebrow: '',
+      title: 'Service scope',
+      introduction: '',
+      heroImageUrl: '',
+      contentText: [
+        '## Scope',
+        'Intro paragraph',
+        '- First bullet',
+        '- Second bullet',
+        'Middle paragraph',
+        '- Third bullet',
+        'Final paragraph',
+      ].join('\\n'),
+      blocks: [],
+    },
+  }));
+
+  const positions = [
+    markup.indexOf('Intro paragraph'),
+    markup.indexOf('First bullet'),
+    markup.indexOf('Second bullet'),
+    markup.indexOf('Middle paragraph'),
+    markup.indexOf('Third bullet'),
+    markup.indexOf('Final paragraph'),
+  ];
+  assert.ok(positions.every((position) => position >= 0), 'all authored content must render');
+  assert.ok(positions.every((position, index) => index === 0 || positions[index - 1] < position),
+    'paragraphs and lists must remain in their authored order');
+  assert.equal((markup.match(/<ul/g) || []).length, 2,
+    'consecutive bullets should share a list and a later list should stay after the intervening paragraph');
 });

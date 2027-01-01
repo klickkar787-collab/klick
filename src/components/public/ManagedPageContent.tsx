@@ -13,13 +13,25 @@ const ContentText: React.FC<{ value: string }> = ({ value }) => {
         const lines = part.split('\n');
         const heading = lines[0].startsWith('## ') ? lines.shift()!.replace(/^##\s*/, '') : '';
         const bodyLines = lines.filter(Boolean);
-        const bullets = bodyLines.filter((line) => line.startsWith('- '));
-        const plain = bodyLines.filter((line) => !line.startsWith('- '));
+        const segments: Array<
+          | { type: 'paragraph'; text: string }
+          | { type: 'list'; items: string[] }
+        > = [];
+        for (const line of bodyLines) {
+          if (line.startsWith('- ')) {
+            const previous = segments[segments.length - 1];
+            if (previous?.type === 'list') previous.items.push(line.slice(2));
+            else segments.push({ type: 'list', items: [line.slice(2)] });
+          } else {
+            segments.push({ type: 'paragraph', text: line });
+          }
+        }
         return (
           <article key={index} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             {heading && <h2 className="mb-3 text-base font-bold text-slate-900">{heading}</h2>}
-            {plain.map((line, lineIndex) => <p key={lineIndex} className="mb-2 whitespace-pre-wrap text-sm leading-7 text-slate-600">{line}</p>)}
-            {bullets.length > 0 && <ul className="list-disc space-y-2 pl-5 text-sm leading-7 text-slate-600">{bullets.map((line, lineIndex) => <li key={lineIndex}>{line.slice(2)}</li>)}</ul>}
+            {segments.map((segment, segmentIndex) => segment.type === 'list'
+              ? <ul key={segmentIndex} className="list-disc space-y-2 pl-5 text-sm leading-7 text-slate-600">{segment.items.map((item, itemIndex) => <li key={itemIndex}>{item}</li>)}</ul>
+              : <p key={segmentIndex} className="mb-2 whitespace-pre-wrap text-sm leading-7 text-slate-600">{segment.text}</p>)}
           </article>
         );
       })}
