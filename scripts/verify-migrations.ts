@@ -48,14 +48,14 @@ async function main() {
     await verifyNeonBranchTarget(client, 'Read-only migration verification');
 
     const table = await client.query<{ table_name: string | null }>(
-      "SELECT to_regclass('public.schema_migrations')::text AS table_name",
+      "SELECT to_regclass('schema_migrations')::text AS table_name",
     );
     if (!table.rows[0]?.table_name) {
-      throw new Error('public.schema_migrations is absent; migration state cannot be verified.');
+      throw new Error('schema_migrations is absent from the active search_path; migration state cannot be verified.');
     }
 
     const result = await client.query<{ version: string; checksum: string }>(
-      'SELECT version, checksum FROM public.schema_migrations ORDER BY version',
+      'SELECT version, checksum FROM schema_migrations ORDER BY version',
     );
     const report = inspectMigrationState(expected, result.rows);
 
