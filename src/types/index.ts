@@ -323,6 +323,8 @@ export interface AppSettings {
   paymentTerms: PaymentTermsConfig;
 }
 
+export type ProfileAvatarPreset = 'male' | 'female' | 'neutral';
+
 export interface UserAccount {
   id: string;
   name: string;
@@ -331,6 +333,7 @@ export interface UserAccount {
   role: UserRole;
   phone: string;
   companyName?: string;
+  avatarPreset?: ProfileAvatarPreset;
   gstin?: string;
   address?: string;
   status: 'Active' | 'Suspended' | 'Pending' | 'Disabled';

@@ -15,6 +15,7 @@ import {
   AppSettings,
   AIChatSession,
   UserAccount,
+  ProfileAvatarPreset,
   OfferItem,
   SiteContent,
   PaymentRecord,
@@ -100,7 +101,7 @@ interface AppContextType {
   users: UserAccount[];
   login: (email: string, password: string, requiredRole?: UserRole) => Promise<{ success: boolean; message?: string; user?: UserAccount }>;
   logout: () => Promise<void>;
-  updateOwnProfile: (profile: { name: string; phone: string; companyName?: string }) => Promise<UserAccount>;
+  updateOwnProfile: (profile: { name: string; phone: string; companyName?: string; avatarPreset?: ProfileAvatarPreset }) => Promise<UserAccount>;
   registerCustomer: (data: {
     name: string;
     email: string;
@@ -1128,7 +1129,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const updateOwnProfile = async (profile: { name: string; phone: string; companyName?: string }): Promise<UserAccount> => {
+  const updateOwnProfile = async (profile: { name: string; phone: string; companyName?: string; avatarPreset?: ProfileAvatarPreset }): Promise<UserAccount> => {
     const editingUserId = currentUser?.id;
     const editingAuthVersion = authStateVersionRef.current;
     if (!editingUserId || (currentUser?.role !== 'customer' && currentUser?.role !== 'provider')) {

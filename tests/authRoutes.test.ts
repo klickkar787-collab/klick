@@ -899,6 +899,7 @@ test('profile update changes only the authenticated customer account allowlisted
     full_name: 'Before Name',
     phone: '+919876543210',
     company_name: 'Before Company',
+    avatar_preset: 'neutral',
     role: 'customer',
     status: 'active',
     created_at: new Date('2026-12-18T00:00:00.000Z'),
@@ -909,6 +910,7 @@ test('profile update changes only the authenticated customer account allowlisted
     full_name: 'After Name',
     phone: '+919876543211',
     company_name: 'After Company',
+    avatar_preset: 'female',
   };
   const statements: string[] = [];
   const paramsSeen: unknown[][] = [];
@@ -917,6 +919,7 @@ test('profile update changes only the authenticated customer account allowlisted
       statements.push(sql);
       paramsSeen.push(params || []);
       if (sql.includes('FROM user_sessions')) return { rows: [originalUser], rowCount: 1 };
+      if (sql.includes('information_schema.columns')) return { rows: [{ available: true }], rowCount: 1 };
       if (sql.includes('UPDATE user_accounts')) return { rows: [updatedUser], rowCount: 1 };
       return { rows: [], rowCount: 1 };
     },
@@ -937,13 +940,14 @@ test('profile update changes only the authenticated customer account allowlisted
         Origin: baseUrl,
         Cookie: `${SESSION_COOKIE_NAME}=${sessionToken}`,
       },
-      body: JSON.stringify({ name: 'After Name', phone: '+91 98765 43211', companyName: 'After Company' }),
+      body: JSON.stringify({ name: 'After Name', phone: '+91 98765 43211', companyName: 'After Company', avatarPreset: 'female' }),
     });
     assert.equal(response.status, 200);
     const payload = await response.json();
     assert.equal(payload.user.name, 'After Name');
     assert.equal(payload.user.phone, '+919876543211');
     assert.equal(payload.user.companyName, 'After Company');
+    assert.equal(payload.user.avatarPreset, 'female');
     assert.equal(payload.user.email, originalUser.email);
     assert.equal(payload.user.role, 'customer');
     assert.equal('password_hash' in payload.user, false);
@@ -977,6 +981,7 @@ test('profile update rejects unknown fields, invalid field types and untrusted o
       { name: 42 },
       { phone: null },
       { companyName: false },
+      { avatarPreset: 'administrator' },
       { phone: '1234567890' },
       {},
     ];
@@ -1055,6 +1060,7 @@ test('provider accounts can update their own contact profile through the same au
     full_name: 'Provider Before',
     phone: '+919876543210',
     company_name: null,
+    avatar_preset: 'neutral',
     role: 'provider',
     status: 'active',
     created_at: new Date('2026-12-18T00:00:00.000Z'),
@@ -1063,8 +1069,9 @@ test('provider accounts can update their own contact profile through the same au
   const client = {
     query: async (sql: string) => {
       if (sql.includes('FROM user_sessions')) return { rows: [providerUser], rowCount: 1 };
+      if (sql.includes('information_schema.columns')) return { rows: [{ available: true }], rowCount: 1 };
       if (sql.includes('UPDATE user_accounts')) {
-        return { rows: [{ ...providerUser, full_name: 'Provider After' }], rowCount: 1 };
+        return { rows: [{ ...providerUser, full_name: 'Provider After', avatar_preset: 'male' }], rowCount: 1 };
       }
       return { rows: [], rowCount: 1 };
     },
@@ -1085,12 +1092,13 @@ test('provider accounts can update their own contact profile through the same au
         Origin: baseUrl,
         Cookie: `${SESSION_COOKIE_NAME}=provider-profile-session`,
       },
-      body: JSON.stringify({ name: 'Provider After' }),
+      body: JSON.stringify({ name: 'Provider After', avatarPreset: 'male' }),
     });
     assert.equal(response.status, 200);
     const payload = await response.json();
     assert.equal(payload.user.name, 'Provider After');
     assert.equal(payload.user.role, 'provider');
+    assert.equal(payload.user.avatarPreset, 'male');
     assert.equal(payload.user.email, providerUser.email);
   }, '127.0.0.15', pool);
 });

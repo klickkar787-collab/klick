@@ -16,6 +16,7 @@ type UserRow = {
   full_name: string;
   phone: string | null;
   company_name: string | null;
+  avatar_preset?: string | null;
   role: 'admin' | 'provider' | 'customer';
   status: string;
   password_hash: string;
@@ -31,11 +32,14 @@ type PublicUser = {
   name: string;
   phone: string;
   companyName?: string;
+  avatarPreset: 'male' | 'female' | 'neutral';
   role: UserRow['role'];
   status: 'Active' | 'Suspended' | 'Pending' | 'Disabled';
   createdAt: string;
   lastLogin?: string;
 };
+
+const VALID_AVATAR_PRESETS = new Set(['male', 'female', 'neutral']);
 
 const dummyPasswordHash = hashPassword(randomBytes(32).toString('hex'));
 
@@ -48,6 +52,7 @@ function toPublicUser(row: SessionUserRow): PublicUser {
     name: row.full_name,
     phone: row.phone || '',
     ...(row.company_name ? { companyName: row.company_name } : {}),
+    avatarPreset: VALID_AVATAR_PRESETS.has(row.avatar_preset || '') ? row.avatar_preset as PublicUser['avatarPreset'] : 'neutral',
     role: row.role,
     status,
     createdAt: new Date(row.created_at).toISOString().slice(0, 10),
@@ -151,7 +156,8 @@ export function createAuthRouter(pool: Pool | null): Router {
 
     try {
       const result = await pool.query<UserRow>(
-        `SELECT id, email, full_name, phone, company_name, role, status,
+        `SELECT id, email, full_name, phone, company_name,
+                to_jsonb(user_accounts)->>'avatar_preset' AS avatar_preset, role, status,
                 password_hash, created_at, last_login_at
          FROM user_accounts
          WHERE email_normalized = $1
@@ -259,7 +265,8 @@ export function createAuthRouter(pool: Pool | null): Router {
         `INSERT INTO user_accounts (email, email_normalized, full_name, phone, company_name, role, status, password_hash)
          VALUES ($1, $2, $3, $4, $5, 'customer', 'active', $6)
          ON CONFLICT (email_normalized) DO NOTHING
-         RETURNING id, email, full_name, phone, company_name, role, status, password_hash, created_at, last_login_at`,
+         RETURNING id, email, full_name, phone, company_name,
+                   to_jsonb(user_accounts)->>'avatar_preset' AS avatar_preset, role, status, password_hash, created_at, last_login_at`,
         [email, email, name, phone, companyName, passwordHash],
       );
       const user = result.rows[0];
@@ -297,7 +304,8 @@ export function createAuthRouter(pool: Pool | null): Router {
 
     try {
       const result = await pool.query<SessionUserRow>(
-        `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.role, u.status,
+        `SELECT u.id, u.email, u.full_name, u.phone, u.company_name,
+                to_jsonb(u)->>'avatar_preset' AS avatar_preset, u.role, u.status,
                 u.created_at, u.last_login_at
          FROM user_sessions s
          JOIN user_accounts u ON u.id = s.user_id
@@ -327,17 +335,22 @@ export function createAuthRouter(pool: Pool | null): Router {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return res.status(400).json({ error: 'A JSON object is required.' });
     }
-    const allowedKeys = new Set(['name', 'phone', 'companyName']);
+    const allowedKeys = new Set(['name', 'phone', 'companyName', 'avatarPreset']);
     if (Object.keys(body).some((key) => !allowedKeys.has(key)) || Object.keys(body).length === 0) {
-      return res.status(400).json({ error: 'Only name, phone, and company name can be updated.' });
+      return res.status(400).json({ error: 'Only name, phone, company name, and avatar preset can be updated.' });
     }
     const hasName = Object.prototype.hasOwnProperty.call(body, 'name');
     const hasPhone = Object.prototype.hasOwnProperty.call(body, 'phone');
     const hasCompanyName = Object.prototype.hasOwnProperty.call(body, 'companyName');
+    const hasAvatarPreset = Object.prototype.hasOwnProperty.call(body, 'avatarPreset');
     if ((hasName && typeof body.name !== 'string')
       || (hasPhone && typeof body.phone !== 'string')
-      || (hasCompanyName && body.companyName !== null && typeof body.companyName !== 'string')) {
+      || (hasCompanyName && body.companyName !== null && typeof body.companyName !== 'string')
+      || (hasAvatarPreset && typeof body.avatarPreset !== 'string')) {
       return res.status(400).json({ error: 'Profile fields must use valid text values.' });
+    }
+    if (hasAvatarPreset && !VALID_AVATAR_PRESETS.has(body.avatarPreset as string)) {
+      return res.status(400).json({ error: 'Choose one of the available avatar styles.' });
     }
     const name = hasName ? (body.name as string).trim() : undefined;
     const phone = hasPhone ? (body.phone as string).trim() : undefined;
@@ -360,7 +373,8 @@ export function createAuthRouter(pool: Pool | null): Router {
       client = await pool.connect();
       await client.query('BEGIN');
       const session = await client.query<SessionUserRow>(
-        `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.role, u.status,
+        `SELECT u.id, u.email, u.full_name, u.phone, u.company_name,
+                to_jsonb(u)->>'avatar_preset' AS avatar_preset, u.role, u.status,
                 u.created_at, u.last_login_at
          FROM user_sessions s
          JOIN user_accounts u ON u.id = s.user_id
@@ -377,18 +391,50 @@ export function createAuthRouter(pool: Pool | null): Router {
         await client.query('ROLLBACK');
         return res.status(403).json({ error: 'Profile self-service is available for customer and provider accounts only.' });
       }
-      const updated = await client.query<SessionUserRow>(
-        `UPDATE user_accounts
-         SET full_name = $2, phone = $3, company_name = $4, updated_at = now()
-         WHERE id = $1
-         RETURNING id, email, full_name, phone, company_name, role, status, created_at, last_login_at`,
-        [
-          user.id,
-          name === undefined ? user.full_name : name,
-          phone === undefined ? user.phone : phone,
-          companyName === undefined ? user.company_name : companyName,
-        ],
-      );
+      if (hasAvatarPreset) {
+        const avatarColumn = await client.query<{ available: boolean }>(
+          `SELECT EXISTS (
+             SELECT 1 FROM information_schema.columns
+             WHERE table_schema = current_schema()
+               AND table_name = 'user_accounts'
+               AND column_name = 'avatar_preset'
+           ) AS available`,
+        );
+        if (!avatarColumn.rows[0]?.available) {
+          await client.query('ROLLBACK');
+          return res.status(503).json({ error: 'Avatar selection is waiting for the approved profile database migration.' });
+        }
+      }
+      const updated = hasAvatarPreset
+        ? await client.query<SessionUserRow>(
+          `UPDATE user_accounts
+           SET full_name = $2, phone = $3, company_name = $4, avatar_preset = $5, updated_at = now()
+           WHERE id = $1
+           RETURNING id, email, full_name, phone, company_name,
+                     to_jsonb(user_accounts)->>'avatar_preset' AS avatar_preset,
+                     role, status, created_at, last_login_at`,
+          [
+            user.id,
+            name === undefined ? user.full_name : name,
+            phone === undefined ? user.phone : phone,
+            companyName === undefined ? user.company_name : companyName,
+            body.avatarPreset,
+          ],
+        )
+        : await client.query<SessionUserRow>(
+          `UPDATE user_accounts
+           SET full_name = $2, phone = $3, company_name = $4, updated_at = now()
+           WHERE id = $1
+           RETURNING id, email, full_name, phone, company_name,
+                     to_jsonb(user_accounts)->>'avatar_preset' AS avatar_preset,
+                     role, status, created_at, last_login_at`,
+          [
+            user.id,
+            name === undefined ? user.full_name : name,
+            phone === undefined ? user.phone : phone,
+            companyName === undefined ? user.company_name : companyName,
+          ],
+        );
       await client.query(
         `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
          VALUES ($1, 'account.profile.updated', 'user', $1, $2)`,
@@ -436,7 +482,8 @@ export function requireAuthenticated(pool: Pool, allowedRoles?: UserRow['role'])
 
     try {
       const result = await pool.query<SessionUserRow>(
-        `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.role, u.status,
+        `SELECT u.id, u.email, u.full_name, u.phone, u.company_name,
+                to_jsonb(u)->>'avatar_preset' AS avatar_preset, u.role, u.status,
                 u.created_at, u.last_login_at
          FROM user_sessions s
          JOIN user_accounts u ON u.id = s.user_id
