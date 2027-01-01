@@ -58,6 +58,21 @@ export const Navbar: React.FC = () => {
   const [openCategoryDropdown, setOpenCategoryDropdown] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchResults, setShowSearchResults] = useState(false);
+  const portalDropdownRef = useRef<HTMLDivElement>(null);
+  const siteSearchRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showSearchResults && !showPortalDropdown) return;
+
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) return;
+      if (!siteSearchRef.current?.contains(event.target)) setShowSearchResults(false);
+      if (!portalDropdownRef.current?.contains(event.target)) setShowPortalDropdown(false);
+    };
+
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, [showSearchResults, showPortalDropdown]);
 
   useEffect(() => {
     const desktopMedia = window.matchMedia('(min-width: 1024px)');
@@ -395,7 +410,7 @@ export const Navbar: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <div className="relative">
+              <div ref={portalDropdownRef} className="relative">
                 <button
                   onClick={() => setShowPortalDropdown(!showPortalDropdown)}
                   className="bg-blue-700 hover:bg-blue-600 text-white px-2.5 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
@@ -510,7 +525,7 @@ export const Navbar: React.FC = () => {
 
           {/* Large site-wide search sits directly beside the primary booking CTA on desktop. */}
           <div className="order-3 w-full min-w-0 md:order-none md:min-w-[300px] md:flex-1 md:px-2 lg:min-w-[420px] lg:px-4">
-            <div className="relative mx-auto w-full max-w-5xl rounded-2xl bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-500 p-[2px] shadow-md shadow-blue-900/10">
+            <div ref={siteSearchRef} className="relative mx-auto w-full max-w-5xl rounded-2xl bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-500 p-[2px] shadow-md shadow-blue-900/10">
           <label htmlFor="klickkar-site-search" className="sr-only">Search services and categories</label>
           <div className="flex items-center gap-3 rounded-[14px] bg-white px-4 py-1 sm:px-5 focus-within:ring-2 focus-within:ring-cyan-200">
             <Search className="h-7 w-7 shrink-0 text-blue-600" aria-hidden="true" />

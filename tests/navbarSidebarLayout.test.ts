@@ -90,3 +90,13 @@ test('desktop-collapsed sidebar restores full category navigation when returning
   assert.ok(source.includes('categories.length > 0 && !sidebarCollapsed'),
     'Category disclosure controls must be available after the reset.');
 });
+
+test('global search and portal login overlays close when pointer interaction occurs outside each overlay', async () => {
+  const source = await readNavbar();
+  assert.ok(source.includes('const portalDropdownRef = useRef<HTMLDivElement>(null);'));
+  assert.ok(source.includes('const siteSearchRef = useRef<HTMLDivElement>(null);'));
+  assert.ok(source.includes("document.addEventListener('pointerdown', handleOutsidePointerDown)"));
+  assert.ok(source.includes("document.removeEventListener('pointerdown', handleOutsidePointerDown)"));
+  assert.ok(source.includes('if (!siteSearchRef.current?.contains(event.target)) setShowSearchResults(false);'));
+  assert.ok(source.includes('if (!portalDropdownRef.current?.contains(event.target)) setShowPortalDropdown(false);'));
+});

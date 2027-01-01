@@ -359,8 +359,22 @@ try {
     'Desktop sidebar should return to the expanded state.',
   );
 
-  // Exercise the global search and the read-only public property discovery flow.
+  // Verify transient header overlays dismiss on an outside pointer without
+  // activating a navigation item or creating a business record.
+  const portalLogin = desktop.getByRole('button', { name: 'Portal Login' });
+  await portalLogin.click();
+  await desktop.getByRole('button', { name: 'Admin Control Panel' }).waitFor({ state: 'visible' });
+  await desktop.getByRole('button', { name: 'KlickKar home' }).click();
+  await desktop.getByRole('button', { name: 'Admin Control Panel' }).waitFor({ state: 'detached' });
+  console.log('PASS header navigation: Portal Login dropdown closes on outside pointer');
+
   const siteSearch = desktop.locator('#klickkar-site-search');
+  await siteSearch.fill('KlickKar Property');
+  const outsideSearchSuggestions = desktop.getByRole('region', { name: 'Search suggestions' });
+  await outsideSearchSuggestions.waitFor({ state: 'visible' });
+  await desktop.getByRole('button', { name: 'KlickKar home' }).click();
+  await outsideSearchSuggestions.waitFor({ state: 'detached' });
+  console.log('PASS global search: suggestions close on outside pointer');
   await siteSearch.fill('KlickKar Property');
   const suggestions = desktop.getByRole('region', { name: 'Search suggestions' });
   await suggestions.getByRole('button', { name: /KlickKar Property/ }).first().click();
