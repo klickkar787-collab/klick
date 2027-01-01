@@ -79,3 +79,14 @@ test('mobile drawer focus containment is disabled across desktop breakpoints and
   assert.ok(source.includes('mobileMenuToggleRef.current?.focus({ preventScroll: true })'));
   assert.ok(source.includes('}, [mobileMenuOpen, isDesktopViewport]);'));
 });
+
+test('desktop-collapsed sidebar restores full category navigation when returning to mobile', async () => {
+  const source = await readNavbar();
+  const mobileBreakpoint = source.indexOf('if (!desktop) {');
+  const mobileReset = source.indexOf('setSidebarCollapsed(false);', mobileBreakpoint);
+  const focusRestore = source.indexOf('const activeElement = document.activeElement;', mobileBreakpoint);
+  assert.ok(mobileReset >= 0 && mobileReset < focusRestore,
+    'The collapsed desktop rail must reset before the mobile focus-restoration path.');
+  assert.ok(source.includes('categories.length > 0 && !sidebarCollapsed'),
+    'Category disclosure controls must be available after the reset.');
+});

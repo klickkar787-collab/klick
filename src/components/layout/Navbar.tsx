@@ -67,6 +67,8 @@ export const Navbar: React.FC = () => {
       setMobileMenuOpen(false);
 
       if (!desktop) {
+        // A desktop-collapsed rail must reopen fully in the mobile drawer.
+        setSidebarCollapsed(false);
         const activeElement = document.activeElement;
         const focusWasInSidebar = Boolean(sidebarRef.current?.contains(activeElement));
         const focusWasOnDesktopCollapseControl = activeElement instanceof HTMLElement

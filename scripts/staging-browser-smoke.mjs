@@ -252,7 +252,10 @@ try {
     'The mobile focus trap must be released on desktop so Tab can continue to desktop controls.',
   );
 
-  await breakpointPage.locator('button[aria-label="Collapse sidebar navigation"]').focus();
+  const desktopSidebarCollapse = breakpointPage.locator('button[aria-label="Collapse sidebar navigation"]');
+  await desktopSidebarCollapse.focus();
+  await desktopSidebarCollapse.click();
+  await breakpointPage.waitForFunction(() => Boolean(document.querySelector('button[aria-label="Expand sidebar navigation"]')));
   await breakpointPage.setViewportSize({ width: 390, height: 844 });
   await breakpointPage.waitForFunction(() => {
     const sidebar = document.querySelector('#klickkar-primary-sidebar');
@@ -263,6 +266,10 @@ try {
   });
   await breakpointToggle.click();
   await breakpointPage.waitForFunction(() => document.activeElement?.id === 'klickkar-sidebar-search');
+  const mobileCategoryToggle = breakpointSidebar.locator('button[aria-label="Expand Prefabrication categories"]');
+  await mobileCategoryToggle.waitFor({ state: 'visible' });
+  await mobileCategoryToggle.click();
+  await breakpointSidebar.getByRole('button', { name: 'Porta Cabin', exact: true }).waitFor({ state: 'visible' });
   await breakpointPage.keyboard.press('Escape');
   assert.equal(
     await breakpointPage.evaluate(() => document.activeElement?.getAttribute('aria-label')),
