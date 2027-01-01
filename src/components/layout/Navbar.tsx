@@ -62,7 +62,19 @@ export const Navbar: React.FC = () => {
   useEffect(() => {
     const desktopMedia = window.matchMedia('(min-width: 1024px)');
     const syncDesktopViewport = (event?: MediaQueryListEvent) => {
-      setIsDesktopViewport(event ? event.matches : desktopMedia.matches);
+      const desktop = event ? event.matches : desktopMedia.matches;
+      setIsDesktopViewport(desktop);
+      setMobileMenuOpen(false);
+
+      if (!desktop) {
+        const activeElement = document.activeElement;
+        const focusWasInSidebar = Boolean(sidebarRef.current?.contains(activeElement));
+        const focusWasOnDesktopCollapseControl = activeElement instanceof HTMLElement
+          && activeElement.matches('[aria-label="Collapse sidebar navigation"], [aria-label="Expand sidebar navigation"]');
+        if (focusWasInSidebar || focusWasOnDesktopCollapseControl) {
+          mobileMenuToggleRef.current?.focus({ preventScroll: true });
+        }
+      }
     };
 
     syncDesktopViewport();
@@ -83,7 +95,7 @@ export const Navbar: React.FC = () => {
         return;
       }
 
-      if (event.key !== 'Tab' || !mobileMenuOpen) return;
+      if (event.key !== 'Tab' || !mobileMenuOpen || isDesktopViewport) return;
 
       const sidebar = sidebarRef.current;
       if (!sidebar) return;
@@ -115,13 +127,13 @@ export const Navbar: React.FC = () => {
 
     document.addEventListener('keydown', handleKeyboardNavigation);
 
-    if (mobileMenuOpen) {
+    if (mobileMenuOpen && !isDesktopViewport) {
       const initialFocus = sidebarRef.current?.querySelector<HTMLElement>('#klickkar-sidebar-search');
       initialFocus?.focus({ preventScroll: true });
     }
 
     return () => document.removeEventListener('keydown', handleKeyboardNavigation);
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, isDesktopViewport]);
 
   // Main navigation follows the approved KlickKar information architecture.
   // Service families live under Our Services to avoid duplicate top-level destinations.
