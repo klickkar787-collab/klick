@@ -283,28 +283,65 @@ try {
   const desktop = await desktopContext.newPage();
   const leadSubmissionRequests = [];
   const mockedPropertyEnquiries = [];
-  const browserQaProperty = {
-    id: 'browser-qa-property',
-    title: 'Browser QA Residential Listing',
-    category: 'Residential Property',
-    location: 'Sector 62, Noida',
-    plotArea: '1200 sq ft',
-    builtUpArea: '900 sq ft',
-    askingPrice: 10000000,
-    availability: 'Available for Sale',
-    imageUrl: '',
-    additionalImages: [],
-    description: 'Synthetic browser-test listing; not a real customer or property record.',
-    features: ['Browser QA feature'],
-    isSample: true,
-    isPublished: true,
-  };
+  const browserQaProperties = [
+    {
+      id: 'browser-qa-property',
+      title: 'Browser QA Residential Listing',
+      category: 'Residential Property',
+      location: 'Sector 62, Noida',
+      plotArea: '1200 sq ft',
+      builtUpArea: '900 sq ft',
+      askingPrice: 10000000,
+      createdAt: '2026-12-20T10:00:00.000Z',
+      availability: 'Available for Sale',
+      imageUrl: '',
+      additionalImages: [],
+      description: 'Synthetic browser-test listing; not a real customer or property record.',
+      features: ['Browser QA feature'],
+      isSample: true,
+      isPublished: true,
+    },
+    {
+      id: 'browser-qa-property-2',
+      title: 'Browser QA Listing 2',
+      category: 'Residential Property',
+      location: 'Sector 63, Noida',
+      plotArea: '1400 sq ft',
+      builtUpArea: '1100 sq ft',
+      askingPrice: 30000000,
+      createdAt: '2026-12-28T10:00:00.000Z',
+      availability: 'Available for Sale',
+      imageUrl: '',
+      additionalImages: [],
+      description: 'Synthetic browser-test listing; not a real customer or property record.',
+      features: ['Browser QA feature'],
+      isSample: true,
+      isPublished: true,
+    },
+    {
+      id: 'browser-qa-property-10',
+      title: 'Browser QA Listing 10',
+      category: 'Residential Property',
+      location: 'Sector 64, Noida',
+      plotArea: '1000 sq ft',
+      builtUpArea: '800 sq ft',
+      askingPrice: 20000000,
+      createdAt: '2026-12-24T10:00:00.000Z',
+      availability: 'Available for Sale',
+      imageUrl: '',
+      additionalImages: [],
+      description: 'Synthetic browser-test listing; not a real customer or property record.',
+      features: ['Browser QA feature'],
+      isSample: true,
+      isPublished: true,
+    },
+  ];
   desktop.route('**/api/properties', async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ properties: [browserQaProperty] }),
+      body: JSON.stringify({ properties: browserQaProperties }),
     });
   });
   desktop.route('**/api/properties/enquiries', async (route) => {
@@ -431,6 +468,47 @@ try {
   await desktop.waitForURL(/#property-category\/Residential%20Property$/);
   await desktop.getByRole('button', { name: 'All Properties for Sale', exact: true }).click();
   await desktop.waitForURL((url) => !url.hash.startsWith('#property-category/'));
+
+  // Verify the live property sort control against multiple synthetic listings.
+  // The fixture is intercepted in-browser; no real listing or database is touched.
+  await propertySearch.fill('');
+  const propertySort = desktop.getByRole('combobox', { name: 'Sort property listings' });
+  await propertySort.selectOption('price-low-high');
+  let sortedTitles = await desktop.locator('.kk-property-card h2').allTextContents();
+  assert.deepEqual(sortedTitles, [
+    'Browser QA Residential Listing',
+    'Browser QA Listing 10',
+    'Browser QA Listing 2',
+  ], 'Price ascending must render synthetic property cards from lowest to highest asking price.');
+  await propertySort.selectOption('price-high-low');
+  sortedTitles = await desktop.locator('.kk-property-card h2').allTextContents();
+  assert.deepEqual(sortedTitles, [
+    'Browser QA Listing 2',
+    'Browser QA Listing 10',
+    'Browser QA Residential Listing',
+  ], 'Price descending must render synthetic property cards from highest to lowest asking price.');
+  await propertySort.selectOption('newest');
+  sortedTitles = await desktop.locator('.kk-property-card h2').allTextContents();
+  assert.deepEqual(sortedTitles, [
+    'Browser QA Listing 2',
+    'Browser QA Listing 10',
+    'Browser QA Residential Listing',
+  ], 'Newest first must render synthetic property cards in descending creation-date order.');
+  await propertySort.selectOption('title-a-z');
+  sortedTitles = await desktop.locator('.kk-property-card h2').allTextContents();
+  assert.deepEqual(sortedTitles, [
+    'Browser QA Residential Listing',
+    'Browser QA Listing 2',
+    'Browser QA Listing 10',
+  ], 'Title sorting must use natural numeric order for synthetic listing titles.');
+  await propertySort.selectOption('default');
+  sortedTitles = await desktop.locator('.kk-property-card h2').allTextContents();
+  assert.deepEqual(sortedTitles, [
+    'Browser QA Residential Listing',
+    'Browser QA Listing 2',
+    'Browser QA Listing 10',
+  ], 'Recommended order must restore the original fixture order.');
+  console.log('PASS property sorting: recommended, newest, ascending/descending price and natural title order');
 
   // Exercise the property details and enquiry success states with a synthetic listing
   // and intercepted POST response. No real property or customer record is read or written.
