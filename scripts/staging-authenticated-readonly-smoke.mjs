@@ -103,7 +103,7 @@ async function verifyNonAdminBoundaries(cookieName, token, role, userId) {
   await expectStatus('/api/admin/settings', cookieName, token, 403);
   await expectStatus('/api/admin/system/database-target', cookieName, token, 403);
   await expectStatus('/api/properties/admin', cookieName, token, 403);
-  await verifySnapshot(cookieName, token, role, userId);
+  return await verifySnapshot(cookieName, token, role, userId);
 }
 
 async function verifyExistingInvoicePdf(cookieName, token, invoiceCount) {
@@ -186,6 +186,77 @@ async function verifyExistingInvoicePdf(cookieName, token, invoiceCount) {
   }
 }
 
+async function verifyExistingReceiptPdf(cookieName, token, receiptCount) {
+  if (receiptCount === 0) {
+    console.log('SKIP authenticated receipt PDF browser smoke: customer staging account has no confirmed invoice receipts; no payment fixture will be created.');
+    return;
+  }
+
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const context = await browser.newContext();
+    await context.addCookies([{
+      name: cookieName,
+      value: token,
+      url: baseUrl,
+      httpOnly: true,
+      secure: cookieName.startsWith('__Host-'),
+      sameSite: 'Lax',
+    }]);
+    const page = await context.newPage();
+    const pageErrors = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+
+    await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+    const accountTrigger = page.locator('button[title^="Logged in as "]');
+    await accountTrigger.waitFor({ state: 'visible', timeout: 20_000 });
+    await accountTrigger.click();
+
+    const invoicesTab = page.getByRole('button', { name: /GST Tax Invoices/ });
+    await invoicesTab.waitFor({ state: 'visible', timeout: 20_000 });
+    await invoicesTab.click();
+
+    const receiptButton = page.getByRole('button', { name: /^View receipt /i }).first();
+    await receiptButton.waitFor({ state: 'visible', timeout: 20_000 });
+    const receiptLabel = await receiptButton.getAttribute('aria-label');
+    assert.ok(receiptLabel, 'A confirmed invoice receipt action must expose an accessible label.');
+    await receiptButton.click();
+
+    const printArea = page.locator('#payment-receipt-print-area');
+    await printArea.waitFor({ state: 'visible', timeout: 20_000 });
+    const receiptText = (await printArea.innerText()).trim();
+    assert.ok(receiptText.length > 100, 'The existing receipt print area must contain rendered document content.');
+    assert.ok(receiptText.includes(receiptLabel.replace(/^View receipt /i, '')),
+      'The receipt modal must display the same receipt reference selected in the customer invoice list.');
+
+    await page.evaluate(() => {
+      window.__klickKarPrintCalled = false;
+      window.print = () => { window.__klickKarPrintCalled = true; };
+    });
+    await page.getByRole('button', { name: 'Print Receipt', exact: true }).click();
+    assert.equal(await page.evaluate(() => window.__klickKarPrintCalled), true,
+      'The receipt Print action must invoke the browser print handler.');
+
+    await page.emulateMedia({ media: 'print' });
+    const printStyle = await printArea.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { visibility: style.visibility, display: style.display, position: style.position };
+    });
+    assert.deepEqual(printStyle, { visibility: 'visible', display: 'block', position: 'fixed' },
+      'The receipt must be isolated and visible in print media.');
+
+    const pdf = await page.pdf({ format: 'A4', printBackground: true });
+    assert.equal(pdf.subarray(0, 5).toString('ascii'), '%PDF-',
+      'The printed receipt must produce a valid PDF signature.');
+    assert.ok(pdf.length > 500, 'The printed receipt PDF must not be empty or truncated.');
+    assert.deepEqual(pageErrors, [], 'Receipt print/PDF must not produce browser page errors.');
+
+    console.log('PASS authenticated receipt PDF smoke: existing confirmed receipt view, print media and PDF output; no writes performed.');
+  } finally {
+    await browser.close();
+  }
+}
+
 for (const { role, token } of roleSessions) {
   assertSessionToken(token, role);
   const session = await resolveSessionCookieName(token, role);
@@ -193,7 +264,14 @@ for (const { role, token } of roleSessions) {
     const snapshot = await verifyAdmin(session.cookieName, token);
     await verifyExistingInvoicePdf(session.cookieName, token, snapshot.invoices.length);
   } else {
-    await verifyNonAdminBoundaries(session.cookieName, token, role, session.userId);
+    const snapshot = await verifyNonAdminBoundaries(session.cookieName, token, role, session.userId);
+    if (role === 'customer') {
+      const invoiceIds = new Set(snapshot.invoices.map((invoice) => String(invoice.id)));
+      const confirmedReceiptCount = snapshot.payments.filter((payment) =>
+        invoiceIds.has(String(payment.invoice_id))
+        && (payment.status === 'Paid' || payment.status === 'Partially Paid')).length;
+      await verifyExistingReceiptPdf(session.cookieName, token, confirmedReceiptCount);
+    }
   }
   console.log(`PASS authenticated read-only staging smoke: ${role} account and role-scoped GET endpoints`);
 }
