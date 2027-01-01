@@ -362,11 +362,18 @@ try {
   // Verify transient header overlays dismiss on an outside pointer without
   // activating a navigation item or creating a business record.
   const portalLogin = desktop.getByRole('button', { name: 'Portal Login' });
+  assert.equal(await portalLogin.getAttribute('aria-expanded'), 'false');
+  assert.equal(await portalLogin.getAttribute('aria-controls'), 'klickkar-portal-login-menu');
   await portalLogin.click();
   await desktop.getByRole('button', { name: 'Admin Control Panel' }).waitFor({ state: 'visible' });
+  assert.equal(await portalLogin.getAttribute('aria-expanded'), 'true',
+    'Opening Portal Login must expose its expanded state.');
+  assert.equal(await desktop.locator('#klickkar-portal-login-menu').getAttribute('aria-label'), 'Portal login options');
   await desktop.waitForTimeout(100);
   await desktop.getByRole('button', { name: 'KlickKar home' }).click();
   await desktop.getByRole('button', { name: 'Admin Control Panel' }).waitFor({ state: 'detached' });
+  assert.equal(await portalLogin.getAttribute('aria-expanded'), 'false',
+    'Outside interaction must reset the Portal Login disclosure state.');
   console.log('PASS header navigation: Portal Login dropdown closes on outside pointer');
 
   const siteSearch = desktop.locator('#klickkar-site-search');
