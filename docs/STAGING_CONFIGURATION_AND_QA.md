@@ -21,6 +21,7 @@ The current feature branch has a CI-verified, read-only migration-state verifier
 - A read-only query against the explicit branch confirmed `current_setting('neon.branch_id', true)` matched `br-misty-mouse-a19uczzs`, database `neondb`, and `schema_migrations` was present in the active search path.
 - The table contains exactly four applied versions: `0001_initial_schema`, `0002_property_listings`, `0003_workflow_metadata`, and `0004_shared_rate_limits`.
 - Each recorded SHA-256 checksum was independently recalculated from the corresponding migration file at the current feature-branch HEAD and matched exactly: **0 pending, 0 checksum mismatches, 0 unknown applied versions**.
+- A follow-up read-only catalog inspection listed **22 public base tables**, including the application accounts/sessions, services/providers, bookings, quotations, invoices/payment records, property listings, leads, CMS content, audit log and rate-limit tables.
 - The inspection used SELECT-only queries; no migrations, schema changes, or data writes were made.
 - **Scope limitation:** this verifies the direct Neon `klickkar-staging` branch only. It does not prove Render's application pool uses that branch. Render's `DATABASE_URL` and `KLICKKAR_EXPECTED_NEON_BRANCH_ID` variable names are present, but their values were not read. The authenticated runtime diagnostic `GET /api/admin/system/database-target` and the official `bun run db:verify` against Render's configured connection remain pending.
 
