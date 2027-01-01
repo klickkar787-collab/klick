@@ -30,7 +30,7 @@ const pool = new Pool({
 
 async function main() {
   const files = (await readdir(migrationsDir))
-    .filter((file) => /^\\d{4}_[a-z0-9_]+\\.sql$/i.test(file))
+    .filter((file) => /^\d{4}_[a-z0-9_]+\.sql$/i.test(file))
     .sort();
 
   if (files.length === 0) throw new Error('No numbered SQL migrations were found.');
@@ -38,7 +38,7 @@ async function main() {
   const expected = await Promise.all(files.map(async (file) => {
     const sql = await readFile(path.join(migrationsDir, file), 'utf8');
     return {
-      version: file.replace(/\\.sql$/i, ''),
+      version: file.replace(/\.sql$/i, ''),
       checksum: createHash('sha256').update(sql).digest('hex'),
     };
   }));
