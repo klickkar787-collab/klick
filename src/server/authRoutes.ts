@@ -167,7 +167,7 @@ export function createAuthRouter(
     }
     if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
     return requireAuthenticated(pool)(req, res, next);
-  }, (req: Request, res: Response, next: NextFunction) => {
+  }, async (req: Request, res: Response, next: NextFunction) => {
     const user = res.locals.authUser as PublicUser | undefined;
     if (!user || (user.role !== 'customer' && user.role !== 'provider')) {
       return res.status(403).json({ error: 'Profile photo uploads are available for customer and provider accounts only.' });
@@ -175,6 +175,9 @@ export function createAuthRouter(
     const contentType = (req.get('content-type') || '').split(';')[0].trim().toLowerCase();
     if (!PROFILE_AVATAR_CONTENT_TYPES.has(contentType)) {
       return res.status(415).json({ error: 'Choose a JPG, PNG, or WebP image.' });
+    }
+    if (await isSharedRateLimited(pool!, req, 'auth:profile-avatar', 60 * 60 * 1000, 8)) {
+      return res.status(429).json({ error: 'Too many profile photo uploads. Please try again later.' });
     }
     const parser = express.raw({ type: () => true, limit: PROFILE_AVATAR_MAX_BYTES });
     return parser(req, res, next);
@@ -202,10 +205,6 @@ export function createAuthRouter(
       && bytes.toString('ascii', 8, 12) === 'WEBP';
     if (!isJpeg && !isPng && !isWebp) {
       return res.status(400).json({ error: 'The selected file does not match a supported image format.' });
-    }
-
-    if (await isSharedRateLimited(pool!, req, 'auth:profile-avatar', 60 * 60 * 1000, 8)) {
-      return res.status(429).json({ error: 'Too many profile photo uploads. Please try again later.' });
     }
 
     try {
