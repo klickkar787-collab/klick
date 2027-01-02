@@ -16,6 +16,7 @@ type DbUser = {
   status: 'active' | 'pending' | 'suspended' | 'disabled';
   created_at: Date | string;
   last_login_at: Date | string | null;
+  partner_type?: 'vendor' | 'technician' | 'field_sales' | null;
 };
 
 function toPublicUser(row: DbUser) {
@@ -25,6 +26,9 @@ function toPublicUser(row: DbUser) {
     name: row.full_name,
     phone: row.phone || '',
     ...(row.company_name ? { companyName: row.company_name } : {}),
+    ...(row.role === 'provider' && ['vendor', 'technician', 'field_sales'].includes(String(row.partner_type))
+      ? { partnerType: row.partner_type }
+      : {}),
     role: row.role,
     status: row.status === 'active' ? 'Active' : row.status === 'suspended' ? 'Suspended' : row.status === 'disabled' ? 'Disabled' : 'Pending',
     createdAt: new Date(row.created_at).toISOString().slice(0, 10),
@@ -150,9 +154,10 @@ export function createAdminRouter(pool: Pool | null): Router {
     if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
     try {
       const result = await pool.query<DbUser>(
-        `SELECT id, email, full_name, phone, company_name, role, status, created_at, last_login_at
-         FROM user_accounts
-         ORDER BY created_at DESC`,
+        `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.role, u.status, u.created_at, u.last_login_at,
+                (SELECT sp.profile->>'partnerType' FROM service_providers sp WHERE sp.user_id = u.id LIMIT 1) AS partner_type
+         FROM user_accounts u
+         ORDER BY u.created_at DESC`,
       );
       return res.json({ users: result.rows.map(toPublicUser) });
     } catch (error) {
@@ -173,8 +178,12 @@ export function createAdminRouter(pool: Pool | null): Router {
     const phone = submittedPhone === '+91' ? '' : submittedPhone;
     const companyName = typeof body?.companyName === 'string' ? body.companyName.trim() : null;
     const role = body?.role === 'provider' || body?.role === 'customer' ? body.role : null;
+    const partnerType = body?.partnerType === undefined && role === 'provider' ? 'vendor' : body?.partnerType;
+    const allowedPartnerTypes = new Set(['vendor', 'technician', 'field_sales']);
 
-    if (!name || name.length > 160 || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length > 40 || (companyName !== null && companyName.length > 160) || !role) {
+    if (!name || name.length > 160 || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length > 40 || (companyName !== null && companyName.length > 160) || !role
+      || (role === 'provider' && !allowedPartnerTypes.has(partnerType))
+      || (role === 'customer' && partnerType !== undefined && partnerType !== null)) {
       return res.status(400).json({ error: 'Enter a valid name, email, and account role.' });
     }
     if (phone && !normalizeIndianMobile(phone)) {
@@ -203,19 +212,21 @@ export function createAdminRouter(pool: Pool | null): Router {
           return res.status(409).json({ error: 'An account with this email already exists.' });
         }
         if (role === 'provider') {
+          createdUser.partner_type = partnerType as 'vendor' | 'technician' | 'field_sales';
           await client.query(
-            `INSERT INTO service_providers (user_id, display_name, phone, email, status)
-             VALUES ($1,$2,$3,$4,'active')
+            `INSERT INTO service_providers (user_id, display_name, phone, email, status, profile)
+             VALUES ($1,$2,$3,$4,'active',$5::jsonb)
              ON CONFLICT (user_id) DO UPDATE
              SET display_name=EXCLUDED.display_name, phone=EXCLUDED.phone, email=EXCLUDED.email,
+                 profile=service_providers.profile || EXCLUDED.profile,
                  status='active', updated_at=now()`,
-            [createdUser.id, name, phone || null, email],
+            [createdUser.id, name, phone || null, email, JSON.stringify({ partnerType })],
           );
         }
         await client.query(
           `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
            VALUES ($1, 'user.created', 'user', $2, $3)`,
-          [res.locals.authUser.id, createdUser.id, JSON.stringify({ role })],
+          [res.locals.authUser.id, createdUser.id, JSON.stringify({ role, ...(role === 'provider' ? { partnerType } : {}) })],
         );
         await client.query('COMMIT');
       } catch (error) {
@@ -260,7 +271,8 @@ export function createAdminRouter(pool: Pool | null): Router {
         const result = await client.query<DbUser>(
           `UPDATE user_accounts SET status = $2, updated_at = now()
            WHERE id = $1
-           RETURNING id, email, full_name, phone, company_name, role, status, created_at, last_login_at`,
+           RETURNING id, email, full_name, phone, company_name, role, status, created_at, last_login_at,
+             (SELECT sp.profile->>'partnerType' FROM service_providers sp WHERE sp.user_id = user_accounts.id LIMIT 1) AS partner_type`,
           [id, status],
         );
         if (!result.rows[0]) {
