@@ -30,8 +30,28 @@ try {
   const page = await context.newPage();
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
-  await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
-  await page.locator('#root').waitFor({ state: 'attached', timeout: 20_000 });
+  const navigationResponse = await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+  const navigationDetails = {
+    status: navigationResponse?.status() ?? null,
+    responseUrl: navigationResponse?.url() ?? null,
+    finalUrl: page.url(),
+    contentType: navigationResponse ? await navigationResponse.headerValue('content-type') : null,
+  };
+  console.log(`STAGING_NAVIGATION_DIAGNOSTIC ${JSON.stringify(navigationDetails)}`);
+
+  const root = page.locator('#root');
+  if (await root.count() === 0) {
+    const [title, bodyPreview] = await Promise.all([
+      page.title().catch(() => ''),
+      page.locator('body').innerText({ timeout: 2_000 }).catch(() => '<body unavailable>'),
+    ]);
+    console.error(`STAGING_DOCUMENT_DIAGNOSTIC ${JSON.stringify({
+      ...navigationDetails,
+      title,
+      bodyPreview: bodyPreview.slice(0, 500),
+    })}`);
+  }
+  await root.waitFor({ state: 'attached', timeout: 20_000 });
   const mobileSidebar = page.locator('#klickkar-primary-sidebar');
   await mobileSidebar.waitFor({ state: 'attached', timeout: 20_000 });
   assert.equal(await mobileSidebar.getAttribute('aria-hidden'), 'true',
