@@ -1079,6 +1079,107 @@ test('admin provider creation commits the account, provider profile, and audit r
 });
 
 
+
+test('admin can classify an existing provider profile as Field Sales and audit the change', async () => {
+  const partnerId = '123e4567-e89b-42d3-a456-426614174099';
+  const statements: Array<{ sql: string; values?: unknown[] }> = [];
+  const adminRow = {
+    id: actorId, email: 'admin@example.test', full_name: 'Test Admin',
+    phone: null, company_name: null, role: 'admin', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const partnerRow = {
+    id: partnerId, email: 'field.sales@example.test', full_name: 'Field Sales Partner',
+    phone: '9999999999', company_name: null, role: 'provider', status: 'active',
+    created_at: new Date('2026-12-22T00:00:00.000Z'), last_login_at: null, partner_type: 'field_sales',
+  };
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('UPDATE service_providers sp')) return { rows: [{ user_id: partnerId }], rowCount: 1 };
+      if (sql.includes('SELECT u.id, u.email')) return { rows: [partnerRow], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow], rowCount: 1 }),
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/users/${partnerId}/partner-type`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ partnerType: 'field_sales' }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const payload = await response.json();
+    assert.equal(payload.user.role, 'provider');
+    assert.equal(payload.user.partnerType, 'field_sales');
+    const typeUpdate = statements.find((item) => item.sql.includes('UPDATE service_providers sp'));
+    assert.ok(typeUpdate);
+    assert.match(typeUpdate.sql, /jsonb_build_object\('partnerType', \$2\)/);
+    assert.deepEqual(typeUpdate.values, [partnerId, 'field_sales']);
+    assert.ok(statements.some((item) => item.sql.includes("'partner.type_changed'")));
+    assert.ok(statements.some((item) => item.sql === 'BEGIN'));
+    assert.ok(statements.some((item) => item.sql === 'COMMIT'));
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('admin rejects unsupported Partner types before opening a transaction', async () => {
+  let connectionAttempts = 0;
+  const adminRow = {
+    id: actorId, email: 'admin@example.test', full_name: 'Test Admin',
+    phone: null, company_name: null, role: 'admin', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow], rowCount: 1 }),
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('Unsupported Partner type must not open a transaction');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/users/${adminId}/partner-type`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ partnerType: 'finance' }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal(connectionAttempts, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test('admin duplicate account creation rolls back cleanly without writing an audit record', async () => {
   const statements: string[] = [];
   let releaseCalls = 0;
