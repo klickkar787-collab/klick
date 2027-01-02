@@ -2958,7 +2958,6 @@ export const AdminDashboard: React.FC = () => {
                         }`}
                       >
                         {u.role === 'provider' ? 'KlickKar Partner' : u.role}
-                        {u.role === 'provider' && <span className="ml-1 text-[10px] font-semibold normal-case text-slate-500">· {u.partnerType === 'field_sales' ? 'Field Sales' : u.partnerType === 'technician' ? 'Technician' : 'Vendor'}</span>}
                       </span>
                     </td>
                     <td className="p-3">
