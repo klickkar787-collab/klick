@@ -148,7 +148,7 @@ function signRequest(
 
 async function readBoundedResponseBytes(response: Response, maxBytes: number): Promise<Buffer | null> {
   const contentLength = response.headers.get('content-length');
-  if (contentLength && /^\\d+$/.test(contentLength) && Number(contentLength) > maxBytes) {
+  if (contentLength && /^\d+$/.test(contentLength) && Number(contentLength) > maxBytes) {
     await response.body?.cancel().catch(() => undefined);
     return null;
   }
