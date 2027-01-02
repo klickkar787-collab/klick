@@ -2437,7 +2437,7 @@ test('only the assigned Partner can upload validated private site visit evidence
     id: bookingId, status: 'In Progress', assigned_provider_id: providerProfileId,
     metadata: { existingFlag: 'preserve-this' },
   };
-  let stored: { bookingId: string; photoId: string; contentType: string; bytes: Buffer } | null = null;
+  const stored: Array<{ bookingId: string; photoId: string; contentType: string; bytes: Buffer }> = [];
   let deleted = false;
   const client = {
     query: async (sql: string, values?: unknown[]) => {
@@ -2462,7 +2462,7 @@ test('only the assigned Partner can upload validated private site visit evidence
   } as unknown as Pool;
   const photoStorage = {
     put: async (targetBookingId: string, photoId: string, contentType: string, bytes: Buffer) => {
-      stored = { bookingId: targetBookingId, photoId, contentType, bytes };
+      stored.push({ bookingId: targetBookingId, photoId, contentType, bytes });
     },
     get: async () => null,
     delete: async () => { deleted = true; },
@@ -2491,10 +2491,10 @@ test('only the assigned Partner can upload validated private site visit evidence
     assert.equal(payload.photo.caption, 'Site measurement');
     assert.equal(payload.photo.uploadedBy, providerUserId);
     assert.equal(payload.photo.size, photoBytes.length);
-    assert.ok(stored);
-    assert.equal(stored?.bookingId, bookingId);
-    assert.equal(stored?.contentType, 'image/png');
-    assert.deepEqual(stored?.bytes, photoBytes);
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0].bookingId, bookingId);
+    assert.equal(stored[0].contentType, 'image/png');
+    assert.deepEqual(stored[0].bytes, photoBytes);
     assert.equal(deleted, false);
     const update = statements.find((item) => item.sql.includes('UPDATE bookings SET metadata'));
     assert.ok(update);
