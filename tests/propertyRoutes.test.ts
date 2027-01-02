@@ -1959,7 +1959,7 @@ test('provider assigned leads endpoint returns only leads assigned to the authen
     created_at: new Date('2027-01-02T10:00:00.000Z'),
     updated_at: new Date('2027-01-02T10:00:00.000Z'),
   }];
-  let leadQuery: { sql: string; values?: unknown[] } | null = null;
+  const leadQueries: Array<{ sql: string; values?: unknown[] }> = [];
   const providerUser = {
     id: providerId,
     email: 'partner@example.test',
@@ -1975,7 +1975,7 @@ test('provider assigned leads endpoint returns only leads assigned to the authen
   const pool = {
     query: async (sql: string, values?: unknown[]) => {
       if (sql.includes('FROM user_sessions')) return { rows: [providerUser], rowCount: 1 };
-      leadQuery = { sql, values };
+      leadQueries.push({ sql, values });
       return { rows: leadRows, rowCount: leadRows.length };
     },
   } as unknown as Pool;
