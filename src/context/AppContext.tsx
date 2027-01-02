@@ -113,6 +113,7 @@ interface AppContextType {
   }) => Promise<{ success: boolean; message?: string; user?: UserAccount }>;
   addUser: (user: Omit<UserAccount, 'id' | 'createdAt'>) => Promise<UserAccount>;
   updateUserStatus: (id: string, status: UserAccount['status']) => Promise<void>;
+  updateUserPartnerType: (id: string, partnerType: NonNullable<UserAccount['partnerType']>) => Promise<void>;
   resetUserPassword: (id: string, newPassword: string) => Promise<void>;
   deleteUser: (id: string) => Promise<void>;
   isAuthModalOpen: boolean;
@@ -1240,7 +1241,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const snapshot = await snapshotResponse.json().catch(() => null);
         if (snapshotResponse.ok && Array.isArray(snapshot?.providers)) {
           const dbProviders: ServiceProvider[] = snapshot.providers.map((row: any) => ({
-            id: String(row.id), name: String(row.display_name || ''),
+            id: String(row.id), userId: row.user_id ? String(row.user_id) : undefined, name: String(row.display_name || ''),
             phone: String(row.phone || ''), email: String(row.email || ''),
             specialization: Array.isArray(row.specialties) ? row.specialties.map(String) : [],
             rating: 0, completedJobs: 0, activeJobs: 0, experienceYears: 0,
@@ -1274,6 +1275,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? { ...provider, status: user.status === 'Active' ? 'Active' : 'Offline' }
         : provider));
     }
+  };
+
+  const updateUserPartnerType = async (id: string, partnerType: NonNullable<UserAccount['partnerType']>) => {
+    const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}/partner-type`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ partnerType }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload?.user) throw new Error(payload?.error || 'Unable to update KlickKar Partner type.');
+    const user: UserAccount = { ...payload.user, password: '' };
+    setUsers((previous) => previous.map((item) => item.id === id ? user : item));
+    setProviders((previous) => previous.map((provider) => provider.userId === id
+      ? { ...provider, partnerType }
+      : provider));
   };
 
   const resetUserPassword = async (id: string, newPassword: string) => {
@@ -2463,6 +2480,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         registerCustomer,
         addUser,
         updateUserStatus,
+        updateUserPartnerType,
         resetUserPassword,
         deleteUser,
         isAuthModalOpen,
