@@ -5,11 +5,8 @@ import {
   MapPin,
   Phone,
   Mail,
-  Globe,
   Landmark,
-  ShieldAlert,
   ExternalLink,
-  FileCheck,
   Send,
   ShieldCheck,
 } from 'lucide-react';
@@ -17,11 +14,33 @@ import {
 export const Footer: React.FC = () => {
   const { settings, setActiveNav, setIsTelegramModalOpen, siteContent } = useApp();
 
+  const navigateToPage = (page: string) => {
+    if (window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      window.dispatchEvent(new Event('hashchange'));
+    }
+    setActiveNav(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const resourceLinks = [
+    { label: 'FAQs', page: 'faq' },
+    { label: 'Blog & Guides', page: 'blog' },
+    { label: 'Subscription Plans', page: 'subscription-plans' },
+  ];
+
+  const policyLinks = [
+    { label: 'Terms & Conditions', page: 'terms' },
+    { label: 'Privacy Policy', page: 'privacy' },
+    { label: 'Partner Agreement', page: 'partner-agreement' },
+    { label: 'Disclaimers', page: 'disclaimers' },
+  ];
+
   return (
-    <footer className="bg-slate-950 text-slate-300 pt-16 pb-12 border-t border-slate-800">
+    <footer className="kk-site-footer bg-slate-950 text-slate-300 pt-16 pb-12 border-t border-slate-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Main Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 pb-12 border-b border-slate-800">
+        <div className="kk-footer-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 pb-12 border-b border-slate-800">
           {/* Col 1: About & Logo */}
           <div className="space-y-4">
             <div className="bg-white p-2 rounded-lg inline-block">
@@ -79,7 +98,7 @@ export const Footer: React.FC = () => {
             <h4 className="text-white text-sm font-bold uppercase tracking-wider mb-4 border-l-2 border-red-500 pl-2">
               Statutory & Tax Details
             </h4>
-            <div className="bg-slate-900/80 p-3.5 rounded-lg border border-slate-800 text-xs space-y-2 font-mono">
+            <div className="kk-footer-panel kk-footer-legal-panel bg-slate-900/80 p-3.5 rounded-lg border border-slate-800 text-xs space-y-2 font-mono">
               <div>
                 <span className="text-slate-400 font-sans">GSTIN: </span>
                 <span className="text-amber-300 font-bold">{settings.gstin}</span>
@@ -108,7 +127,7 @@ export const Footer: React.FC = () => {
             <h4 className="text-white text-sm font-bold uppercase tracking-wider mb-4 border-l-2 border-emerald-500 pl-2">
               Official Bank Details
             </h4>
-            <div className="bg-slate-900/80 p-3.5 rounded-lg border border-slate-800 text-xs space-y-1.5 text-slate-300">
+            <div className="kk-footer-panel kk-footer-bank-panel bg-slate-900/80 p-3.5 rounded-lg border border-slate-800 text-xs space-y-1.5 text-slate-300">
               <div className="flex items-center gap-1.5 text-white font-semibold">
                 <Landmark className="w-3.5 h-3.5 text-amber-400" />
                 <span>{settings.bankAccount.bankName}</span>
@@ -145,6 +164,42 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
+
+        {/* Public information and policy pages */}
+        <div className="grid gap-8 border-b border-slate-800 py-8 sm:grid-cols-2">
+          <nav aria-label="Resources">
+            <h4 className="mb-3 border-l-2 border-sky-500 pl-2 text-sm font-bold uppercase tracking-wider text-white">Resources</h4>
+            <ul className="flex flex-wrap gap-x-5 gap-y-3 text-xs">
+              {resourceLinks.map((link) => (
+                <li key={link.page}>
+                  <button
+                    type="button"
+                    onClick={() => navigateToPage(link.page)}
+                    className="min-h-8 text-left text-slate-300 transition-colors hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                  >
+                    {link.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <nav aria-label="Policies and agreements">
+            <h4 className="mb-3 border-l-2 border-emerald-500 pl-2 text-sm font-bold uppercase tracking-wider text-white">Policies & Agreements</h4>
+            <ul className="flex flex-wrap gap-x-5 gap-y-3 text-xs">
+              {policyLinks.map((link) => (
+                <li key={link.page}>
+                  <button
+                    type="button"
+                    onClick={() => navigateToPage(link.page)}
+                    className="min-h-8 text-left text-slate-300 transition-colors hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  >
+                    {link.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
 
         {/* Bottom Bar */}
         <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-500">

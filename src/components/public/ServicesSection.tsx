@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatINR } from '../../utils/gstHelper';
+import { getServiceVisualUrl } from '../../utils/serviceVisuals';
+import { ManagedPageContentView } from './ManagedPageContent';
 import {
   CheckCircle2,
   ArrowRight,
@@ -13,19 +15,49 @@ import {
   Clock,
   Building,
   Paintbrush,
+  Snowflake,
 } from 'lucide-react';
 
 export const ServicesSection: React.FC = () => {
-  const { services, openBookingForService, setIsBookingModalOpen, setActiveNav } = useApp();
+  const { services, cmsLoaded, cmsSaveStatus, cmsSaveError, retryCmsSave, openBookingForService, setIsBookingModalOpen, setActiveNav, siteContent } = useApp();
+  const managedPage = siteContent.managedPages?.services;
   const publishedServices = services.filter((service) => service.published !== false);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+
+  React.useEffect(() => {
+    const syncCategoryFromHash = () => {
+      const match = window.location.hash.match(/^#services-category\/(.+)$/);
+      if (!match) {
+        setSelectedCategory('All');
+        return;
+      }
+      try {
+        setSelectedCategory(decodeURIComponent(match[1]));
+      } catch {
+        setSelectedCategory('All');
+      }
+    };
+    syncCategoryFromHash();
+    window.addEventListener('hashchange', syncCategoryFromHash);
+    window.addEventListener('popstate', syncCategoryFromHash);
+    return () => {
+      window.removeEventListener('hashchange', syncCategoryFromHash);
+      window.removeEventListener('popstate', syncCategoryFromHash);
+    };
+  }, []);
+
+  const selectCategory = (category: string) => {
+    setSelectedCategory(category);
+    const nextHash = category === 'All' ? '' : `#services-category/${encodeURIComponent(category)}`;
+    window.history.pushState(null, '', window.location.pathname + window.location.search + nextHash);
+  };
 
   const categories = ['All', ...Array.from(new Set(publishedServices.map((s) => s.category)))];
 
   const filteredServices =
     selectedCategory === 'All'
       ? publishedServices
-      : publishedServices.filter((s) => s.category === selectedCategory);
+      : publishedServices.filter((s) => s.category.trim().toLowerCase() === selectedCategory.trim().toLowerCase());
 
   const openServiceDetails = (serviceId: string) => {
     window.history.pushState(null, '', `#service/${encodeURIComponent(serviceId)}`);
@@ -37,15 +69,17 @@ export const ServicesSection: React.FC = () => {
       case 'prefabrication':
         return <Layers className="w-5 h-5 text-blue-500" />;
       case 'fabrication':
-        return <Wrench className="w-5 h-5 text-amber-500" />;
+        return <Hammer className="w-5 h-5 text-blue-600" />;
       case 'automation':
-        return <Cpu className="w-5 h-5 text-indigo-500" />;
+        return <Cpu className="w-5 h-5 text-sky-600" />;
       case 'security':
-        return <Camera className="w-5 h-5 text-rose-500" />;
+        return <Camera className="w-5 h-5 text-blue-700" />;
+      case 'ac services':
+        return <Snowflake className="w-5 h-5 text-sky-600" />;
       case 'renovation':
-        return <Hammer className="w-5 h-5 text-emerald-500" />;
+        return <Paintbrush className="w-5 h-5 text-blue-600" />;
       case 'maintenance':
-        return <Clock className="w-5 h-5 text-purple-500" />;
+        return <Wrench className="w-5 h-5 text-sky-700" />;
       case 'klickkar property':
         return <Building className="w-5 h-5 text-sky-500" />;
       default:
@@ -54,18 +88,19 @@ export const ServicesSection: React.FC = () => {
   };
 
   return (
-    <section id="services-section" className="py-20 bg-slate-50 border-b border-slate-200">
+    <>
+    <section id="services-section" className="kk-services-section py-20 bg-slate-50 border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-12 space-y-3">
           <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-widest text-blue-700 bg-blue-100/70 px-3 py-1 rounded-full">
-            <span>Explore KlickKar Services</span>
+            <span>{managedPage?.eyebrow?.trim() || 'Explore KlickKar Services'}</span>
           </div>
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-            Services for Projects, Homes & Businesses
+            {managedPage?.title?.trim() || 'Services for Projects, Homes & Businesses'}
           </h2>
           <p className="text-sm sm:text-base text-slate-600">
-            Browse the currently published service categories. Share your requirements to receive details and a quotation based on the confirmed scope.
+            {managedPage?.introduction?.trim() || 'Browse the currently published service categories. Share your requirements to receive details and a quotation based on the confirmed scope.'}
           </p>
         </div>
 
@@ -74,7 +109,9 @@ export const ServicesSection: React.FC = () => {
           {categories.map((cat) => (
             <button
               key={cat}
-              onClick={() => setSelectedCategory(cat)}
+              type="button"
+              aria-pressed={selectedCategory === cat}
+              onClick={() => selectCategory(cat)}
               className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                 selectedCategory === cat
                   ? 'bg-blue-600 text-white shadow-md'
@@ -88,16 +125,27 @@ export const ServicesSection: React.FC = () => {
 
         {/* Services Grid */}
         {filteredServices.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-            <h3 className="text-lg font-bold text-slate-900">{publishedServices.length === 0 ? 'Services are being updated' : 'No services in this category'}</h3>
+          <div role={!cmsLoaded && cmsSaveStatus === 'error' ? 'alert' : 'status'} className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+            <h3 className="text-lg font-bold text-slate-900">
+              {!cmsLoaded
+                ? cmsSaveStatus === 'error' ? 'Services could not be loaded' : 'Loading services...'
+                : publishedServices.length === 0 ? 'No services published yet' : 'No services in this category'}
+            </h3>
             <p className="mx-auto mt-2 max-w-xl text-sm text-slate-600">
-              {publishedServices.length === 0
-                ? 'The service catalogue will appear here when approved entries are published. You can still share a general project enquiry.'
-                : 'Try another category or view all currently published services.'}
+              {!cmsLoaded
+                ? cmsSaveStatus === 'error'
+                  ? cmsSaveError || 'Please retry loading the approved service catalogue.'
+                  : 'Loading the latest approved service catalogue.'
+                : publishedServices.length === 0
+                  ? 'The service catalogue will appear here once approved entries are published. You can still share a general project enquiry.'
+                  : 'Try another category or view all currently published services.'}
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
+              {!cmsLoaded && cmsSaveStatus === 'error' && (
+                <button type="button" onClick={retryCmsSave} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">Retry loading services</button>
+              )}
               {publishedServices.length > 0 && (
-                <button type="button" onClick={() => setSelectedCategory('All')} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">View all services</button>
+                <button type="button" onClick={() => selectCategory('All')} className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">View all services</button>
               )}
               <button type="button" onClick={() => setIsBookingModalOpen(true)} className="rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-700">Send a general enquiry</button>
             </div>
@@ -107,11 +155,11 @@ export const ServicesSection: React.FC = () => {
           {filteredServices.map((service) => (
             <div
               key={service.id}
-              className="bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col overflow-hidden group"
+              className="kk-service-card bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col overflow-hidden group"
             >
               {/* Image banner */}
               <div className="relative h-48 overflow-hidden bg-slate-900">
-                {service.imageUrl ? <img src={service.imageUrl} alt={service.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90" /> : <div className="flex h-full items-center justify-center text-sm font-semibold text-slate-400">Service image available on request</div>}
+                {(service.imageUrl || getServiceVisualUrl(service)) ? <img src={service.imageUrl || getServiceVisualUrl(service)} alt={`${service.name} — ${service.category}`} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90" /> : <div className="flex h-full items-center justify-center text-sm font-semibold text-slate-400">Project image will be added after category review</div>}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"></div>
                 <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-xs text-slate-900 text-xs font-bold px-2.5 py-1 rounded-md flex items-center gap-1.5 shadow-xs">
                   {getIconForCategory(service.category)}
@@ -148,8 +196,8 @@ export const ServicesSection: React.FC = () => {
                       {service.priceOnRequest ? 'Pricing' : 'Starting At'}
                     </span>
                     <div className="font-extrabold text-base text-slate-900 font-mono">
-                      {service.priceOnRequest || service.basePrice <= 0 ? 'Price on Request' : <>{formatINR(service.basePrice)}{' '}
-                      <span className="text-[11px] font-normal text-slate-500">{service.unit}</span></>}
+                      {service.priceOnRequest || !Number.isFinite(service.basePrice) || service.basePrice <= 0 ? 'Price on Request' : <>{formatINR(service.basePrice)}{' '}
+                      {service.unit && <span className="text-[11px] font-normal text-slate-500">{service.unit}</span>}</>}
                     </div>
                   </div>
 
@@ -171,5 +219,7 @@ export const ServicesSection: React.FC = () => {
         )}
       </div>
     </section>
+    <ManagedPageContentView content={managedPage} />
+    </>
   );
 };

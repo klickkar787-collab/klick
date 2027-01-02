@@ -109,9 +109,9 @@ export async function clearSharedRateLimit(
        )
        DELETE FROM rate_limit_counters
        USING active_window
-       WHERE bucket = $1
-         AND client_key_hash = $2
-         AND window_started_at = active_window.window_started_at`,
+       WHERE rate_limit_counters.bucket = $1
+         AND rate_limit_counters.client_key_hash = $2
+         AND rate_limit_counters.window_started_at = active_window.window_started_at`,
       [bucket, clientKey(req), windowSeconds],
     );
   } catch (error) {

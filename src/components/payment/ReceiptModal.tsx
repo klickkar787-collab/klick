@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { PaymentRecord } from '../../types';
 import { formatINR, formatDateIN, numberToIndianWords } from '../../utils/gstHelper';
 import { ASSETS } from '../../data/companyDetails';
+import { shouldShowCorporateBankDestination } from '../../utils/paymentDisplay';
 import {
   X,
   Printer,
@@ -25,13 +26,30 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
 
   if (!receipt) return null;
 
+  const showBankDestination = shouldShowCorporateBankDestination(receipt.paymentMode);
+  const isConfirmedPayment = receipt.status === 'Paid' || receipt.status === 'Partially Paid';
+  const paymentStatusLabel: Record<PaymentRecord['status'], string> = {
+    Paid: 'Verified & Credited',
+    'Partially Paid': 'Verified & Credited',
+    Pending: 'Awaiting Confirmation',
+    Failed: 'Payment Failed',
+    Refunded: 'Refunded',
+    Unpaid: 'Not Paid',
+    Cancelled: 'Cancelled',
+  };
+
   const handlePrint = () => {
     window.print();
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-4 animate-in fade-in zoom-in-95 duration-200">
+    <div className="kk-modal-backdrop kk-receipt-backdrop fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="payment-receipt-title"
+        className="kk-modal-dialog kk-receipt-dialog bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-4 animate-in fade-in zoom-in-95 duration-200"
+      >
         {/* Actions Bar (Top) */}
         <div className="bg-slate-900 text-white p-4 sm:p-5 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -39,7 +57,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
               <Receipt className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h3 className="font-bold text-sm sm:text-base">Official Payment Receipt</h3>
+              <h3 id="payment-receipt-title" className="font-bold text-sm sm:text-base">Official Payment Receipt</h3>
               <p className="text-[11px] text-slate-400 font-mono">Receipt: {receipt.receiptNumber}</p>
             </div>
           </div>
@@ -53,6 +71,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
             </button>
             <button
               onClick={onClose}
+              aria-label="Close payment receipt"
               className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
@@ -61,7 +80,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
         </div>
 
         {/* Printable Receipt Body */}
-        <div id="payment-receipt-print-area" className="p-6 sm:p-8 space-y-6 bg-white text-slate-800 text-xs">
+        <div id="payment-receipt-print-area" className="print-only-container p-6 sm:p-8 space-y-6 bg-white text-slate-800 text-xs">
           {/* Company & Receipt Header */}
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b-2 border-slate-800">
             <div>
@@ -82,9 +101,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
               </div>
             </div>
 
-            <div className="text-left sm:text-right bg-emerald-50 border border-emerald-200 p-3.5 rounded-2xl shrink-0">
-              <span className="text-[10px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded uppercase">
-                Payment Received
+            <div className={`text-left sm:text-right p-3.5 rounded-2xl shrink-0 border ${isConfirmedPayment ? 'bg-emerald-50 border-emerald-200' : receipt.status === 'Pending' ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'}`}>
+              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded uppercase ${isConfirmedPayment ? 'text-emerald-800 bg-emerald-100' : receipt.status === 'Pending' ? 'text-amber-800 bg-amber-100' : 'text-slate-700 bg-slate-200'}`}>
+                {isConfirmedPayment ? 'Payment Received' : paymentStatusLabel[receipt.status]}
               </span>
               <div className="text-sm font-black font-mono text-slate-900 mt-1">{receipt.receiptNumber}</div>
               <div className="text-[11px] text-slate-600 mt-0.5">Date: {formatDateIN(receipt.date)}</div>
@@ -96,9 +115,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
             <div>
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Received From:</span>
-              <div className="text-sm font-bold text-slate-900 mt-0.5">{receipt.customerName}</div>
-              <div className="text-slate-600 mt-0.5">{receipt.customerPhone}</div>
-              <div className="text-slate-500 font-mono text-[11px]">{receipt.customerEmail}</div>
+              <div className="text-sm font-bold text-slate-900 mt-0.5">{receipt.customerName || 'Not provided'}</div>
+              <div className="text-slate-600 mt-0.5">{receipt.customerPhone || 'Not provided'}</div>
+              <div className="text-slate-500 font-mono text-[11px]">{receipt.customerEmail || 'Not provided'}</div>
             </div>
 
             <div>
@@ -125,10 +144,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
           </div>
 
           {/* Amount Box */}
-          <div className="bg-emerald-600 text-white rounded-2xl p-5 shadow-inner">
+          <div className={`rounded-2xl p-5 shadow-inner text-white ${isConfirmedPayment ? 'bg-emerald-600' : receipt.status === 'Pending' ? 'bg-amber-600' : 'bg-slate-700'}`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <span className="text-xs uppercase font-bold text-emerald-100 tracking-wider">Total Amount Received</span>
+                <span className="text-xs uppercase font-bold text-white/80 tracking-wider">{isConfirmedPayment ? 'Total Amount Received' : 'Amount Recorded'}</span>
                 <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-white mt-0.5">
                   {formatINR(receipt.amount)}
                 </div>
@@ -136,8 +155,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
               <div className="text-left sm:text-right">
                 <span className="text-[10px] text-emerald-200 uppercase font-mono block">Payment Status</span>
                 <span className="inline-flex items-center gap-1 bg-white/20 px-2.5 py-1 rounded-lg text-xs font-bold font-mono">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-white" />
-                  <span>Verified & Credited</span>
+                  {isConfirmedPayment && <CheckCircle2 className="w-3.5 h-3.5 text-white" />}
+                  <span>{paymentStatusLabel[receipt.status]}</span>
                 </span>
               </div>
             </div>
@@ -147,53 +166,53 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ receipt, onClose }) 
           </div>
 
           {/* Balance Remaining (if partial/advance) */}
-          {receipt.totalBillAmount && receipt.totalBillAmount > receipt.amount && (
+          {receipt.totalBillAmount && receipt.totalBillAmount > 0 && (
             <div className="bg-amber-50 border border-amber-200 p-3.5 rounded-2xl flex items-center justify-between text-xs">
               <div>
-                <span className="text-amber-800 font-bold block">Milestone / Advance Payment Summary:</span>
+                <span className="text-amber-800 font-bold block">Payment Summary:</span>
                 <span className="text-slate-600 text-[11px]">
-                  Total Order Value: {formatINR(receipt.totalBillAmount)} • Paid: {formatINR(receipt.amount)}
+                  Total Order Value: {formatINR(receipt.totalBillAmount)} • Paid: {formatINR(Math.max(0, receipt.totalBillAmount - (receipt.balanceRemaining ?? Math.max(0, receipt.totalBillAmount - receipt.amount))))}
                 </span>
               </div>
               <div className="text-right">
                 <span className="text-[10px] text-amber-700 block uppercase font-mono">Balance Due</span>
                 <span className="font-mono font-bold text-amber-900 text-sm">
-                  {formatINR(receipt.balanceRemaining ?? (receipt.totalBillAmount - receipt.amount))}
+                  {formatINR(receipt.balanceRemaining ?? Math.max(0, receipt.totalBillAmount - receipt.amount))}
                 </span>
               </div>
             </div>
           )}
 
-          {/* Banking Destination */}
-          <div className="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-              <Landmark className="w-4 h-4 text-blue-600" />
-              <span>Remittance Credited To Corporate Account</span>
+          {/* Show corporate bank destination only for bank-settled payment modes. */}
+          {showBankDestination && (
+            <div className="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                <Landmark className="w-4 h-4 text-blue-600" />
+                <span>Corporate Bank Account</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-600 pt-1">
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Bank</span>
+                  <span className="font-semibold text-slate-800">{settings.bankAccount.bankName}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Account No</span>
+                  <span className="font-mono font-bold text-slate-800">{settings.bankAccount.accountNumber}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px]">IFSC</span>
+                  <span className="font-mono font-bold text-slate-800">{settings.bankAccount.ifsc}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Branch</span>
+                  <span className="text-slate-800">{settings.bankAccount.branch}</span>
+                </div>
+              </div>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-600 pt-1">
-              <div>
-                <span className="text-slate-400 block text-[10px]">Bank</span>
-                <span className="font-semibold text-slate-800">{settings.bankAccount.bankName}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block text-[10px]">Account No</span>
-                <span className="font-mono font-bold text-slate-800">{settings.bankAccount.accountNumber}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block text-[10px]">IFSC</span>
-                <span className="font-mono font-bold text-slate-800">{settings.bankAccount.ifsc}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block text-[10px]">Branch</span>
-                <span className="text-slate-800">{settings.bankAccount.branch}</span>
-              </div>
-            </div>
-            {receipt.notes && (
-              <p className="text-[11px] text-slate-500 pt-1 border-t border-slate-200 mt-2 italic">
-                Notes: {receipt.notes}
-              </p>
-            )}
-          </div>
+          )}
+          {receipt.notes && (
+            <p className="text-[11px] text-slate-500 pt-1 italic">Notes: {receipt.notes}</p>
+          )}
 
           {/* Statutory Sign-off */}
           <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-200 text-[11px] text-slate-500">

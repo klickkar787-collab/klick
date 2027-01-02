@@ -84,7 +84,7 @@ function isOptionalHttpsUrl(value: unknown): boolean {
 }
 
 function isService(value: unknown): boolean {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'name', 'category', 'hsnSac', 'description', 'basePrice', 'unit', 'imageUrl', 'features', 'popular', 'itemType', 'inStock', 'priceOnRequest', 'published'])) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'name', 'category', 'hsnSac', 'description', 'basePrice', 'unit', 'imageUrl', 'features', 'popular', 'itemType', 'inStock', 'priceOnRequest', 'published', 'estimatedDuration', 'benefits', 'included', 'excluded', 'process', 'faqs', 'indicativePriceMin', 'indicativePriceMax', 'pricingNote'])) return false;
   return isText(value.id, 120)
     && isText(value.name, 200)
     && isText(value.category, 120)
@@ -103,7 +103,15 @@ function isService(value: unknown): boolean {
     && (value.itemType === undefined || ['service', 'product', 'jobwork'].includes(String(value.itemType)))
     && isOptionalBoolean(value.inStock)
     && isOptionalBoolean(value.priceOnRequest)
-    && isOptionalBoolean(value.published);
+    && isOptionalBoolean(value.published)
+    && isOptionalText(value.estimatedDuration, 120)
+    && ['benefits', 'included', 'excluded', 'process', 'faqs'].every((key) =>
+      value[key] === undefined || (Array.isArray(value[key]) && value[key].length <= 30
+        && value[key].every((entry) => isText(entry, 1000, true))))
+    && (value.indicativePriceMin === undefined || (typeof value.indicativePriceMin === 'number' && Number.isFinite(value.indicativePriceMin) && value.indicativePriceMin >= 0))
+    && (value.indicativePriceMax === undefined || (typeof value.indicativePriceMax === 'number' && Number.isFinite(value.indicativePriceMax) && value.indicativePriceMax >= 0))
+    && (value.indicativePriceMin === undefined || value.indicativePriceMax === undefined || value.indicativePriceMax >= value.indicativePriceMin)
+    && isOptionalText(value.pricingNote, 500);
 }
 
 function isOffer(value: unknown): boolean {
@@ -138,12 +146,15 @@ function isTestimonial(value: unknown): boolean {
 }
 
 function isGalleryItem(value: unknown): boolean {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'title', 'category', 'imageUrl', 'description', 'active'])) return false;
+  if (!isRecord(value) || !hasOnlyKeys(value, ['id', 'title', 'category', 'imageUrl', 'imageAlt', 'description', 'active'])) return false;
   return isText(value.id, 120)
     && isText(value.title, 200)
     && ['Prefabrication', 'Fabrication', 'Automation', 'Security', 'Services'].includes(String(value.category))
-    && isText(value.imageUrl, 2048)
+    // Inactive gallery drafts may be saved before their image is ready.
+    // Published (or unspecified-active) items must still have a valid image URL.
+    && (value.active === false ? isText(value.imageUrl, 2048, true) : isText(value.imageUrl, 2048))
     && isOptionalHttpsUrl(value.imageUrl)
+    && isOptionalText(value.imageAlt, 300)
     && isOptionalText(value.description, 2000)
     && isOptionalBoolean(value.active);
 }
@@ -155,6 +166,97 @@ function isClient(value: unknown): boolean {
     && isOptionalHttpsUrl(value.logoUrl)
     && isOptionalUrl(value.websiteUrl)
     && isOptionalBoolean(value.active);
+}
+
+
+const PROPERTY_CATEGORY_VALUES = [
+  'Residential Property',
+  'Commercial Property',
+  'Industrial Property',
+  'Farm House',
+  'Agricultural Property',
+] as const;
+
+function isPropertyCategoryContent(value: unknown): boolean {
+  return isRecord(value)
+    && hasOnlyKeys(value, ['value', 'title', 'description', 'imageUrl', 'imageAlt'])
+    && PROPERTY_CATEGORY_VALUES.includes(value.value as typeof PROPERTY_CATEGORY_VALUES[number])
+    && isText(value.title, 120)
+    && isText(value.description, 1500)
+    && isText(value.imageUrl, 2048)
+    && isOptionalHttpsUrl(value.imageUrl)
+    && isText(value.imageAlt, 200);
+}
+
+const INFO_PAGE_KEYS = ['faq', 'blog', 'terms', 'privacy', 'partner-agreement', 'disclaimers', 'subscription-plans'];
+const MANAGED_SITE_PAGE_KEYS = ['home', 'about', 'services', 'how-it-works', 'why-choose-us', 'trust', 'contact', 'prefabrication', 'fabrication', 'automation', 'security', 'maintenance', 'renovation', 'construction', 'property'];
+
+function isInfoPageFaqItem(value: unknown): boolean {
+  return isRecord(value)
+    && hasOnlyKeys(value, ['question', 'answer'])
+    && isText(value.question, 300, true)
+    && isText(value.answer, 3000, true);
+}
+
+function isInfoPageBlogPost(value: unknown): boolean {
+  return isRecord(value)
+    && hasOnlyKeys(value, ['category', 'readTime', 'title', 'summary', 'imageUrl', 'content'])
+    && isText(value.category, 80, true)
+    && isText(value.readTime, 40, true)
+    && isText(value.title, 200, true)
+    && isText(value.summary, 1000, true)
+    && isOptionalHttpsUrl(value.imageUrl)
+    && isText(value.content, 12000, true);
+}
+
+function isInfoPageSubscriptionPlan(value: unknown): boolean {
+  return isRecord(value)
+    && hasOnlyKeys(value, ['id', 'name', 'audience', 'description', 'examples', 'active'])
+    && isText(value.id, 80)
+    && isText(value.name, 120)
+    && isText(value.audience, 200)
+    && isText(value.description, 1500)
+    && Array.isArray(value.examples)
+    && value.examples.length <= 20
+    && value.examples.every((example) => isText(example, 500))
+    && isOptionalBoolean(value.active);
+}
+
+function isInfoPageContent(value: unknown): boolean {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['eyebrow', 'title', 'introduction', 'heroImageUrl', 'contentText', 'faqItems', 'blogPosts', 'subscriptionPlans'])) return false;
+  return isText(value.eyebrow, 120, true)
+    && isText(value.title, 200, true)
+    && isText(value.introduction, 4000, true)
+    && isOptionalHttpsUrl(value.heroImageUrl)
+    && isText(value.contentText, 30000, true)
+    && (value.faqItems === undefined || (Array.isArray(value.faqItems) && value.faqItems.length <= 100 && value.faqItems.every(isInfoPageFaqItem)))
+    && (value.blogPosts === undefined || (Array.isArray(value.blogPosts) && value.blogPosts.length <= 100 && value.blogPosts.every(isInfoPageBlogPost)))
+    && (value.subscriptionPlans === undefined || (Array.isArray(value.subscriptionPlans) && value.subscriptionPlans.length <= 20 && value.subscriptionPlans.every(isInfoPageSubscriptionPlan) && hasUniqueIds(value.subscriptionPlans)));
+}
+
+function isManagedSitePageBlock(value: unknown): boolean {
+  return isRecord(value)
+    && hasOnlyKeys(value, ['id', 'title', 'body', 'imageUrl', 'imageAlt', 'active'])
+    && isText(value.id, 120)
+    && isText(value.title, 200, true)
+    && isText(value.body, 4000, true)
+    && isOptionalHttpsUrl(value.imageUrl)
+    && isText(value.imageAlt, 300, true)
+    && isOptionalBoolean(value.active);
+}
+
+function isManagedSitePageContent(value: unknown): boolean {
+  return isRecord(value)
+    && hasOnlyKeys(value, ['eyebrow', 'title', 'introduction', 'heroImageUrl', 'contentText', 'blocks'])
+    && isText(value.eyebrow, 120, true)
+    && isText(value.title, 200, true)
+    && isText(value.introduction, 4000, true)
+    && isOptionalHttpsUrl(value.heroImageUrl)
+    && isText(value.contentText, 30000, true)
+    && Array.isArray(value.blocks)
+    && value.blocks.length <= 30
+    && value.blocks.every(isManagedSitePageBlock)
+    && hasUniqueIds(value.blocks);
 }
 
 export function isBundle(value: unknown): value is Record<string, unknown> {
@@ -171,15 +273,31 @@ export function isBundle(value: unknown): value is Record<string, unknown> {
     'aboutDescription',
     'footerNotice',
   ];
-  const optionalSiteFields = ['testimonials', 'clients', 'galleryItems'];
+  const optionalSiteFields = ['testimonials', 'clients', 'galleryItems', 'infoPages', 'managedPages', 'propertyPageHeadline', 'propertyPageIntroduction', 'propertyCategories'];
   if (!Object.keys(siteContent).every((key) => siteTextFields.includes(key) || optionalSiteFields.includes(key))) return false;
   if (!siteTextFields.every((key) => isText(siteContent[key], 4000, true))) return false;
+  if (!isOptionalText(siteContent.propertyPageHeadline, 200)
+    || !isOptionalText(siteContent.propertyPageIntroduction, 1500)) return false;
   if (siteContent.testimonials !== undefined
     && (!Array.isArray(siteContent.testimonials) || siteContent.testimonials.length > 100 || !siteContent.testimonials.every(isTestimonial) || !hasUniqueIds(siteContent.testimonials))) return false;
   if (siteContent.clients !== undefined
     && (!Array.isArray(siteContent.clients) || siteContent.clients.length > 100 || !siteContent.clients.every(isClient) || !hasUniqueIds(siteContent.clients))) return false;
   if (siteContent.galleryItems !== undefined
     && (!Array.isArray(siteContent.galleryItems) || siteContent.galleryItems.length > 100 || !siteContent.galleryItems.every(isGalleryItem) || !hasUniqueIds(siteContent.galleryItems))) return false;
+  if (siteContent.propertyCategories !== undefined) {
+    if (!Array.isArray(siteContent.propertyCategories) || siteContent.propertyCategories.length !== PROPERTY_CATEGORY_VALUES.length
+      || !siteContent.propertyCategories.every(isPropertyCategoryContent)) return false;
+    const values = siteContent.propertyCategories.map((item) => isRecord(item) ? item.value : undefined);
+    if (new Set(values).size !== PROPERTY_CATEGORY_VALUES.length) return false;
+  }
+  if (siteContent.infoPages !== undefined
+    && (!isRecord(siteContent.infoPages)
+      || !Object.keys(siteContent.infoPages).every((key) => INFO_PAGE_KEYS.includes(key))
+      || !Object.values(siteContent.infoPages).every(isInfoPageContent))) return false;
+  if (siteContent.managedPages !== undefined
+    && (!isRecord(siteContent.managedPages)
+      || !Object.keys(siteContent.managedPages).every((key) => MANAGED_SITE_PAGE_KEYS.includes(key))
+      || !Object.values(siteContent.managedPages).every(isManagedSitePageContent))) return false;
 
   return Array.isArray(value.services)
     && value.services.length <= MAX_SERVICE_CATALOG_ITEMS

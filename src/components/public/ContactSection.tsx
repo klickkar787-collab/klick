@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { ManagedPageContentView } from './ManagedPageContent';
 import { OFFICIAL_COMPANY_DETAILS, ASSETS } from '../../data/companyDetails';
 import { normalizeIndianMobile } from '../../utils/indianMobile.ts';
 import {
@@ -13,7 +14,8 @@ import {
 } from 'lucide-react';
 
 export const ContactSection: React.FC = () => {
-  const { addTelegramLead } = useApp();
+  const { addTelegramLead, siteContent } = useApp();
+  const managedPage = siteContent.managedPages?.contact;
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('+91 ');
@@ -22,23 +24,37 @@ export const ContactSection: React.FC = () => {
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submissionInFlightRef = useRef(false);
   const [submitError, setSubmitError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || submissionInFlightRef.current) return;
+    const normalizedName = name.trim();
+    const normalizedLocation = location.trim();
+    if (!normalizedName) {
+      setSubmitError('Enter your name.');
+      return;
+    }
+    if (!normalizedLocation) {
+      setSubmitError('Enter your project or site location.');
+      return;
+    }
+
     const normalizedPhone = normalizeIndianMobile(phone);
     if (!normalizedPhone) {
       setSubmitError('Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.');
       return;
     }
+    submissionInFlightRef.current = true;
     setSubmitting(true);
     setSubmitError('');
     try {
       await addTelegramLead({
-        name: name.trim(),
+        name: normalizedName,
         phone: normalizedPhone,
         serviceRequired: service,
-        location,
+        location: normalizedLocation,
         budget: 'Not specified',
         initialMessage: message,
       });
@@ -46,28 +62,40 @@ export const ContactSection: React.FC = () => {
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Unable to submit your enquiry. Please try again.');
     } finally {
+      submissionInFlightRef.current = false;
       setSubmitting(false);
     }
   };
 
+  const resetContactForm = () => {
+    setName('');
+    setPhone('+91 ');
+    setLocation('');
+    setService('Prefabrication (Porta Cabin / Container Office)');
+    setMessage('');
+    setSubmitError('');
+    setSubmitted(false);
+  };
+
   return (
-    <section id="contact-section" className="py-20 bg-slate-100 border-b border-slate-200">
+    <>
+    <section id="contact-section" className="kk-content-section kk-contact-section py-20 bg-slate-100 border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
           <span className="text-xs font-bold text-blue-700 uppercase tracking-widest bg-blue-50 px-3 py-1 rounded-full">
-            Connect With KlickKar
+            {managedPage?.eyebrow?.trim() || 'Connect With KlickKar'}
           </span>
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-            Contact KlickKar.com
+            {managedPage?.title?.trim() || 'Contact KlickKar.com'}
           </h2>
           <p className="text-sm text-slate-600">
-            KlickKar's registered office is in Noida. Service availability is reviewed against the project location and confirmed scope.
+            {managedPage?.introduction?.trim() || "KlickKar's registered office is in Noida. Service availability is reviewed against the project location and confirmed scope."}
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left: Contact Info & Map Card */}
-          <div className="lg:col-span-5 bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200 space-y-6">
+          <div className="kk-contact-panel lg:col-span-5 bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200 space-y-6">
             <div className="border-b border-slate-100 pb-4">
               <h3 className="text-lg font-bold text-slate-900">
                 {OFFICIAL_COMPANY_DETAILS.companyName}
@@ -151,7 +179,7 @@ export const ContactSection: React.FC = () => {
           </div>
 
           {/* Right: Instant Direct Message Form */}
-          <div className="lg:col-span-7 bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200">
+          <div className="kk-contact-form lg:col-span-7 bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200">
             <h3 className="text-lg font-bold text-slate-900 mb-2">
               Send a Project Enquiry to KlickKar
             </h3>
@@ -169,7 +197,7 @@ export const ContactSection: React.FC = () => {
                   Your enquiry has been saved to the website enquiry database. The team can review it in Admin → Real Estate Enquiries / Leads.
                 </p>
                 <button
-                  onClick={() => setSubmitted(false)}
+                  onClick={resetContactForm}
                   className="text-xs text-emerald-800 underline font-semibold cursor-pointer pt-2"
                 >
                   Send another inquiry
@@ -186,6 +214,7 @@ export const ContactSection: React.FC = () => {
                       type="text"
                       required
                       placeholder="e.g. Sunil Narang"
+                      maxLength={120}
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       className="w-full text-xs sm:text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-hidden focus:border-blue-600"
@@ -263,6 +292,7 @@ export const ContactSection: React.FC = () => {
                   </label>
                   <textarea
                     rows={4}
+                    maxLength={2000}
                     placeholder="Enter site location, dimensions, timeline..."
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
@@ -285,5 +315,7 @@ export const ContactSection: React.FC = () => {
         </div>
       </div>
     </section>
+    <ManagedPageContentView content={managedPage} />
+    </>
   );
 };

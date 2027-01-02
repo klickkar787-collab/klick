@@ -70,6 +70,27 @@ test('persisted company settings reject unsafe external link schemes and embedde
   assert.equal(validatePersistedAppSettings(whitespaceProfileUrl), null);
 });
 
+test('enabled WhatsApp settings require a valid Indian mobile number', () => {
+  for (const phoneNumber of ['not-a-number', '12345', '+1 9654610640', '+91 5123456789', '+91 96546 1064']) {
+    const invalid = structuredClone(OFFICIAL_COMPANY_DETAILS);
+    invalid.whatsapp.phoneNumber = phoneNumber;
+    assert.equal(validatePersistedAppSettings(invalid), null, phoneNumber);
+  }
+
+  const formatted = structuredClone(OFFICIAL_COMPANY_DETAILS);
+  formatted.whatsapp.phoneNumber = '+91 96546 10640';
+  assert.ok(validatePersistedAppSettings(formatted));
+
+  const national = structuredClone(OFFICIAL_COMPANY_DETAILS);
+  national.whatsapp.phoneNumber = '9654610640';
+  assert.ok(validatePersistedAppSettings(national));
+
+  const disabled = structuredClone(OFFICIAL_COMPANY_DETAILS);
+  disabled.whatsapp.enabled = false;
+  disabled.whatsapp.phoneNumber = '';
+  assert.ok(validatePersistedAppSettings(disabled));
+});
+
 test('public company defaults never include bank account details', () => {
   assert.deepEqual(OFFICIAL_COMPANY_DETAILS.bankAccount, {
     accountHolder: '',

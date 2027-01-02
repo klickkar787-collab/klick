@@ -1,3 +1,5 @@
+import { GST_STATE_CODES, isValidGstPlaceOfSupply } from './gstStateCodes';
+
 /**
  * Format number into Indian Rupee representation (e.g. ₹ 1,25,000)
  */
@@ -85,6 +87,9 @@ export function numberToIndianWords(num: number): string {
  * KlickKar / Mitaksh Infra is registered in Uttar Pradesh (State code: 09)
  */
 export function calculateGSTBreakdown(taxableAmount: number, placeOfSupplyStateCode: string = '09', gstRatePercent: number = 18) {
+  if (!Object.hasOwn(GST_STATE_CODES, placeOfSupplyStateCode)) {
+    throw new RangeError('A valid GST place-of-supply state code is required.');
+  }
   const isIntraState = placeOfSupplyStateCode === '09'; // Uttar Pradesh
   
   if (isIntraState) {
@@ -116,4 +121,11 @@ export function calculateGSTBreakdown(taxableAmount: number, placeOfSupplyStateC
       grandTotal: Math.round((taxableAmount + igst) * 100) / 100,
     };
   }
+}
+
+/** Determine invoice tax labels from a validated place-of-supply value. */
+export function getInvoiceGstDisplayType(placeOfSupply: unknown): 'CGST_SGST' | 'IGST' | 'UNKNOWN' {
+  if (typeof placeOfSupply !== 'string') return 'UNKNOWN';
+  if (!isValidGstPlaceOfSupply(placeOfSupply)) return 'UNKNOWN';
+  return placeOfSupply.startsWith('09-') ? 'CGST_SGST' : 'IGST';
 }

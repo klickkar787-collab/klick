@@ -942,11 +942,14 @@ test('admin property delete rolls back when the audit record cannot be written',
 
 test('public contact form saves a contact_form lead and message transactionally', async () => {
   const statements: string[] = [];
+  const lockValues: unknown[][] = [];
   let released = false;
   const createdAt = new Date('2026-12-19T12:00:00.000Z');
   const client = {
     query: async (sql: string, values?: unknown[]) => {
       statements.push(sql.trim());
+      if (sql.includes('pg_advisory_xact_lock')) lockValues.push(values ?? []);
+      if (sql.includes('SELECT id, created_at FROM leads')) return { rows: [], rowCount: 0 };
       if (sql.includes('INSERT INTO leads')) {
         assert.deepEqual(values, ['Test Contact', '9876543210', 'Prefabrication', 'Sector 62, Noida', 'Not specified']);
         return { rows: [{ id: '423e4567-e89b-42d3-a456-426614174003', created_at: createdAt }], rowCount: 1 };
@@ -985,6 +988,7 @@ test('public contact form saves a contact_form lead and message transactionally'
       success: true,
       leadId: '423e4567-e89b-42d3-a456-426614174003',
       createdAt: createdAt.toISOString(),
+      duplicate: false,
     });
     const beginIndex = statements.indexOf('BEGIN');
     const leadIndex = statements.findIndex((sql) => sql.includes('INSERT INTO leads'));
@@ -992,7 +996,55 @@ test('public contact form saves a contact_form lead and message transactionally'
     const commitIndex = statements.indexOf('COMMIT');
     assert.ok(beginIndex >= 0 && leadIndex > beginIndex && messageIndex > leadIndex && commitIndex > messageIndex);
     assert.match(statements[leadIndex], /'contact_form'/);
+    const lockIndex = statements.findIndex((sql) => sql.includes('pg_advisory_xact_lock'));
+    const duplicateCheckIndex = statements.findIndex((sql) => sql.includes('SELECT id, created_at FROM leads'));
+    assert.ok(lockIndex > beginIndex && duplicateCheckIndex > lockIndex && leadIndex > duplicateCheckIndex);
+    assert.deepEqual(lockValues, [['contact_form:9876543210:prefabrication:sector 62, noida']]);
     assert.equal(released, true);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('public contact form returns the existing lead for a rapid duplicate submission', async () => {
+  const statements: string[] = [];
+  const createdAt = new Date('2026-12-19T12:00:00.000Z');
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql.trim());
+      if (sql.includes('SELECT id, created_at FROM leads')) {
+        return { rows: [{ id: '423e4567-e89b-42d3-a456-426614174003', created_at: createdAt }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = { connect: async () => client } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start duplicate contact test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/contact-leads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ lead: {
+        name: 'Test Contact', phone: '9876543210', serviceRequired: 'Prefabrication',
+        location: 'Sector 62, Noida', budget: 'Not specified', message: 'Need a site visit.',
+      } }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      success: true, leadId: '423e4567-e89b-42d3-a456-426614174003',
+      createdAt: createdAt.toISOString(), duplicate: true,
+    });
+    assert.ok(statements.includes('COMMIT'));
+    assert.equal(statements.some((sql) => sql.includes('INSERT INTO leads')), false);
+    assert.equal(statements.some((sql) => sql.includes('INSERT INTO lead_messages')), false);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
@@ -1546,6 +1598,14 @@ test('admin enquiry status and note changes roll back when audit logging fails',
   };
 
   try {
+    const convertStatusResponse = await fetch(`${baseUrl}/api/properties/enquiries/admin/${leadId}/status`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'Converted' }),
+    });
+    assert.equal(convertStatusResponse.status, 400);
+    assert.deepEqual(await convertStatusResponse.json(), { error: 'Invalid lead status.' });
+
     const statusResponse = await fetch(`${baseUrl}/api/properties/enquiries/admin/${leadId}/status`, {
       method: 'PATCH',
       headers,
@@ -1605,6 +1665,374 @@ test('public enquiry and lead endpoints reject oversized fields and chat history
       assert.equal(response.status, 400, `Expected oversized input to be rejected for ${item.path}`);
     }
     assert.equal(connectCalls, 0, 'invalid lead fields must be rejected before opening a write connection');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('property enquiry deduplication is scoped to the same phone, property and location', async () => {
+  const statements: string[] = [];
+  const lockKeys: string[] = [];
+  const insertedLocations: string[] = [];
+  const leadIds: Record<string, string> = {
+    Noida: '323e4567-e89b-42d3-a456-426614174003',
+    Delhi: '423e4567-e89b-42d3-a456-426614174004',
+  };
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push(sql);
+      if (sql.includes('pg_advisory_xact_lock')) lockKeys.push(String(values?.[0] ?? ''));
+      if (sql.includes('SELECT id FROM leads')) {
+        const location = String(values?.[2] ?? '');
+        const existingLocation = insertedLocations.find((inserted) => inserted.toLowerCase() === location.toLowerCase());
+        return existingLocation
+          ? { rows: [{ id: leadIds[existingLocation] }], rowCount: 1 }
+          : { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('INSERT INTO leads')) {
+        const location = String(values?.[3] ?? '');
+        insertedLocations.push(location);
+        return { rows: [{ id: leadIds[location] }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async () => ({ rows: [{ hit_count: 1 }], rowCount: 1 }),
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const submit = (location: string) => fetch(`${baseUrl}/api/properties/enquiries`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ enquiry: {
+        name: 'Test Buyer',
+        phone: '9876543210',
+        serviceRequired: 'Property: Test Industrial Plot (Industrial Property)',
+        location,
+        budget: 'Price on Request',
+        message: 'Interested in a site visit.',
+      } }),
+    });
+    const first = await submit('Noida');
+    assert.equal(first.status, 201);
+    assert.deepEqual(await first.json(), { success: true, leadId: leadIds.Noida });
+    const second = await submit('Noida');
+    assert.equal(second.status, 200);
+    assert.deepEqual(await second.json(), { success: true, leadId: leadIds.Noida, duplicate: true });
+    const caseVariant = await submit('NOIDA');
+    assert.equal(caseVariant.status, 200, 'location matching must be case-insensitive');
+    assert.deepEqual(await caseVariant.json(), { success: true, leadId: leadIds.Noida, duplicate: true });
+    const third = await submit('Delhi');
+    assert.equal(third.status, 201, 'a distinct location must create a separate property enquiry');
+    assert.deepEqual(await third.json(), { success: true, leadId: leadIds.Delhi });
+    const fourth = await submit('Delhi');
+    assert.equal(fourth.status, 200);
+    assert.deepEqual(await fourth.json(), { success: true, leadId: leadIds.Delhi, duplicate: true });
+    const lockStatements = statements.filter((sql) => sql.includes('pg_advisory_xact_lock'));
+    assert.equal(lockStatements.length, 5);
+    assert.deepEqual(lockKeys, [
+      '9876543210:property: test industrial plot (industrial property):noida',
+      '9876543210:property: test industrial plot (industrial property):noida',
+      '9876543210:property: test industrial plot (industrial property):noida',
+      '9876543210:property: test industrial plot (industrial property):delhi',
+      '9876543210:property: test industrial plot (industrial property):delhi',
+    ]);
+    assert.equal(new Set(lockKeys).size, 2, 'different locations must use distinct concurrency locks');
+    assert.ok(statements.some((sql) => sql.includes('lower(location) = lower($3)')));
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+  assert.equal(statements.filter((sql) => sql.includes('INSERT INTO leads')).length, 2);
+  assert.equal(statements.filter((sql) => sql.includes('INSERT INTO lead_messages')).length, 2);
+});
+
+
+test('admin can update a property lead status with an audit record', async () => {
+  const statements: string[] = [];
+  let releases = 0;
+  const adminRow = {
+    id: '223e4567-e89b-42d3-a456-426614174001',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const leadId = '123e4567-e89b-42d3-a456-426614174000';
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql.replace(/\\s+/g, ' ').trim());
+      if (sql.includes('UPDATE leads')) return { rows: [{ id: leadId, status: 'Qualified' }], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releases += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/admin/${leadId}/status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ status: 'Qualified' }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { success: true, status: 'Qualified' });
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+  assert.equal(statements.filter((sql) => sql === 'BEGIN').length, 1);
+  assert.equal(statements.filter((sql) => sql.includes('UPDATE leads')).length, 1);
+  assert.equal(statements.filter((sql) => sql.includes('INSERT INTO audit_log')).length, 1);
+  assert.equal(statements.filter((sql) => sql === 'COMMIT').length, 1);
+  assert.equal(statements.filter((sql) => sql === 'ROLLBACK').length, 0);
+  assert.equal(releases, 1);
+});
+
+
+test('admin can assign a property lead only to an active provider and audit the change', async () => {
+  const statements: string[] = [];
+  let releases = 0;
+  const adminRow = {
+    id: '223e4567-e89b-42d3-a456-426614174001',
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'not-used',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const leadId = '123e4567-e89b-42d3-a456-426614174000';
+  const providerId = '323e4567-e89b-42d3-a456-426614174002';
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push(sql.replace(/\\s+/g, ' ').trim());
+      if (sql.includes('SELECT id FROM user_accounts')) {
+        return values?.[0] === providerId
+          ? { rows: [{ id: providerId }], rowCount: 1 }
+          : { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('UPDATE leads')) return { rows: [{ id: leadId, assigned_to: providerId }], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => { releases += 1; },
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const assign = (assignedTo: string) => fetch(`${baseUrl}/api/properties/enquiries/admin/${leadId}/assignee`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+    },
+    body: JSON.stringify({ assignedTo }),
+  });
+  try {
+    const response = await assign(providerId);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { success: true, assignedTo: providerId });
+    assert.ok(statements.some((sql) => sql.includes("status = 'active' FOR SHARE")), 'provider active status must stay locked until assignment commits');
+
+    const rejected = await assign('423e4567-e89b-42d3-a456-426614174003');
+    assert.equal(rejected.status, 400);
+    assert.deepEqual(await rejected.json(), { error: 'Only active provider accounts can be assigned to leads.' });
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+  assert.equal(statements.filter((sql) => sql === 'BEGIN').length, 2);
+  assert.equal(statements.filter((sql) => sql.includes('UPDATE leads')).length, 1);
+  assert.equal(statements.filter((sql) => sql.includes('INSERT INTO audit_log')).length, 1);
+  assert.equal(statements.filter((sql) => sql === 'COMMIT').length, 1);
+  assert.equal(statements.filter((sql) => sql === 'ROLLBACK').length, 1);
+  assert.equal(releases, 2);
+});
+
+test('public property marketplace only queries published listings that are available for sale', async () => {
+  let querySql = '';
+  let queryValues: unknown[] | undefined;
+  const publishedRow = {
+    id: '923e4567-e89b-42d3-a456-426614174009',
+    title: 'Published Industrial Plot',
+    category: 'Industrial Property',
+    location: 'Noida',
+    plot_area: '1000 sq yd',
+    built_up_area: '',
+    asking_price: '125000.00',
+    availability: 'Available for Sale',
+    image_url: 'https://example.test/property.jpg',
+    additional_images: [],
+    description: 'Published listing',
+    features: ['Road access'],
+    is_sample: false,
+    is_published: true,
+    created_at: new Date('2026-12-27T10:00:00.000Z'),
+    updated_at: new Date('2026-12-27T11:00:00.000Z'),
+  };
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      querySql = sql;
+      queryValues = values;
+      return { rows: [publishedRow], rowCount: 1 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start public property test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/properties`);
+    assert.equal(response.status, 200);
+    const body = await response.json() as { properties: Array<{ id: string; askingPrice: number; isPublished: boolean }> };
+    assert.deepEqual(body.properties.map((property) => property.id), [publishedRow.id]);
+    assert.equal(body.properties[0].askingPrice, 125000);
+    assert.equal(body.properties[0].isPublished, true);
+    assert.match(querySql, /WHERE is_published = true AND availability = \$1/);
+    assert.match(querySql, /ORDER BY updated_at DESC/);
+    assert.deepEqual(queryValues, ['Available for Sale']);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+
+test('provider assigned leads endpoint returns only leads assigned to the authenticated provider', async () => {
+  const providerId = '123e4567-e89b-42d3-a456-426614174099';
+  const leadRows = [{
+    id: '123e4567-e89b-42d3-a456-426614174001',
+    name: 'Test Customer',
+    phone: '9876543210',
+    service_required: '6x6 Guard Cabin',
+    location: 'Noida Sector 64',
+    budget: '50000',
+    status: 'New',
+    source: 'contact_form',
+    created_at: new Date('2027-01-02T10:00:00.000Z'),
+    updated_at: new Date('2027-01-02T10:00:00.000Z'),
+    assigned_at: new Date('2027-01-02T10:05:00.000Z'),
+    assigned_by_name: 'Test Admin',
+  }];
+  const leadQueries: Array<{ sql: string; values?: unknown[] }> = [];
+  const providerUser = {
+    id: providerId,
+    email: 'partner@example.test',
+    full_name: 'Test Partner',
+    phone: null,
+    company_name: null,
+    avatar_preset: null,
+    role: 'provider',
+    status: 'active',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [providerUser], rowCount: 1 };
+      leadQueries.push({ sql, values });
+      return { rows: leadRows, rowCount: leadRows.length };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/assigned?providerId=123e4567-e89b-42d3-a456-426614174000`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+    const body = await response.json() as { leads: Array<{ id: string; name: string; assigned_at: string; assigned_by_name: string }> };
+    assert.deepEqual(body.leads.map((lead) => lead.id), [leadRows[0].id]);
+    assert.equal(body.leads[0].name, 'Test Customer');
+    assert.equal(body.leads[0].assigned_at, '2027-01-02T10:05:00.000Z');
+    assert.equal(body.leads[0].assigned_by_name, 'Test Admin');
+    assert.equal(leadQueries.length, 1);
+    assert.match(leadQueries[0].sql, /WHERE l\.assigned_to = \$1/);
+    assert.match(leadQueries[0].sql, /al\.metadata->>'assignedTo' = \$2/);
+    assert.match(leadQueries[0].sql, /LEFT JOIN LATERAL/);
+    assert.match(leadQueries[0].sql, /l\.source IN \('property_marketplace', 'ai_chat', 'contact_form'\)/);
+    assert.deepEqual(leadQueries[0].values, [providerId, providerId]);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('provider assigned leads endpoint rejects unauthenticated access before querying leads', async () => {
+  let leadQueries = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [], rowCount: 0 };
+      leadQueries += 1;
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/assigned`);
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+    assert.equal(leadQueries, 0);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

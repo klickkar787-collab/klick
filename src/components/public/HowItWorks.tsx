@@ -1,5 +1,7 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
+import { ManagedPageContentView } from './ManagedPageContent';
+import { getCredentialFreeHttpsImageUrl } from '../../utils/safeImageUrl';
 import {
   FileText,
   Compass,
@@ -10,7 +12,10 @@ import {
 } from 'lucide-react';
 
 export const HowItWorks: React.FC = () => {
-  const { setIsBookingModalOpen } = useApp();
+  const { setIsBookingModalOpen, siteContent } = useApp();
+  const managedPage = siteContent.managedPages?.['how-it-works'];
+  const hasManagedSteps = (managedPage?.blocks.length ?? 0) > 0;
+  const managedSteps = (managedPage?.blocks ?? []).filter((step) => step.active !== false && (step.title.trim() || step.body.trim() || step.imageUrl.trim()));
 
   const steps = [
     {
@@ -40,25 +45,34 @@ export const HowItWorks: React.FC = () => {
   ];
 
   return (
-    <section className="py-20 bg-white border-b border-slate-200">
+    <>
+    <section className="kk-content-section kk-process-section py-20 bg-white border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
           <span className="text-xs font-bold text-blue-700 uppercase tracking-widest bg-blue-50 px-3 py-1 rounded-full">
             Transparent Workflow
           </span>
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-            How KlickKar Works
+            {managedPage?.title?.trim() || 'How KlickKar Works'}
           </h2>
           <p className="text-sm text-slate-600">
-            From the first enquiry to the agreed next steps, the process is based on clear requirements and written confirmation.
+            {managedPage?.introduction?.trim() || 'From the first enquiry to the agreed next steps, the process is based on clear requirements and written confirmation.'}
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 relative">
-          {steps.map((step, idx) => (
+          {hasManagedSteps ? managedSteps.map((step, idx) => {
+            const imageUrl = getCredentialFreeHttpsImageUrl(step.imageUrl);
+            return <article key={step.id} className="kk-process-card overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-6 shadow-xs transition-all hover:border-blue-300 hover:shadow-md">
+              {imageUrl && <img src={imageUrl} alt={step.imageAlt || step.title || 'Process step image'} loading="lazy" decoding="async" className="mb-4 h-36 w-full rounded-xl object-cover" />}
+              <span className="text-3xl font-black font-mono text-slate-300">{String(idx + 1).padStart(2, '0')}</span>
+              {step.title.trim() && <h3 className="mt-3 text-base font-bold text-slate-900">{step.title}</h3>}
+              {step.body.trim() && <p className="mt-2 text-xs leading-relaxed text-slate-600">{step.body}</p>}
+            </article>;
+          }) : steps.map((step, idx) => (
             <div
               key={idx}
-              className="bg-slate-50 rounded-2xl p-6 border border-slate-200 relative flex flex-col justify-between hover:border-blue-300 transition-all shadow-xs hover:shadow-md"
+              className="kk-process-card bg-slate-50 rounded-2xl p-6 border border-slate-200 relative flex flex-col justify-between hover:border-blue-300 transition-all shadow-xs hover:shadow-md"
             >
               <div>
                 <div className="flex items-center justify-between mb-4">
@@ -97,5 +111,7 @@ export const HowItWorks: React.FC = () => {
         </div>
       </div>
     </section>
+    <ManagedPageContentView content={managedPage} showCards={false} />
+    </>
   );
 };

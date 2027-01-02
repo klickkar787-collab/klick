@@ -210,28 +210,45 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
     try {
       const client = await pool.connect();
       let leadId: string;
+      let duplicate = false;
       try {
         await client.query('BEGIN');
-        const lead = await client.query(
-          `INSERT INTO leads (name, phone, service_required, location, budget, status, source)
-           VALUES ($1, $2, $3, $4, $5, 'New', 'property_marketplace')
-           RETURNING id`,
-          [name, phone, serviceRequired, location, budget],
+        // Serialize same-customer, same-property captures so concurrent taps cannot create duplicate leads.
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${phone}:${serviceRequired.toLowerCase()}:${location.toLowerCase()}`]);
+        const existing = await client.query(
+          `SELECT id FROM leads
+           WHERE source = 'property_marketplace' AND phone = $1
+             AND lower(service_required) = lower($2)
+             AND lower(location) = lower($3)
+             AND created_at > now() - interval '24 hours'
+           ORDER BY created_at DESC LIMIT 1`,
+          [phone, serviceRequired, location],
         );
-        leadId = lead.rows[0].id;
-        await client.query(
-          `INSERT INTO lead_messages (lead_id, sender_type, message)
-           VALUES ($1, 'user', $2)`,
-          [leadId, message || 'Property enquiry submitted from the public marketplace.'],
-        );
+        if (existing.rows[0]) {
+          leadId = existing.rows[0].id;
+          duplicate = true;
+        } else {
+          const lead = await client.query(
+            `INSERT INTO leads (name, phone, service_required, location, budget, status, source)
+             VALUES ($1, $2, $3, $4, $5, 'New', 'property_marketplace')
+             RETURNING id`,
+            [name, phone, serviceRequired, location, budget],
+          );
+          leadId = lead.rows[0].id;
+          await client.query(
+            `INSERT INTO lead_messages (lead_id, sender_type, message)
+             VALUES ($1, 'user', $2)`,
+            [leadId, message || 'Property enquiry submitted from the public marketplace.'],
+          );
+        }
         await client.query('COMMIT');
       } catch (error) {
-        if (client) await client.query('ROLLBACK').catch(() => undefined);
+        await client.query('ROLLBACK').catch(() => undefined);
         throw error;
       } finally {
-        client?.release();
+        client.release();
       }
-      return res.status(201).json({ success: true, leadId });
+      return res.status(duplicate ? 200 : 201).json({ success: true, leadId, ...(duplicate ? { duplicate: true } : {}) });
     } catch (error) {
       console.error('Property enquiry capture failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to submit enquiry right now. Please try again.' });
@@ -261,6 +278,23 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
     try {
       client = await pool.connect();
       await client.query('BEGIN');
+      // Serialize rapid repeat submissions for the same contact, service and location.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+        `contact_form:${phone}:${serviceRequired.toLowerCase()}:${location.toLowerCase()}`,
+      ]);
+      const existing = await client.query(
+        `SELECT id, created_at FROM leads
+         WHERE source = 'contact_form' AND phone = $1
+           AND lower(service_required) = lower($2)
+           AND lower(location) = lower($3)
+           AND created_at > now() - interval '10 minutes'
+         ORDER BY created_at DESC LIMIT 1`,
+        [phone, serviceRequired, location],
+      );
+      if (existing.rows[0]) {
+        await client.query('COMMIT');
+        return res.status(200).json({ success: true, leadId: existing.rows[0].id, createdAt: existing.rows[0].created_at, duplicate: true });
+      }
       const lead = await client.query(
         `INSERT INTO leads (name, phone, service_required, location, budget, status, source)
          VALUES ($1, $2, $3, $4, $5, 'New', 'contact_form')
@@ -273,7 +307,7 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
         [lead.rows[0].id, message || 'Contact form enquiry submitted from the public website.'],
       );
       await client.query('COMMIT');
-      return res.status(201).json({ success: true, leadId: lead.rows[0].id, createdAt: lead.rows[0].created_at });
+      return res.status(201).json({ success: true, leadId: lead.rows[0].id, createdAt: lead.rows[0].created_at, duplicate: false });
     } catch (error) {
       if (client) await client.query('ROLLBACK').catch(() => undefined);
       console.error('Contact form lead capture failed:', error instanceof Error ? error.name : 'UnknownError');
@@ -368,6 +402,43 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
     }
   });
 
+  router.get('/enquiries/assigned', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  }, requireAuthenticated(pool, 'provider'), async (_req: Request, res: Response) => {
+    try {
+      // The authenticated session is the only source of the assignee ID.
+      // Never accept a provider/user ID from query parameters for this endpoint.
+      const result = await pool.query(
+        `SELECT l.id, l.name, l.phone, l.service_required, l.location, l.budget,
+                l.status, l.source, l.created_at, l.updated_at,
+                COALESCE(assignment.created_at, l.updated_at) AS assigned_at,
+                assigner.full_name AS assigned_by_name
+         FROM leads l
+         LEFT JOIN LATERAL (
+           SELECT al.actor_user_id, al.created_at
+           FROM audit_log al
+           WHERE al.entity_type = 'lead'
+             AND al.entity_id = l.id::text
+             AND al.action = 'property_lead.assigned'
+             AND al.metadata->>'assignedTo' = $2
+           ORDER BY al.created_at DESC
+           LIMIT 1
+         ) assignment ON true
+         LEFT JOIN user_accounts assigner ON assigner.id = assignment.actor_user_id
+         WHERE l.assigned_to = $1
+           AND l.source IN ('property_marketplace', 'ai_chat', 'contact_form')
+         ORDER BY l.created_at DESC, l.id DESC
+         LIMIT 200`,
+        [res.locals.authUser.id, res.locals.authUser.id],
+      );
+      return res.json({ leads: result.rows });
+    } catch (error) {
+      console.error('Assigned partner leads read failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to load assigned leads.' });
+    }
+  });
+
   router.get('/enquiries/admin', (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
@@ -389,7 +460,8 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
         : '';
       const result = await pool.query(
         `SELECT l.id, l.name, l.phone, l.service_required, l.location, l.budget,
-                l.status, l.source, l.created_at,
+                l.status, l.source, l.created_at, l.assigned_to,
+                assignee.full_name AS assigned_to_name,
                 COALESCE(
                   json_agg(json_build_object(
                     'sender', CASE WHEN lm.sender_type IN ('user', 'admin', 'bot') THEN lm.sender_type ELSE 'user' END,
@@ -400,9 +472,10 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
                 ) AS chat_history
          FROM leads l
          LEFT JOIN lead_messages lm ON lm.lead_id = l.id
+         LEFT JOIN user_accounts assignee ON assignee.id = l.assigned_to AND assignee.role = 'provider'
          WHERE l.source IN ('property_marketplace', 'ai_chat', 'contact_form')
            ${cursorClause}
-         GROUP BY l.id
+         GROUP BY l.id, assignee.full_name
          ORDER BY l.created_at DESC, l.id DESC
          LIMIT $1`,
         values,
@@ -474,7 +547,8 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
   router.patch('/enquiries/admin/:id/status', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
     if (!validUuid(req.params.id)) return res.status(400).json({ error: 'Invalid lead ID.' });
-    const allowedStatuses = new Set(['New', 'Contacted', 'Qualified', 'Converted', 'Closed']);
+    // Conversion must create and link a booking through the transactional workflow endpoint.
+    const allowedStatuses = new Set(['New', 'Contacted', 'Qualified', 'Closed']);
     const status = safeText(req.body?.status, 20);
     if (!allowedStatuses.has(status)) return res.status(400).json({ error: 'Invalid lead status.' });
 
@@ -503,6 +577,54 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
       if (client) await client.query('ROLLBACK').catch(() => undefined);
       console.error('Lead status update failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to update lead status.' });
+    } finally {
+      client?.release();
+    }
+  });
+
+  router.patch('/enquiries/admin/:id/assignee', requireAuthenticated(pool, 'admin'), async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (!validUuid(req.params.id)) return res.status(400).json({ error: 'Invalid lead ID.' });
+    const assignedTo = req.body?.assignedTo === null || req.body?.assignedTo === '' ? null : req.body?.assignedTo;
+    if (assignedTo !== null && (typeof assignedTo !== 'string' || !validUuid(assignedTo))) {
+      return res.status(400).json({ error: 'Choose a valid provider account or unassign this lead.' });
+    }
+
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      if (assignedTo) {
+        const provider = await client.query(
+          `SELECT id FROM user_accounts WHERE id = $1 AND role = 'provider' AND status = 'active' FOR SHARE`,
+          [assignedTo],
+        );
+        if (!provider.rows[0]) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({ error: 'Only active provider accounts can be assigned to leads.' });
+        }
+      }
+      const lead = await client.query(
+        `UPDATE leads SET assigned_to = $2, updated_at = now()
+         WHERE id = $1 AND source IN ('property_marketplace', 'ai_chat', 'contact_form')
+         RETURNING id, assigned_to`,
+        [req.params.id, assignedTo],
+      );
+      if (!lead.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Website or AI chat lead not found.' });
+      }
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'property_lead.assigned', 'lead', $2, $3::jsonb)`,
+        [res.locals.authUser.id, req.params.id, JSON.stringify({ assignedTo })],
+      );
+      await client.query('COMMIT');
+      return res.json({ success: true, assignedTo: lead.rows[0].assigned_to });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Lead assignment failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to assign lead right now.' });
     } finally {
       client?.release();
     }

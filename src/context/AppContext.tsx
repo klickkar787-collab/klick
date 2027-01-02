@@ -6,6 +6,8 @@ import {
   UserRole,
   Booking,
   BookingStatus,
+  BookingSiteVisitProposal,
+  BookingSiteVisitPhoto,
   BookingType,
   Quotation,
   GSTInvoice,
@@ -15,6 +17,7 @@ import {
   AppSettings,
   AIChatSession,
   UserAccount,
+  ProfileAvatarPreset,
   OfferItem,
   SiteContent,
   PaymentRecord,
@@ -39,9 +42,13 @@ import { OFFICIAL_COMPANY_DETAILS } from '../data/companyDetails';
 import { calculateGSTBreakdown, numberToIndianWords } from '../utils/gstHelper';
 import { sanitizeLocalPreviewLeads } from '../utils/leadPreview';
 import { resolveAssignableProvider } from '../utils/providerAssignment';
-import { acquireLeadConversionLock, assertLeadCanConvert } from '../utils/leadConversion';
+import { acquireLeadConversionLock, assertLeadCanConvert, parseLeadBudgetAmount } from '../utils/leadConversion';
 import { addServiceWithinLimit, createUniqueServiceId, importServiceDraftsWithinLimit } from '../utils/serviceCatalogLimit';
+import { findLeadConversionService } from '../utils/publicServices.ts';
 import { addOfferWithinLimit } from '../utils/offerCatalogLimit.ts';
+import { canManuallySetInvoiceStatus } from '../utils/invoicePaymentStatus.ts';
+import { exceedsOutstandingBalance } from '../utils/money.ts';
+import { CASHFREE_RETURN_MAX_ATTEMPTS, CASHFREE_RETURN_RETRY_DELAY_MS, getCashfreeReturnAction } from '../utils/cashfreeReturn.ts';
 
 const INITIAL_AI_SESSIONS: AIChatSession[] = [
   {
@@ -56,31 +63,31 @@ const INITIAL_AI_SESSIONS: AIChatSession[] = [
       },
       {
         role: 'user',
-        text: 'Hello, what is the price for Italian automatic sliding gate motor in Noida Sector 76?',
+        text: 'Hello, I would like to enquire about an automatic sliding gate motor for a project in Noida. Please let me know what details are needed for a quotation.',
         timestamp: '10:15 AM',
       },
       {
         role: 'model',
-        text: 'Namaste! We supply and install heavy-duty Italian automatic sliding gate motors (up to 1000kg capacity) complete with wireless remotes, anti-pinch photocells, and gear rack. Complete kits start at approximately ₹38,000 + 18% GST with a 2-Year warranty. We can arrange a free site inspection in Sector 76 Noida tomorrow. May I know your name and phone number?',
+        text: 'Namaste! We can review your gate automation enquiry. Please share the gate type, approximate dimensions if known, and project location. Specifications, compatibility, pricing, warranty and availability will be confirmed after review in a written quotation. A site visit may be coordinated if needed and subject to availability. May I know your preferred contact details?',
         timestamp: '10:15 AM',
       },
       {
         role: 'user',
-        text: 'My name is Alok Saxena, phone 9811455667. Please send technician.',
+        text: 'Please contact me to discuss the project requirements.',
         timestamp: '10:16 AM',
       },
       {
         role: 'model',
-        text: 'Thank you Alok ji! I have logged your request. Our Noida project engineer will call you on 9811455667 to schedule the site visit.',
+        text: 'Thank you. Your sample enquiry details have been captured for demonstration. The team would need to review the requirements and confirm the next steps.',
         timestamp: '10:16 AM',
       },
     ],
     leadCaptured: {
-      name: 'Alok Saxena',
-      phone: '9811455667',
+      name: 'Demo Customer',
+      phone: '',
       serviceRequired: 'Smart Gate Automation',
       location: 'Sector 76, Noida',
-      budget: '₹38,000 - ₹50,000',
+      budget: '',
     },
   },
 ];
@@ -96,6 +103,7 @@ interface AppContextType {
   users: UserAccount[];
   login: (email: string, password: string, requiredRole?: UserRole) => Promise<{ success: boolean; message?: string; user?: UserAccount }>;
   logout: () => Promise<void>;
+  updateOwnProfile: (profile: { name: string; phone: string; companyName?: string; avatarPreset?: ProfileAvatarPreset }) => Promise<UserAccount>;
   registerCustomer: (data: {
     name: string;
     email: string;
@@ -107,6 +115,7 @@ interface AppContextType {
   }) => Promise<{ success: boolean; message?: string; user?: UserAccount }>;
   addUser: (user: Omit<UserAccount, 'id' | 'createdAt'>) => Promise<UserAccount>;
   updateUserStatus: (id: string, status: UserAccount['status']) => Promise<void>;
+  updateUserPartnerType: (id: string, partnerType: NonNullable<UserAccount['partnerType']>) => Promise<void>;
   resetUserPassword: (id: string, newPassword: string) => Promise<void>;
   deleteUser: (id: string) => Promise<void>;
   isAuthModalOpen: boolean;
@@ -123,7 +132,9 @@ interface AppContextType {
   deleteProperty: (id: string) => Promise<void>;
 
   // Data & Dynamic CMS
+  cmsLoaded: boolean;
   cmsSaveStatus: 'idle' | 'saving' | 'saved' | 'error';
+  cmsSaveError: string;
   retryCmsSave: () => void;
   services: ServiceItem[];
   addService: (service: Omit<ServiceItem, 'id'>) => ServiceItem;
@@ -156,6 +167,7 @@ interface AppContextType {
   setSelectedQuotation: (quote: Quotation | null) => void;
   isBookingModalOpen: boolean;
   setIsBookingModalOpen: (open: boolean) => void;
+  closeBookingModal: () => void;
   preselectedServiceId: string | null;
   openBookingForService: (serviceId: string) => void;
   isTelegramModalOpen: boolean;
@@ -164,6 +176,7 @@ interface AppContextType {
   // Payment & Receipts
   activePaymentModal: {
     isOpen: boolean;
+    idempotencyKey: string;
     booking?: Booking;
     invoice?: GSTInvoice;
     quotation?: Quotation;
@@ -195,6 +208,9 @@ interface AppContextType {
     }
   ) => Booking;
   updateBookingStatus: (id: string, status: BookingStatus, notes?: string, progress?: number) => Promise<void>;
+  proposeBookingSiteVisit: (bookingId: string, proposal: { visitDate: string; timeSlot: string; notes?: string }) => Promise<void>;
+  uploadBookingSiteVisitPhoto: (bookingId: string, file: File, caption?: string) => Promise<void>;
+  reviewBookingSiteVisitProposal: (bookingId: string, decision: 'confirmed' | 'declined', notes?: string) => Promise<void>;
   assignProviderToBooking: (bookingId: string, providerId: string) => Promise<void>;
 
   addQuotation: (quotation: Omit<Quotation, 'id' | 'quotationNumber' | 'date'>) => Promise<Quotation>;
@@ -211,7 +227,7 @@ interface AppContextType {
     status: GSTInvoice['paymentStatus'],
     mode?: GSTInvoice['paymentMode'],
     notes?: string
-  ) => void;
+  ) => Promise<void>;
 
   addTelegramLead: (data: { name: string; phone: string; serviceRequired: string; location: string; budget: string; initialMessage?: string }) => Promise<TelegramLead>;
   replyToTelegramLead: (leadId: string, message: string, sender?: 'admin' | 'bot') => void;
@@ -220,6 +236,7 @@ interface AppContextType {
   loadMorePropertyLeads: () => Promise<void>;
   addPropertyLeadNote: (leadId: string, message: string) => Promise<{ timestamp: string; status: TelegramLead['status'] }>;
   updateLeadStatus: (leadId: string, status: TelegramLead['status']) => Promise<void>;
+  assignLeadToProvider: (leadId: string, providerId: string | null) => Promise<void>;
   convertLeadToBooking: (leadId: string) => Promise<Booking>;
 
   aiSessions: AIChatSession[];
@@ -248,6 +265,25 @@ const STORAGE_KEYS = {
   SITE_CONTENT: 'klickkar_site_content_v2',
 };
 
+  const resolveNavFromHash = (hash: string): string | null => {
+    if (hash.startsWith('#service/')) {
+      try {
+        return `service:${decodeURIComponent(hash.slice('#service/'.length))}`;
+      } catch {
+        return 'services';
+      }
+    }
+    if (hash.startsWith('#services-category/')) {
+      try {
+        return `services-category:${decodeURIComponent(hash.slice('#services-category/'.length))}`;
+      } catch {
+        return 'services';
+      }
+    }
+    if (hash.startsWith('#property-category/')) return 'klickkar-property';
+    return null;
+  };
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Authentication & Users
   // Authentication state is hydrated only from the server session; never trust localStorage for identity.
@@ -274,37 +310,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [activeNav, setActiveNav] = useState<string>(() => {
     if (typeof window === 'undefined') return 'home';
-    const serviceHash = window.location.hash.startsWith('#service/') ? window.location.hash.slice('#service/'.length) : '';
-    if (!serviceHash) return 'home';
-    try {
-      return `service:${decodeURIComponent(serviceHash)}`;
-    } catch {
-      return 'home';
-    }
+    return resolveNavFromHash(window.location.hash) || 'home';
   });
 
   useEffect(() => {
-    const syncServiceRoute = () => {
-      const serviceHash = window.location.hash.startsWith('#service/') ? window.location.hash.slice('#service/'.length) : '';
-      if (serviceHash) {
-        try {
-          setActiveNav(`service:${decodeURIComponent(serviceHash)}`);
-        } catch {
-          setActiveNav('services');
-        }
-      } else if (activeNav.startsWith('service:')) {
+    const syncHashRoute = () => {
+      const hashRoute = resolveNavFromHash(window.location.hash);
+      if (hashRoute) {
+        setActiveNav(hashRoute);
+      } else if (activeNav.startsWith('service:') || activeNav.startsWith('services-category:')) {
         setActiveNav('services');
       }
     };
-    window.addEventListener('hashchange', syncServiceRoute);
-    window.addEventListener('popstate', syncServiceRoute);
+    window.addEventListener('hashchange', syncHashRoute);
+    window.addEventListener('popstate', syncHashRoute);
     return () => {
-      window.removeEventListener('hashchange', syncServiceRoute);
-      window.removeEventListener('popstate', syncServiceRoute);
+      window.removeEventListener('hashchange', syncHashRoute);
+      window.removeEventListener('popstate', syncHashRoute);
     };
   }, [activeNav]);
   const [cmsLoaded, setCmsLoaded] = useState(false);
   const [cmsSaveStatus, setCmsSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [cmsSaveError, setCmsSaveError] = useState('');
   const [cmsSaveRetry, setCmsSaveRetry] = useState(0);
   const [cmsLoadAttempt, setCmsLoadAttempt] = useState(0);
   const retryCmsSave = () => {
@@ -415,6 +442,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         location: row.location || '',
         budget: row.budget || 'Price on Request',
         status: row.status === 'Contacted' || row.status === 'Qualified' || row.status === 'Converted' || row.status === 'Closed' ? row.status : 'New',
+        assignedTo: typeof row.assigned_to === 'string' ? row.assigned_to : undefined,
+        assignedToName: typeof row.assigned_to_name === 'string' ? row.assigned_to_name : undefined,
         createdAt: row.created_at,
         chatHistory: Array.isArray(row.chat_history) ? row.chat_history.map((message: any) => ({
           sender: message.sender === 'admin' || message.sender === 'bot' ? message.sender : 'user',
@@ -597,7 +626,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             assignedProviderId: row.assigned_provider_id || undefined,
             assignedProviderName: row.assigned_provider_name || undefined,
             statusNotes: String(metadata.statusNotes || ''),
-            progressPercentage: Number(metadata.progressPercentage || 0), paymentStatus: mapPaymentStatus(row.payment_status),
+            progressPercentage: Number(metadata.progressPercentage || 0),
+            ...(metadata.partnerSiteVisitProposal && typeof metadata.partnerSiteVisitProposal === 'object'
+              && !Array.isArray(metadata.partnerSiteVisitProposal)
+              ? { siteVisitProposal: metadata.partnerSiteVisitProposal as BookingSiteVisitProposal }
+              : {}),
+            ...(Array.isArray(metadata.siteVisitPhotos) ? {
+              siteVisitPhotos: metadata.siteVisitPhotos.filter((photo: any) =>
+                photo && typeof photo === 'object' && /^[0-9a-f-]{36}$/i.test(String(photo.id || ''))
+                && ['image/jpeg', 'image/png', 'image/webp'].includes(String(photo.contentType))
+                && Number.isInteger(Number(photo.size)) && Number(photo.size) > 0 && Number(photo.size) <= 5 * 1024 * 1024
+                && typeof photo.uploadedAt === 'string' && typeof photo.uploadedBy === 'string'
+              ).map((photo: any) => ({
+                id: String(photo.id),
+                contentType: photo.contentType as BookingSiteVisitPhoto['contentType'],
+                size: Number(photo.size),
+                caption: typeof photo.caption === 'string' ? photo.caption : '',
+                uploadedAt: String(photo.uploadedAt),
+                uploadedBy: String(photo.uploadedBy),
+              })),
+            } : {}),
+            paymentStatus: mapPaymentStatus(row.payment_status),
             paidAmount: Number(row.paid_amount || 0), termsAccepted: false,
           };
         });
@@ -653,15 +702,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           status: mapPaymentStatus(row.status), transactionRef: row.transaction_reference || undefined,
           date: row.paid_at ? new Date(row.paid_at).toISOString().slice(0,10) : '',
           notes: String(row.metadata?.notes || ''), recordedBy: row.recorded_by || 'Admin',
-          totalBillAmount: undefined, balanceRemaining: undefined,
+          totalBillAmount: row.invoice_total !== null && row.invoice_total !== undefined && Number.isFinite(Number(row.invoice_total))
+            ? Number(row.invoice_total) : undefined,
+          balanceRemaining: row.invoice_total !== null && row.invoice_total !== undefined
+            ? Math.max(0, Number(row.invoice_total) - Number(row.invoice_paid_amount ?? 0)) : undefined,
         }));
         const dbProviders: ServiceProvider[] = Array.isArray(payload.providers) ? payload.providers.map((row: any) => ({
-          id: String(row.id), name: String(row.display_name || ''),
+          id: String(row.id), userId: row.user_id ? String(row.user_id) : undefined, name: String(row.display_name || ''),
           phone: String(row.phone || ''), email: String(row.email || ''),
           specialization: Array.isArray(row.specialties) ? row.specialties.map(String) : [],
           rating: 0, completedJobs: 0, activeJobs: 0, experienceYears: 0,
           status: row.status === 'active' ? 'Active' : 'Offline',
           panNumber: String(row.profile?.panNumber || ''),
+          partnerType: ['vendor', 'technician', 'field_sales'].includes(String(row.profile?.partnerType)) ? row.profile.partnerType : undefined,
         })) : [];
         if (requestRole === 'customer') {
           // Customer snapshots are already scoped server-side by customer_user_id.
@@ -691,21 +744,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const orderId = new URLSearchParams(window.location.search).get('cashfree_order_id');
     if (!orderId) return;
     let active = true;
-    void fetch(`/api/cashfree/verify/${encodeURIComponent(orderId)}`, {
-      method: 'POST', credentials: 'same-origin', cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
-    }).then(async (response) => {
-      const payload = await response.json().catch(() => null);
-      if (!response.ok || !payload || payload.status !== 'Paid' || !active) return;
-      const url = new URL(window.location.href);
-      url.searchParams.delete('cashfree_order_id');
-      window.history.replaceState({}, '', url.toString());
-      // Reload once after server verification so the portal rehydrates authoritative invoice/payment records.
-      window.location.reload();
-    }).catch((error) => {
-      if (active) console.error('Cashfree return verification failed:', error instanceof Error ? error.message : 'Unknown error');
-    });
-    return () => { active = false; };
+    let retryTimer: number | undefined;
+    let resolveRetry: (() => void) | undefined;
+
+    const verifyReturnedOrder = async () => {
+      // Gateway settlement can lag behind the browser redirect. Retry only an explicitly
+      // Pending order; never treat an unverified result or an HTTP error as a payment.
+      for (let attempt = 0; attempt < CASHFREE_RETURN_MAX_ATTEMPTS && active; attempt += 1) {
+        try {
+          const response = await fetch(`/api/cashfree/verify/${encodeURIComponent(orderId)}`, {
+            method: 'POST', credentials: 'same-origin', cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+          });
+          const payload = await response.json().catch(() => null);
+          if (!active) return;
+          const action = getCashfreeReturnAction(response.ok, payload, attempt);
+          if (action === 'paid') {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('cashfree_order_id');
+            window.history.replaceState({}, '', url.toString());
+            // Reload once after server verification so the portal rehydrates authoritative invoice/payment records.
+            window.location.reload();
+            return;
+          }
+          if (action === 'stop') return;
+        } catch (error) {
+          if (active) console.error('Cashfree return verification failed:', error instanceof Error ? error.message : 'Unknown error');
+          return;
+        }
+
+        await new Promise<void>((resolve) => {
+          resolveRetry = resolve;
+          retryTimer = window.setTimeout(() => {
+            retryTimer = undefined;
+            resolveRetry = undefined;
+            resolve();
+          }, CASHFREE_RETURN_RETRY_DELAY_MS);
+        });
+      }
+    };
+
+    void verifyReturnedOrder();
+    return () => {
+      active = false;
+      if (retryTimer !== undefined) {
+        window.clearTimeout(retryTimer);
+        retryTimer = undefined;
+        resolveRetry?.();
+        resolveRetry = undefined;
+      }
+    };
   }, [currentUser?.id, currentUser?.role]);
 
   const [settings, setSettings] = useState<AppSettings>(() => {
@@ -811,11 +899,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedQuotation, setSelectedQuotation] = useState<Quotation | null>(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState<boolean>(false);
   const [preselectedServiceId, setPreselectedServiceId] = useState<string | null>(null);
+  const closeBookingModal = () => {
+    setIsBookingModalOpen(false);
+    setPreselectedServiceId(null);
+  };
   const [isTelegramModalOpen, setIsTelegramModalOpen] = useState<boolean>(false);
 
   // Payment & Receipt States
   const [activePaymentModal, setActivePaymentModal] = useState<{
     isOpen: boolean;
+    idempotencyKey: string;
     booking?: Booking;
     invoice?: GSTInvoice;
     quotation?: Quotation;
@@ -823,7 +916,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeReceipt, setActiveReceipt] = useState<PaymentRecord | null>(null);
 
   const openPaymentModal = (opts: { booking?: Booking; invoice?: GSTInvoice; quotation?: Quotation }) => {
-    setActivePaymentModal({ isOpen: true, ...opts });
+    setActivePaymentModal({ isOpen: true, idempotencyKey: crypto.randomUUID(), ...opts });
   };
 
   const closePaymentModal = () => {
@@ -924,10 +1017,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
         // Clear a prior load error after a successful retry; only a successful CMS response unlocks admin persistence.
         setCmsSaveStatus('idle');
+        setCmsSaveError('');
         setCmsLoaded(true);
       })
-      .catch(() => {
-        if (active) setCmsSaveStatus('error');
+      .catch((error) => {
+        if (active) {
+          setCmsSaveStatus('error');
+          setCmsSaveError(error instanceof Error ? error.message : 'CMS content could not be loaded.');
+        }
       });
     return () => { active = false; };
   }, [cmsLoadAttempt]);
@@ -946,6 +1043,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const controller = new AbortController();
     let active = true;
     setCmsSaveStatus('saving');
+    setCmsSaveError('');
 
     const debounce = window.setTimeout(() => {
       cmsSaveQueue.current = cmsSaveQueue.current
@@ -968,11 +1066,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (active && activeAdminUserIdRef.current === savingAdminId && version === cmsSaveVersion.current) {
             lastPersistedCmsPayloadRef.current = payload;
             setCmsSaveStatus('saved');
+            setCmsSaveError('');
           }
         })
-        .catch(() => {
+        .catch((error) => {
           if (active && activeAdminUserIdRef.current === savingAdminId && version === cmsSaveVersion.current && !controller.signal.aborted) {
             setCmsSaveStatus('error');
+            setCmsSaveError(error instanceof Error ? error.message : 'CMS save failed. Please retry.');
           }
         });
     }, 500);
@@ -1056,6 +1156,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const updateOwnProfile = async (profile: { name: string; phone: string; companyName?: string; avatarPreset?: ProfileAvatarPreset }): Promise<UserAccount> => {
+    const editingUserId = currentUser?.id;
+    const editingAuthVersion = authStateVersionRef.current;
+    if (!editingUserId || (currentUser?.role !== 'customer' && currentUser?.role !== 'provider')) {
+      throw new Error('Only signed-in customer and provider accounts can edit their profile.');
+    }
+    const response = await fetch('/api/auth/profile', {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(profile),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload?.user) {
+      throw new Error(payload?.error || 'Unable to update profile.');
+    }
+    if (authStateVersionRef.current !== editingAuthVersion) {
+      throw new Error('Account changed while the profile was being saved. Please refresh and try again.');
+    }
+    const updatedUser: UserAccount = { ...payload.user, password: '' };
+    setCurrentUser((previous) => previous?.id === editingUserId ? updatedUser : previous);
+    setUsers((previous) => previous.map((item) => item.id === editingUserId ? updatedUser : item));
+    return updatedUser;
+  };
+
   const logout = async () => {
     ++authStateVersionRef.current;
     let response: Response;
@@ -1132,35 +1257,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const user: UserAccount = { ...payload.user, password: '' };
     setUsers((previous) => [user, ...previous.filter((item) => item.id !== user.id)]);
     if (user.role === 'provider') {
-      // The account and provider profile have already committed on the server.
-      // Update the UI immediately so a snapshot refresh failure cannot make a
-      // successful account creation appear to have failed.
-      const createdProvider: ServiceProvider = {
-        id: user.id,
-        name: user.name,
-        phone: user.phone || '',
-        email: user.email,
-        specialization: [],
-        rating: 0,
-        completedJobs: 0,
-        activeJobs: 0,
-        experienceYears: 0,
-        status: 'Active',
-        panNumber: '',
-      };
-      setProviders((previous) => [createdProvider, ...previous.filter((item) => item.id !== createdProvider.id)]);
+      // Do not fabricate a provider-profile ID from the login-account ID.
+      // The database may generate a distinct service_providers.id; wait for the
+      // authoritative workflow snapshot before exposing this profile for assignment.
 
       try {
         const snapshotResponse = await fetch('/api/workflows/snapshot', { credentials: 'same-origin', cache: 'no-store' });
         const snapshot = await snapshotResponse.json().catch(() => null);
         if (snapshotResponse.ok && Array.isArray(snapshot?.providers)) {
           const dbProviders: ServiceProvider[] = snapshot.providers.map((row: any) => ({
-            id: String(row.id), name: String(row.display_name || ''),
+            id: String(row.id), userId: row.user_id ? String(row.user_id) : undefined, name: String(row.display_name || ''),
             phone: String(row.phone || ''), email: String(row.email || ''),
             specialization: Array.isArray(row.specialties) ? row.specialties.map(String) : [],
             rating: 0, completedJobs: 0, activeJobs: 0, experienceYears: 0,
             status: row.status === 'active' ? 'Active' : 'Offline',
             panNumber: String(row.profile?.panNumber || ''),
+            partnerType: ['vendor', 'technician', 'field_sales'].includes(String(row.profile?.partnerType)) ? row.profile.partnerType : undefined,
           }));
           // The server snapshot is authoritative, including an empty result.
           setProviders(dbProviders);
@@ -1183,6 +1295,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!response.ok || !payload?.user) throw new Error(payload?.error || 'Unable to update account status.');
     const user: UserAccount = { ...payload.user, password: '' };
     setUsers((previous) => previous.map((item) => item.id === id ? user : item));
+    if (user.role === 'provider') {
+      setProviders((previous) => previous.map((provider) => provider.userId === id
+        ? { ...provider, status: user.status === 'Active' ? 'Active' : 'Offline' }
+        : provider));
+    }
+  };
+
+  const updateUserPartnerType = async (id: string, partnerType: NonNullable<UserAccount['partnerType']>) => {
+    const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}/partner-type`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ partnerType }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload?.user) throw new Error(payload?.error || 'Unable to update KlickKar Partner type.');
+    const user: UserAccount = { ...payload.user, password: '' };
+    setUsers((previous) => previous.map((item) => item.id === id ? user : item));
+    setProviders((previous) => previous.map((provider) => provider.userId === id
+      ? { ...provider, partnerType }
+      : provider));
   };
 
   const resetUserPassword = async (id: string, newPassword: string) => {
@@ -1208,6 +1341,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error(payload?.error || 'Unable to disable user account.');
     }
     setUsers((previous) => previous.filter((item) => item.id !== id));
+    setProviders((previous) => previous.filter((provider) => provider.userId !== id));
   };
 
   // Dynamic Service CRUD
@@ -1337,12 +1471,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('The linked booking could not be found.');
     }
     if (isSettledPayment && linkedBooking && paymentData.totalBillAmount !== undefined) {
-      const alreadyPaid = linkedBooking.paidAmount || 0;
+      const alreadyPaid = linkedBooking.paidAmount ?? 0;
       if (!Number.isFinite(alreadyPaid) || alreadyPaid < 0) {
         throw new Error('The linked booking has an invalid paid balance.');
       }
-      const outstanding = Math.max(0, paymentData.totalBillAmount - alreadyPaid);
-      if (paymentData.amount > outstanding + 0.01) {
+      if (exceedsOutstandingBalance(paymentData.amount, paymentData.totalBillAmount, alreadyPaid)) {
         throw new Error('Payment exceeds the outstanding booking balance.');
       }
     }
@@ -1357,8 +1490,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!Number.isFinite(linkedInvoice.grandTotal) || linkedInvoice.grandTotal <= 0) {
         throw new Error('The linked invoice has an invalid total.');
       }
-      const outstanding = Math.max(0, linkedInvoice.grandTotal - (linkedInvoice.paidAmount || 0));
-      if (paymentData.amount > outstanding + 0.01) {
+      const alreadyPaid = linkedInvoice.paidAmount ?? 0;
+      if (exceedsOutstandingBalance(paymentData.amount, linkedInvoice.grandTotal, alreadyPaid)) {
         throw new Error('Payment exceeds the outstanding invoice balance.');
       }
     }
@@ -1487,8 +1620,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         throw new Error('The linked invoice could not be found.');
       }
       if (linkedInvoice) {
-        const outstanding = Math.max(0, linkedInvoice.grandTotal - (linkedInvoice.paidAmount || 0));
-        if (!Number.isFinite(linkedInvoice.grandTotal) || linkedInvoice.grandTotal <= 0 || payment.amount > outstanding + 0.01) {
+        const alreadyPaid = linkedInvoice.paidAmount ?? 0;
+        if (exceedsOutstandingBalance(payment.amount, linkedInvoice.grandTotal, alreadyPaid)) {
           throw new Error('Payment exceeds the outstanding invoice balance or the invoice total is invalid.');
         }
       }
@@ -1500,12 +1633,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         throw new Error('The linked booking could not be found.');
       }
       if (linkedBooking && payment.totalBillAmount !== undefined) {
-        const alreadyPaid = linkedBooking.paidAmount || 0;
+        const alreadyPaid = linkedBooking.paidAmount ?? 0;
         if (!Number.isFinite(alreadyPaid) || alreadyPaid < 0) {
           throw new Error('The linked booking has an invalid paid balance.');
         }
-        const outstanding = Math.max(0, payment.totalBillAmount - alreadyPaid);
-        if (payment.amount > outstanding + 0.01) {
+        if (exceedsOutstandingBalance(payment.amount, payment.totalBillAmount, alreadyPaid)) {
           throw new Error('Payment exceeds the outstanding booking balance.');
         }
       }
@@ -1588,6 +1720,115 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       statusNotes: notes !== undefined ? notes : booking.statusNotes,
       progressPercentage: progress !== undefined ? progress : booking.progressPercentage,
     } : booking));
+  };
+
+  const proposeBookingSiteVisit = async (
+    bookingId: string,
+    proposalInput: { visitDate: string; timeSlot: string; notes?: string },
+  ): Promise<void> => {
+    if (!bookings.some((booking) => booking.id === bookingId)) {
+      throw new Error('The assigned work order could not be found. Refresh and try again.');
+    }
+    let proposal: BookingSiteVisitProposal;
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bookingId)) {
+      const response = await fetch(`/api/workflows/bookings/${encodeURIComponent(bookingId)}/site-visit-proposal`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(proposalInput),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.success || !payload?.proposal) {
+        throw new Error(payload?.error || 'Unable to submit the site visit proposal.');
+      }
+      proposal = payload.proposal as BookingSiteVisitProposal;
+    } else {
+      proposal = {
+        ...proposalInput,
+        notes: proposalInput.notes?.trim() || '',
+        status: 'pending',
+        requestedAt: new Date().toISOString(),
+        requestedBy: currentUser?.id || '',
+      };
+    }
+    setBookings((previous) => previous.map((booking) => booking.id === bookingId
+      ? { ...booking, siteVisitProposal: proposal }
+      : booking));
+  };
+
+  const uploadBookingSiteVisitPhoto = async (
+    bookingId: string,
+    file: File,
+    caption = '',
+  ): Promise<void> => {
+    if (!bookings.some((booking) => booking.id === bookingId)) {
+      throw new Error('The assigned work order could not be found. Refresh and try again.');
+    }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bookingId)) {
+      throw new Error('Photo evidence uploads are available for saved bookings only.');
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      throw new Error('Choose a JPG, PNG, or WebP photo.');
+    }
+    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      throw new Error('Site visit photos must be 5 MB or smaller.');
+    }
+    if (caption.length > 240) throw new Error('Photo captions must be 240 characters or fewer.');
+
+    const response = await fetch(`/api/workflows/bookings/${encodeURIComponent(bookingId)}/site-visit-photos`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': file.type,
+        'X-Photo-Caption': encodeURIComponent(caption),
+      },
+      body: file,
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.success || !payload?.photo) {
+      throw new Error(payload?.error || 'Unable to upload the site visit photo.');
+    }
+    const uploadedPhoto = payload.photo as BookingSiteVisitPhoto;
+    setBookings((previous) => previous.map((booking) => booking.id === bookingId
+      ? { ...booking, siteVisitPhotos: [...(booking.siteVisitPhotos || []), uploadedPhoto] }
+      : booking));
+  };
+
+  const reviewBookingSiteVisitProposal = async (
+    bookingId: string,
+    decision: 'confirmed' | 'declined',
+    notes = '',
+  ): Promise<void> => {
+    if (!bookings.some((booking) => booking.id === bookingId)) {
+      throw new Error('The booking could not be found. Refresh and try again.');
+    }
+    let proposal: BookingSiteVisitProposal;
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bookingId)) {
+      const response = await fetch(`/api/workflows/bookings/${encodeURIComponent(bookingId)}/site-visit-proposal/review`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision, notes }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.success || !payload?.proposal) {
+        throw new Error(payload?.error || 'Unable to review the site visit proposal.');
+      }
+      proposal = payload.proposal as BookingSiteVisitProposal;
+    } else {
+      const current = bookings.find((booking) => booking.id === bookingId)?.siteVisitProposal;
+      if (!current || current.status !== 'pending') throw new Error('There is no pending site visit proposal to review.');
+      proposal = {
+        ...current,
+        status: decision,
+        reviewedAt: new Date().toISOString(),
+        reviewedBy: currentUser?.id || '',
+        reviewNotes: notes,
+      };
+    }
+    setBookings((previous) => previous.map((booking) => booking.id === bookingId
+      ? { ...booking, siteVisitProposal: proposal }
+      : booking));
   };
 
   const assignProviderToBooking = async (bookingId: string, providerId: string): Promise<void> => {
@@ -1927,14 +2168,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newInvoice;
   };
 
-  const updateInvoicePayment = (
+  const updateInvoicePayment = async (
     invoiceId: string,
     status: GSTInvoice['paymentStatus'],
     mode?: GSTInvoice['paymentMode'],
     notes?: string
-  ) => {
-    if (status === 'Paid' || status === 'Partially Paid') {
-      throw new Error('Invoice payment status is calculated from recorded successful payments. Record the payment first.');
+  ): Promise<void> => {
+    const invoice = invoices.find((item) => item.id === invoiceId);
+    if (!invoice) throw new Error('Invoice not found. Refresh the invoice list and try again.');
+    if (!canManuallySetInvoiceStatus(invoice.paymentStatus, invoice.paidAmount, status)) {
+      throw new Error('Invoices with recorded payments cannot be reset to unpaid or cancelled. Payment status is calculated from recorded successful payments.');
+    }
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(invoiceId)) {
+      if (currentUser?.role !== 'admin') throw new Error('Only admins can update invoice payment status.');
+      const response = await fetch(`/api/workflows/invoices/${encodeURIComponent(invoiceId)}/payment-status`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.paymentStatus !== status) {
+        throw new Error(payload?.error || 'Unable to update invoice payment status.');
+      }
     }
     setInvoices((prev) =>
       prev.map((inv) => {
@@ -1947,6 +2203,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       })
     );
+    setSelectedInvoice((previous) => previous?.id === invoiceId
+      ? { ...previous, paymentStatus: status, paymentMode: mode || previous.paymentMode,
+        notes: notes !== undefined ? notes : previous.notes }
+      : previous);
   };
 
   // Telegram Leads
@@ -1996,7 +2256,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       }],
     };
-    setLeads((previous) => [newLead, ...previous.filter((lead) => lead.id !== newLead.id)]);
+    // A deduplicated response points to the original server record. Do not replace its
+    // canonical details with the latest retry payload in the local lead snapshot.
+    if (payload.duplicate !== true) {
+      setLeads((previous) => [newLead, ...previous.filter((lead) => lead.id !== newLead.id)]);
+    }
     return newLead;
   };
 
@@ -2069,6 +2333,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const assignLeadToProvider = async (leadId: string, providerId: string | null): Promise<void> => {
+    const requestAdminId = activeAdminUserIdRef.current;
+    if (!requestAdminId) throw new Error('Admin session is no longer active.');
+    const lead = leads.find((item) => item.id === leadId);
+    if (!lead) throw new Error('Lead not found.');
+    const isDatabaseLead = !lead.telegramChatId
+      && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(leadId);
+    if (isDatabaseLead) {
+      const response = await fetch(`/api/properties/enquiries/admin/${encodeURIComponent(leadId)}/assignee`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assignedTo: providerId }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.success !== true) {
+        throw new Error(payload?.error || 'Unable to assign this lead.');
+      }
+    }
+    if (activeAdminUserIdRef.current === requestAdminId) {
+      const provider = users.find((item) => item.id === providerId && item.role === 'provider');
+      setLeads((previous) => previous.map((item) => item.id === leadId
+        ? { ...item, assignedTo: providerId || undefined, assignedToName: provider?.name || undefined }
+        : item));
+    }
+  };
+
   const convertLeadToBooking = async (leadId: string): Promise<Booking> => {
     const lead = leads.find((l) => l.id === leadId);
     if (!lead) throw new Error('Lead not found');
@@ -2077,18 +2368,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     assertLeadCanConvert(lead);
 
-    const budgetMatch = lead.budget.trim().match(/^(?:₹|rs\\.?\\s*)?([\\d,]+(?:\\.\\d+)?)$/i);
-    const parsedBudget = budgetMatch ? Number(budgetMatch[1].replace(/,/g, '')) : Number.NaN;
+    const parsedBudget = parseLeadBudgetAmount(lead.budget) ?? Number.NaN;
     const serviceRequirement = lead.serviceRequired.trim().toLowerCase();
     if (!serviceRequirement) {
       throw new Error('Add the required service to this lead before converting it.');
     }
 
-    const matchedService = services.find(
-      (s) =>
-        s.name.toLowerCase().includes(serviceRequirement) ||
-        s.category.toLowerCase().includes(serviceRequirement)
-    );
+    const matchedService = findLeadConversionService(services, serviceRequirement);
     if (!matchedService) {
       throw new Error('No matching service is configured for this lead. Map the lead to a service before converting it.');
     }
@@ -2223,8 +2509,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!lead) return;
       const leadPhone = lead.phone;
       const normalizedLeadPhone = leadPhone.replace(/^\+91/, '');
-      if (aiLeadSubmissionRef.current.has(normalizedLeadPhone)) return;
-      aiLeadSubmissionRef.current.add(normalizedLeadPhone);
+      // Suppress duplicate state updates within this chat session, not every future enquiry from the same phone.
+      // The API applies the authoritative 24-hour phone-based duplicate window across sessions.
+      const submissionKey = `${session.id}:${normalizedLeadPhone}`;
+      if (aiLeadSubmissionRef.current.has(submissionKey)) return;
+      aiLeadSubmissionRef.current.add(submissionKey);
       const initialMessage = session.messages.filter((message) => message.role === 'user').slice(-1)[0]?.text
         || 'Lead captured through KlickKar AI Assistant (' + session.messages.length + ' messages exchanged).';
       void fetch('/api/properties/ai-leads', {
@@ -2277,7 +2566,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return [newLead, ...previous];
         });
       }).catch((error) => {
-        aiLeadSubmissionRef.current.delete(normalizedLeadPhone);
+        aiLeadSubmissionRef.current.delete(submissionKey);
         console.error('AI chat lead persistence failed:', error instanceof Error ? error.message : 'Unknown error');
       });
     }
@@ -2321,16 +2610,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         users,
         login,
         logout,
+        updateOwnProfile,
         registerCustomer,
         addUser,
         updateUserStatus,
+        updateUserPartnerType,
         resetUserPassword,
         deleteUser,
         isAuthModalOpen,
         setIsAuthModalOpen,
         authModalTargetRole,
         openAuthModal,
+        cmsLoaded,
         cmsSaveStatus,
+        cmsSaveError,
         retryCmsSave,
         properties,
         propertyLoadStatus,
@@ -2364,6 +2657,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSelectedQuotation,
         isBookingModalOpen,
         setIsBookingModalOpen,
+        closeBookingModal,
         preselectedServiceId,
         openBookingForService,
         isTelegramModalOpen,
@@ -2383,6 +2677,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         openLegalModal,
         addBooking,
         updateBookingStatus,
+        proposeBookingSiteVisit,
+        uploadBookingSiteVisitPhoto,
+        reviewBookingSiteVisitProposal,
         assignProviderToBooking,
         addQuotation,
         approveQuotation,
@@ -2396,6 +2693,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         loadMorePropertyLeads,
         addPropertyLeadNote,
         updateLeadStatus,
+        assignLeadToProvider,
         convertLeadToBooking,
         aiSessions,
         saveAiChatSession,

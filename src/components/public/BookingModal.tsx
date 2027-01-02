@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { normalizeIndianMobile } from '../../utils/indianMobile.ts';
 import { SERVICE_AREAS } from '../../data/companyDetails';
+import { getPublicBookableServices, resolveBookableServiceId } from '../../utils/publicServices.ts';
 import confetti from 'canvas-confetti';
 import {
   X,
@@ -19,12 +20,14 @@ export const BookingModal: React.FC = () => {
   const {
     isBookingModalOpen,
     setIsBookingModalOpen,
+    closeBookingModal,
     preselectedServiceId,
     services,
     addTelegramLead,
   } = useApp();
 
-  const [serviceId, setServiceId] = useState<string>(services[0]?.id || 'general');
+  const publicServices = useMemo(() => getPublicBookableServices(services), [services]);
+  const [serviceId, setServiceId] = useState<string>(publicServices[0]?.id || 'general');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('+91 ');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -35,35 +38,44 @@ export const BookingModal: React.FC = () => {
   const [urgency, setUrgency] = useState<'Standard' | 'Urgent (Within 24 Hrs)' | 'Emergency'>('Standard');
   const [description, setDescription] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionInFlightRef = useRef(false);
   const [submitError, setSubmitError] = useState('');
   const [submittedRequestReference, setSubmittedRequestReference] = useState<string | null>(null);
   const today = new Date();
   const minPreferredDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
   useEffect(() => {
-    if (preselectedServiceId && services.some((service) => service.id === preselectedServiceId)) {
-      setServiceId(preselectedServiceId);
-    } else if (services.length > 0 && (serviceId === 'general' || !services.some((service) => service.id === serviceId))) {
-      setServiceId(services[0].id);
-    }
-  }, [preselectedServiceId, services, serviceId]);
+    setServiceId((currentServiceId) => resolveBookableServiceId(services, preselectedServiceId, currentServiceId));
+  }, [services, preselectedServiceId]);
 
   if (!isBookingModalOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (submissionInFlightRef.current || isSubmitting) return;
+    const normalizedName = customerName.trim();
+    const normalizedAddress = customerAddress.trim();
+    if (!normalizedName) {
+      setSubmitError('Enter your full name or company name.');
+      return;
+    }
+    if (!normalizedAddress) {
+      setSubmitError('Enter a valid site or delivery address.');
+      return;
+    }
+
     const normalizedPhone = normalizeIndianMobile(customerPhone);
     if (!normalizedPhone) {
       setSubmitError('Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.');
       return;
     }
-    const selectedSrv = services.find((s) => s.id === serviceId);
+    const selectedSrv = publicServices.find((s) => s.id === serviceId);
     if (serviceId !== 'general' && !selectedSrv) {
       setSubmitError('Selected service is no longer available. Please choose another option.');
       return;
     }
 
+    submissionInFlightRef.current = true;
     setIsSubmitting(true);
     setSubmitError('');
     try {
@@ -76,10 +88,10 @@ export const BookingModal: React.FC = () => {
       ].filter(Boolean).join('\n');
 
       const lead = await addTelegramLead({
-        name: customerName.trim(),
+        name: normalizedName,
         phone: normalizedPhone,
         serviceRequired: selectedSrv?.name || 'General Project Enquiry',
-        location: `${customerAddress.trim()}, ${serviceArea}`,
+        location: `${normalizedAddress}, ${serviceArea}`,
         budget: '',
         initialMessage: requestDetails,
       });
@@ -89,21 +101,22 @@ export const BookingModal: React.FC = () => {
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Unable to submit your request. Please try again.');
     } finally {
+      submissionInFlightRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleClose = () => {
-    setIsBookingModalOpen(false);
+    closeBookingModal();
     setSubmittedRequestReference(null);
     setSubmitError('');
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6 animate-in fade-in zoom-in-95 duration-200">
+    <div className="kk-modal-backdrop kk-booking-backdrop fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="kk-modal-dialog kk-booking-dialog bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6 animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="bg-slate-900 text-white p-6 flex items-center justify-between">
+        <div className="kk-modal-header kk-booking-header bg-slate-900 text-white p-6 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-blue-600 rounded-xl">
               <FileText className="w-6 h-6 text-white" />
@@ -171,7 +184,7 @@ export const BookingModal: React.FC = () => {
                   required
                 >
                   <option value="general">General project enquiry / service not listed</option>
-                  {services.filter((service) => service.published !== false).map((s) => (
+                  {publicServices.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.category}: {s.name}
                     </option>
@@ -195,7 +208,7 @@ export const BookingModal: React.FC = () => {
               </div>
             </div>
 
-            {services.find((service) => service.id === serviceId)?.priceOnRequest && (
+            {publicServices.find((service) => service.id === serviceId)?.priceOnRequest && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
                 <strong className="block">Price on Request</strong>
                 Final pricing will be shared after property details, location, and verification. No price is assumed in this enquiry.

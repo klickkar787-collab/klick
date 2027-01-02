@@ -1,7 +1,34 @@
 import jsPDF from 'jspdf';
 import { GSTInvoice, Quotation } from '../types';
 import { OFFICIAL_COMPANY_DETAILS } from '../data/companyDetails';
-import { formatINR, formatDateIN } from './gstHelper';
+import { formatINR, formatDateIN, getInvoiceGstDisplayType } from './gstHelper';
+
+/**
+ * Splits PDF rows into pages while reserving room for each document's final totals/sign-off.
+ * Coordinates are in millimetres and must match the row/header geometry used by the renderer.
+ */
+export function paginatePdfItems<T>(
+  items: T[],
+  firstPageStartY: number,
+  continuationPageStartY: number,
+  rowHeight = 10,
+  contentBottom = 190,
+): T[][] {
+  const pages: T[][] = [[]];
+  let y = firstPageStartY;
+
+  for (const item of items) {
+    const currentPage = pages[pages.length - 1];
+    if (currentPage.length > 0 && y + rowHeight > contentBottom) {
+      pages.push([]);
+      y = continuationPageStartY;
+    }
+    pages[pages.length - 1].push(item);
+    y += rowHeight;
+  }
+
+  return pages;
+}
 
 export function exportInvoicePDF(invoice: GSTInvoice) {
   const doc = new jsPDF({
@@ -59,7 +86,7 @@ export function exportInvoicePDF(invoice: GSTInvoice) {
   doc.setFont('helvetica', 'bold');
   doc.text('Place of Supply:', 124, 42);
   doc.setFont('helvetica', 'normal');
-  doc.text(invoice.placeOfSupply || '09-Uttar Pradesh', 150, 42);
+  doc.text(invoice.placeOfSupply || 'Not specified', 150, 42);
 
   doc.setFont('helvetica', 'bold');
   doc.text('Payment Status:', 124, 48);
@@ -94,36 +121,57 @@ export function exportInvoicePDF(invoice: GSTInvoice) {
     doc.text(`GSTIN/UIN: ${invoice.customerGstin}`, 120, 77);
   }
 
-  // Items Table Header
+  // Items Table — repeat the column header and keep the final summary/sign-off on the last page.
   let y = 96;
-  doc.setFillColor(30, 86, 160);
-  doc.rect(14, y, 182, 8, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'bold');
-  doc.text('#', 17, y + 5);
-  doc.text('Description of Goods / Services', 26, y + 5);
-  doc.text('HSN/SAC', 110, y + 5);
-  doc.text('Qty', 128, y + 5);
-  doc.text('Rate', 142, y + 5);
-  doc.text('Taxable', 160, y + 5);
-  doc.text('Total', 182, y + 5);
+  const drawInvoiceItemsHeader = (continued: boolean) => {
+    if (continued) {
+      doc.setFillColor(30, 86, 160);
+      doc.rect(0, 0, 210, 18, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.text('TAX INVOICE (CONTINUED)', 14, 12);
+      doc.setFontSize(8);
+      doc.text(invoice.invoiceNumber, 150, 12);
+      y = 26;
+    }
 
-  y += 8;
-  doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-  doc.setFont('helvetica', 'normal');
+    doc.setFillColor(30, 86, 160);
+    doc.rect(14, y, 182, 8, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'bold');
+    doc.text('#', 17, y + 5);
+    doc.text('Description of Goods / Services', 26, y + 5);
+    doc.text('HSN/SAC', 110, y + 5);
+    doc.text('Qty', 128, y + 5);
+    doc.text('Rate', 142, y + 5);
+    doc.text('Taxable', 160, y + 5);
+    doc.text('Total', 182, y + 5);
+    y += 8;
+    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
+    doc.setFont('helvetica', 'normal');
+  };
 
-  invoice.items.forEach((item, index) => {
-    doc.setFillColor(index % 2 === 0 ? 255 : 249, index % 2 === 0 ? 255 : 250, index % 2 === 0 ? 255 : 251);
-    doc.rect(14, y, 182, 10, 'FD');
-    doc.text((index + 1).toString(), 17, y + 6);
-    doc.text(item.description.slice(0, 48), 26, y + 6);
-    doc.text(item.hsnSac || '9954', 110, y + 6);
-    doc.text(`${item.quantity} ${item.unit}`, 128, y + 6);
-    doc.text(formatINR(item.unitPrice), 142, y + 6);
-    doc.text(formatINR(item.taxableValue), 160, y + 6);
-    doc.text(formatINR(item.total), 182, y + 6);
-    y += 10;
+  const invoiceItemPages = paginatePdfItems(invoice.items, 104, 34, 10, 190);
+  let invoiceItemOffset = 0;
+  invoiceItemPages.forEach((pageItems, pageIndex) => {
+    if (pageIndex > 0) doc.addPage();
+    drawInvoiceItemsHeader(pageIndex > 0);
+    pageItems.forEach((item, pageItemIndex) => {
+      const itemIndex = invoiceItemOffset + pageItemIndex;
+      doc.setFillColor(itemIndex % 2 === 0 ? 255 : 249, itemIndex % 2 === 0 ? 255 : 250, itemIndex % 2 === 0 ? 255 : 251);
+      doc.rect(14, y, 182, 10, 'FD');
+      doc.text((itemIndex + 1).toString(), 17, y + 6);
+      doc.text(item.description.slice(0, 48), 26, y + 6);
+      doc.text(item.hsnSac?.trim() || '—', 110, y + 6);
+      doc.text(`${item.quantity} ${item.unit}`, 128, y + 6);
+      doc.text(formatINR(item.unitPrice), 142, y + 6);
+      doc.text(formatINR(item.taxableValue), 160, y + 6);
+      doc.text(formatINR(item.total), 182, y + 6);
+      y += 10;
+    });
+    invoiceItemOffset += pageItems.length;
   });
 
   // Summary box
@@ -135,14 +183,18 @@ export function exportInvoicePDF(invoice: GSTInvoice) {
   doc.text('Taxable Amount:', 114, y + 6);
   doc.text(formatINR(invoice.taxableAmount), 168, y + 6);
 
-  if (invoice.totalCgst > 0 || invoice.totalSgst > 0) {
-    doc.text('CGST (9%):', 114, y + 12);
+  const gstDisplayType = getInvoiceGstDisplayType(invoice.placeOfSupply);
+  if (gstDisplayType === 'CGST_SGST') {
+    doc.text('CGST:', 114, y + 12);
     doc.text(formatINR(invoice.totalCgst), 168, y + 12);
-    doc.text('SGST (9%):', 114, y + 18);
+    doc.text('SGST:', 114, y + 18);
     doc.text(formatINR(invoice.totalSgst), 168, y + 18);
-  } else {
-    doc.text('IGST (18%):', 114, y + 15);
+  } else if (gstDisplayType === 'IGST') {
+    doc.text('IGST:', 114, y + 15);
     doc.text(formatINR(invoice.totalIgst), 168, y + 15);
+  } else {
+    doc.text('GST Type:', 114, y + 15);
+    doc.text('Not specified', 168, y + 15);
   }
 
   doc.setFillColor(241, 245, 249);
@@ -231,31 +283,53 @@ export function exportQuotationPDF(quote: Quotation) {
   doc.text(`Phone: ${quote.customerPhone} | Email: ${quote.customerEmail}`, 18, 69);
   doc.text(`Site: ${quote.customerAddress}`, 18, 74, { maxWidth: 174 });
 
+  // Quotation items — repeat the table heading on continuation pages and reserve room for totals/bank details.
   let y = 88;
-  doc.setFillColor(30, 86, 160);
-  doc.rect(14, y, 182, 8, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(8.5);
-  doc.setFont('helvetica', 'bold');
-  doc.text('#', 17, y + 5.5);
-  doc.text('Scope of Work / Specification', 26, y + 5.5);
-  doc.text('Qty', 130, y + 5.5);
-  doc.text('Rate', 150, y + 5.5);
-  doc.text('Amount (₹)', 175, y + 5.5);
+  const drawQuotationItemsHeader = (continued: boolean) => {
+    if (continued) {
+      doc.setFillColor(30, 86, 160);
+      doc.rect(0, 0, 210, 18, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.text('QUOTATION (CONTINUED)', 14, 12);
+      doc.setFontSize(8);
+      doc.text(quote.quotationNumber, 150, 12);
+      y = 26;
+    }
 
-  y += 8;
-  doc.setTextColor(30, 41, 59);
-  doc.setFont('helvetica', 'normal');
+    doc.setFillColor(30, 86, 160);
+    doc.rect(14, y, 182, 8, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text('#', 17, y + 5.5);
+    doc.text('Scope of Work / Specification', 26, y + 5.5);
+    doc.text('Qty', 130, y + 5.5);
+    doc.text('Rate', 150, y + 5.5);
+    doc.text('Amount (₹)', 175, y + 5.5);
+    y += 8;
+    doc.setTextColor(30, 41, 59);
+    doc.setFont('helvetica', 'normal');
+  };
 
-  quote.items.forEach((item, index) => {
-    doc.setFillColor(index % 2 === 0 ? 255 : 249, index % 2 === 0 ? 255 : 250, index % 2 === 0 ? 255 : 251);
-    doc.rect(14, y, 182, 10, 'FD');
-    doc.text((index + 1).toString(), 17, y + 6);
-    doc.text(item.description.slice(0, 52), 26, y + 6);
-    doc.text(`${item.quantity} ${item.unit}`, 130, y + 6);
-    doc.text(formatINR(item.unitPrice), 150, y + 6);
-    doc.text(formatINR(item.amount), 175, y + 6);
-    y += 10;
+  const quotationItemPages = paginatePdfItems(quote.items, 96, 34, 10, 200);
+  let quotationItemOffset = 0;
+  quotationItemPages.forEach((pageItems, pageIndex) => {
+    if (pageIndex > 0) doc.addPage();
+    drawQuotationItemsHeader(pageIndex > 0);
+    pageItems.forEach((item, pageItemIndex) => {
+      const itemIndex = quotationItemOffset + pageItemIndex;
+      doc.setFillColor(itemIndex % 2 === 0 ? 255 : 249, itemIndex % 2 === 0 ? 255 : 250, itemIndex % 2 === 0 ? 255 : 251);
+      doc.rect(14, y, 182, 10, 'FD');
+      doc.text((itemIndex + 1).toString(), 17, y + 6);
+      doc.text(item.description.slice(0, 52), 26, y + 6);
+      doc.text(`${item.quantity} ${item.unit}`, 130, y + 6);
+      doc.text(formatINR(item.unitPrice), 150, y + 6);
+      doc.text(formatINR(item.amount), 175, y + 6);
+      y += 10;
+    });
+    quotationItemOffset += pageItems.length;
   });
 
   // Total
@@ -266,7 +340,7 @@ export function exportQuotationPDF(quote: Quotation) {
   if (quote.discount > 0) {
     doc.text(`Discount: -${formatINR(quote.discount)}`, 140, y + 12);
   }
-  doc.text(`GST (18%): ${formatINR(quote.cgstAmount + quote.sgstAmount + quote.igstAmount)}`, 140, y + 18);
+  doc.text(`GST (${Number.isFinite(quote.gstRate) ? quote.gstRate : 0}%): ${formatINR(quote.cgstAmount + quote.sgstAmount + quote.igstAmount)}`, 140, y + 18);
   doc.setFontSize(11);
   doc.setTextColor(30, 86, 160);
   doc.text(`Grand Total: ${formatINR(quote.grandTotal)}`, 140, y + 26);

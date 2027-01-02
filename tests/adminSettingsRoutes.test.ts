@@ -46,7 +46,7 @@ const authHeaders = (baseUrl: string) => ({
 
 test('admin settings GET is authenticated, no-store, and strips integration credentials', async () => {
   const stored = structuredClone(OFFICIAL_COMPANY_DETAILS);
-  stored.telegram.botToken = '';
+  stored.telegram.botToken = 'must-never-be-returned';
   const pool = {
     query: async (sql: string) => {
       if (sql.includes('FROM user_sessions')) return { rows: [adminRow] };
@@ -64,6 +64,7 @@ test('admin settings GET is authenticated, no-store, and strips integration cred
     const payload = await response.json();
     assert.equal(payload.settings.bankAccount.accountNumber, OFFICIAL_COMPANY_DETAILS.bankAccount.accountNumber);
     assert.equal(payload.settings.telegram.botToken, '');
+    assert.doesNotMatch(JSON.stringify(payload), /must-never-be-returned/);
   });
 });
 
@@ -131,6 +132,17 @@ test('admin settings PUT rejects invalid payloads before opening a database tran
     });
     assert.equal(response.status, 400);
     assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(connectionAttempts, 0);
+
+    const invalidWhatsAppSettings = structuredClone(OFFICIAL_COMPANY_DETAILS);
+    invalidWhatsAppSettings.whatsapp.phoneNumber = 'not-a-number';
+    const whatsappResponse = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: authHeaders(baseUrl),
+      body: JSON.stringify({ settings: invalidWhatsAppSettings }),
+    });
+    assert.equal(whatsappResponse.status, 400);
+    assert.equal(whatsappResponse.headers.get('cache-control'), 'no-store');
     assert.equal(connectionAttempts, 0);
   });
 });

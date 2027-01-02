@@ -145,10 +145,10 @@ export const LoginModal: React.FC = () => {
 
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fade-in">
-      <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+    <div className="kk-login-backdrop fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fade-in">
+      <div className="kk-login-dialog bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
         {/* Header with security badge */}
-        <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-blue-950 text-white p-6 relative">
+        <div className="kk-login-header bg-gradient-to-r from-slate-900 via-slate-800 to-blue-950 text-white p-6 relative">
           <button
             onClick={() => setIsAuthModalOpen(false)}
             disabled={isSubmitting}
@@ -167,7 +167,7 @@ export const LoginModal: React.FC = () => {
             {activeTab === 'admin'
               ? 'Admin Control Center Login'
               : activeTab === 'provider'
-              ? 'Vendor & Field Technician Login'
+              ? 'KlickKar Partner Login'
               : activeTab === 'register'
               ? 'New Customer Registration'
               : 'Customer Account Login'}
@@ -184,7 +184,7 @@ export const LoginModal: React.FC = () => {
         </div>
 
         {/* Role Tabs */}
-        <div className="bg-slate-100 p-2 border-b border-slate-200 flex flex-wrap gap-1">
+        <div className="kk-login-tabs bg-slate-100 p-2 border-b border-slate-200 flex flex-wrap gap-1">
           <button
             type="button"
             disabled={isSubmitting}
@@ -210,7 +210,7 @@ export const LoginModal: React.FC = () => {
             }`}
           >
             <Wrench className="w-3.5 h-3.5" />
-            <span>Vendor</span>
+            <span>KlickKar Partner</span>
           </button>
 
           <button
@@ -277,7 +277,7 @@ export const LoginModal: React.FC = () => {
                       activeTab === 'admin'
                         ? 'admin@example.com'
                         : activeTab === 'provider'
-                        ? 'vendor@example.com'
+                        ? 'partner@example.com'
                         : 'customer@example.com'
                     }
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
@@ -336,7 +336,7 @@ export const LoginModal: React.FC = () => {
                     : 'bg-blue-600 hover:bg-blue-700'
                 }`}
               >
-                <span>{isSubmitting ? 'Signing in...' : `Log In to ${activeTab === 'admin' ? 'Admin Center' : activeTab === 'provider' ? 'Vendor Desk' : 'Customer Account'}`}</span>
+                <span>{isSubmitting ? 'Signing in...' : `Log In to ${activeTab === 'admin' ? 'Admin Center' : activeTab === 'provider' ? 'KlickKar Partner Portal' : 'Customer Account'}`}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>

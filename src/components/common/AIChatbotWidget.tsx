@@ -1,4 +1,5 @@
 import { normalizeCapturedLead } from '../../server/leadCapture';
+import { MAX_CHAT_MESSAGE_LENGTH } from '../../server/chatRequest';
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ASSETS } from '../../data/companyDetails';
@@ -144,10 +145,10 @@ export const AIChatbotWidget: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-6 left-6 z-50 flex flex-col items-start font-sans">
+    <div className="kk-contact-widget kk-ai-widget fixed bottom-24 right-6 left-auto z-50 flex flex-col items-end font-sans">
       {/* Expanded Chatbot Modal */}
       {isOpen && (
-        <div className="mb-4 w-84 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200 flex flex-col h-[520px]">
+        <div className="kk-contact-widget-panel kk-ai-panel mb-4 w-84 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200 flex flex-col h-[520px]">
           {/* Header */}
           <div className="bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 text-white p-4 flex items-center justify-between shadow-md">
             <div className="flex items-center gap-3">
@@ -278,6 +279,7 @@ export const AIChatbotWidget: React.FC = () => {
             <input
               type="text"
               value={input}
+              maxLength={MAX_CHAT_MESSAGE_LENGTH}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleSendMessage();

@@ -8,21 +8,43 @@
 
 /* Print styling for GST Invoices and Quotations */
 @media print {
+  @page {
+    margin: 12mm;
+  }
+
   body {
     background: white !important;
     color: #0f172a !important;
   }
-  
+
+  body * {
+    visibility: hidden !important;
+  }
+
   header, nav, footer, .no-print, button, .whatsapp-widget, .telegram-modal {
     display: none !important;
   }
 
+  .print-only-container,
+  .print-only-container * {
+    visibility: visible !important;
+  }
+
   .print-only-container {
     display: block !important;
-    position: static !important;
+    position: fixed !important;
+    inset: 0 !important;
     width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    background: white !important;
+    color: #0f172a !important;
     box-shadow: none !important;
     border: none !important;
+    border-radius: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
   }
@@ -42,4 +64,447 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+
+/* KlickKar visual refresh: additive motion and depth; existing content and brand palette stay intact. */
+.kk-hero-shell {
+  isolation: isolate;
+  background-color: #0f172a;
+  background-image:
+    radial-gradient(ellipse at 78% 18%, rgb(14 165 233 / 18%), transparent 34%),
+    radial-gradient(ellipse at 12% 82%, rgb(37 99 235 / 16%), transparent 38%);
+}
+
+.kk-hero-shell::before,
+.kk-hero-shell::after {
+  position: absolute;
+  z-index: 0;
+  width: clamp(13rem, 28vw, 25rem);
+  aspect-ratio: 1;
+  border: 1px solid rgb(125 211 252 / 13%);
+  border-radius: 38% 62% 58% 42% / 42% 42% 58% 58%;
+  content: "";
+  pointer-events: none;
+  filter: drop-shadow(0 0 36px rgb(14 165 233 / 10%));
+  animation: kk-orbit 24s ease-in-out infinite alternate;
+}
+
+.kk-hero-shell::before {
+  top: 8%;
+  right: -9rem;
+}
+
+.kk-hero-shell::after {
+  bottom: -14rem;
+  left: 28%;
+  width: clamp(10rem, 20vw, 18rem);
+  animation-delay: -9s;
+  animation-duration: 30s;
+}
+
+.kk-hero-inner {
+  perspective: 1200px;
+}
+
+.kk-hero-shortcut {
+  transform: translateZ(0);
+  transition: transform 260ms ease, border-color 260ms ease, box-shadow 260ms ease;
+}
+
+.kk-hero-feature-card {
+  transform: rotateX(1.2deg) rotateY(-1deg);
+  transform-origin: center;
+  box-shadow: 0 24px 70px rgb(2 6 23 / 32%), inset 0 1px 0 rgb(255 255 255 / 7%);
+  transition: transform 320ms ease, box-shadow 320ms ease;
+}
+
+.kk-service-card {
+  transform: translateZ(0);
+  transform-style: preserve-3d;
+  box-shadow: 0 5px 18px rgb(15 23 42 / 5%);
+  transition: transform 280ms ease, box-shadow 280ms ease, border-color 280ms ease;
+}
+
+.kk-service-card:focus-within {
+  border-color: rgb(59 130 246 / 55%);
+  box-shadow: 0 14px 34px rgb(30 64 175 / 12%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kk-hero-shortcut:hover {
+    transform: translateY(-3px);
+    border-color: rgb(125 211 252 / 65%);
+    box-shadow: 0 14px 30px rgb(2 6 23 / 20%);
+  }
+
+  .kk-hero-feature-card:hover {
+    transform: rotateX(0deg) rotateY(0deg) translateY(-3px);
+    box-shadow: 0 30px 78px rgb(2 6 23 / 42%), inset 0 1px 0 rgb(255 255 255 / 9%);
+  }
+
+  .kk-service-card:hover {
+    transform: perspective(1000px) translateY(-7px) rotateX(1deg);
+    border-color: rgb(59 130 246 / 38%);
+    box-shadow: 0 22px 44px rgb(30 64 175 / 12%);
+  }
+}
+
+@keyframes kk-orbit {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  100% { transform: translate3d(-18px, 14px, 0) rotate(16deg); }
+}
+
+@media (max-width: 640px) {
+  .kk-hero-shell::before {
+    top: 16%;
+    right: -12rem;
+  }
+
+  .kk-hero-shell::after {
+    left: -7rem;
+    bottom: -11rem;
+  }
+
+  .kk-hero-feature-card {
+    transform: none;
+  }
+
+  .kk-service-card {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kk-hero-shell::before,
+  .kk-hero-shell::after {
+    animation: none;
+  }
+
+  .kk-hero-shortcut,
+  .kk-hero-feature-card,
+  .kk-service-card {
+    transition: none;
+    transform: none;
+  }
+}
+
+
+/* KlickKar public-page refresh: restrained depth across supporting sections. */
+.kk-content-section { position: relative; isolation: isolate; }
+.kk-content-section::before {
+  position: absolute; top: 0; left: 50%; width: min(78rem, calc(100% - 2rem)); height: 1px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, transparent, rgb(59 130 246 / 18%), transparent);
+  content: ""; pointer-events: none;
+}
+.kk-about-visual-card {
+  transform: perspective(1400px) rotateY(-1deg);
+  box-shadow: 0 28px 70px rgb(15 23 42 / 18%);
+  transition: transform 320ms ease, box-shadow 320ms ease;
+}
+.kk-info-card, .kk-company-detail-card, .kk-contact-panel, .kk-contact-form {
+  box-shadow: 0 8px 24px rgb(15 23 42 / 5%);
+  transition: transform 280ms ease, box-shadow 280ms ease, border-color 280ms ease;
+}
+.kk-process-card, .kk-proof-card, .kk-client-card, .kk-testimonial-card, .kk-gallery-card {
+  position: relative; transform: translateZ(0);
+  transition: transform 280ms ease, box-shadow 280ms ease, border-color 280ms ease;
+}
+.kk-process-card, .kk-proof-card, .kk-testimonial-card, .kk-gallery-card { overflow: hidden; }
+.kk-process-card::before, .kk-proof-card::before, .kk-testimonial-card::before {
+  position: absolute; top: 0; right: 0; width: 8rem; height: 8rem; border-radius: 9999px;
+  background: radial-gradient(circle, rgb(56 189 248 / 10%), transparent 70%);
+  content: ""; pointer-events: none;
+}
+.kk-gallery-image { transition: transform 420ms cubic-bezier(.2,.7,.2,1), filter 420ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .kk-about-visual-card:hover { transform: perspective(1400px) rotateY(0deg) translateY(-4px); box-shadow: 0 34px 82px rgb(15 23 42 / 22%); }
+  .kk-info-card:hover, .kk-company-detail-card:hover, .kk-contact-panel:hover, .kk-contact-form:hover {
+    transform: translateY(-3px); box-shadow: 0 18px 38px rgb(15 23 42 / 9%);
+  }
+  .kk-process-card:hover, .kk-proof-card:hover, .kk-client-card:hover, .kk-testimonial-card:hover, .kk-gallery-card:hover {
+    transform: translateY(-5px); border-color: rgb(59 130 246 / 38%); box-shadow: 0 20px 42px rgb(15 23 42 / 10%);
+  }
+  .kk-gallery-card:hover .kk-gallery-image { transform: scale(1.035); filter: saturate(1.06); }
+}
+@media (max-width: 640px) {
+  .kk-about-visual-card, .kk-info-card, .kk-company-detail-card, .kk-contact-panel, .kk-contact-form,
+  .kk-process-card, .kk-proof-card, .kk-client-card, .kk-testimonial-card, .kk-gallery-card { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kk-about-visual-card, .kk-info-card, .kk-company-detail-card, .kk-contact-panel, .kk-contact-form,
+  .kk-process-card, .kk-proof-card, .kk-client-card, .kk-testimonial-card, .kk-gallery-card, .kk-gallery-image {
+    transition: none; transform: none;
+  }
+}
+
+
+/* KlickKar public property and service pages: layered visuals, original behavior intact. */
+.kk-public-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-image:
+    radial-gradient(ellipse at 82% 18%, rgb(14 165 233 / 18%), transparent 34%),
+    radial-gradient(ellipse at 10% 92%, rgb(37 99 235 / 17%), transparent 38%);
+}
+.kk-public-hero::after {
+  position: absolute;
+  top: -9rem;
+  right: -5rem;
+  width: clamp(13rem, 28vw, 24rem);
+  aspect-ratio: 1;
+  border: 1px solid rgb(125 211 252 / 14%);
+  border-radius: 42% 58% 60% 40% / 44% 42% 58% 56%;
+  box-shadow: 0 0 60px rgb(14 165 233 / 10%);
+  content: "";
+  pointer-events: none;
+}
+.kk-public-hero-content { position: relative; z-index: 1; }
+.kk-property-toolbar {
+  border: 1px solid rgb(226 232 240 / 90%);
+  border-radius: 1.25rem;
+  padding: .75rem;
+  background: rgb(255 255 255 / 82%);
+  box-shadow: 0 10px 28px rgb(15 23 42 / 5%);
+}
+.kk-property-card,
+.kk-service-card-detail {
+  transform: translateZ(0);
+  transition: transform 280ms ease, box-shadow 280ms ease, border-color 280ms ease;
+}
+.kk-property-card-image,
+.kk-service-card-image {
+  transition: transform 420ms cubic-bezier(.2,.7,.2,1), filter 420ms ease;
+}
+.kk-property-dialog {
+  box-shadow: 0 30px 90px rgb(2 6 23 / 28%);
+}
+.kk-service-detail-block,
+.kk-service-quote-panel {
+  box-shadow: 0 9px 28px rgb(15 23 42 / 5%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .kk-property-card:hover,
+  .kk-service-card-detail:hover {
+    transform: translateY(-6px);
+    border-color: rgb(59 130 246 / 42%);
+    box-shadow: 0 22px 48px rgb(15 23 42 / 11%);
+  }
+  .kk-property-card:hover .kk-property-card-image,
+  .kk-service-card-detail:hover .kk-service-card-image {
+    transform: scale(1.035);
+    filter: saturate(1.06);
+  }
+  .kk-service-detail-block:hover,
+  .kk-service-quote-panel:hover {
+    box-shadow: 0 18px 38px rgb(15 23 42 / 8%);
+  }
+}
+@media (max-width: 640px) {
+  .kk-property-card,
+  .kk-service-card-detail,
+  .kk-service-detail-block,
+  .kk-service-quote-panel { transform: none; }
+  .kk-property-toolbar { padding: .625rem; }
+  .kk-public-hero::after { right: -10rem; top: -8rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kk-property-card,
+  .kk-property-card-image,
+  .kk-property-dialog,
+  .kk-service-card-detail,
+  .kk-service-card-image,
+  .kk-service-detail-block,
+  .kk-service-quote-panel {
+    transition: none;
+    transform: none;
+  }
+}
+
+
+/* KlickKar authenticated experience and footer: subtle depth, no workflow changes. */
+.kk-portal-root { position: relative; }
+.kk-portal-hero {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid rgb(255 255 255 / 12%);
+  box-shadow: 0 24px 58px rgb(15 23 42 / 15%), inset 0 1px 0 rgb(255 255 255 / 8%);
+}
+.kk-portal-toolbar {
+  border-radius: 1rem;
+  padding: .625rem;
+  background: rgb(255 255 255 / 72%);
+  border: 1px solid rgb(226 232 240 / 85%);
+}
+.kk-portal-record-card,
+.kk-portal-metric-card {
+  transition: transform 260ms ease, box-shadow 260ms ease, border-color 260ms ease;
+}
+.kk-login-backdrop { backdrop-filter: blur(8px); }
+.kk-login-dialog {
+  box-shadow: 0 36px 100px rgb(2 6 23 / 36%);
+  transform-origin: center;
+}
+.kk-login-header { box-shadow: inset 0 -1px 0 rgb(255 255 255 / 8%); }
+.kk-login-tabs { box-shadow: inset 0 -1px 0 rgb(148 163 184 / 12%); }
+.kk-footer-panel {
+  box-shadow: 0 8px 24px rgb(2 6 23 / 13%);
+  transition: transform 260ms ease, box-shadow 260ms ease, border-color 260ms ease;
+}
+.kk-site-footer { isolation: isolate; }
+@media (hover: hover) and (pointer: fine) {
+  .kk-portal-record-card:hover,
+  .kk-portal-metric-card:hover {
+    transform: translateY(-3px);
+    border-color: rgb(96 165 250 / 45%);
+    box-shadow: 0 18px 36px rgb(15 23 42 / 9%);
+  }
+  .kk-footer-panel:hover {
+    transform: translateY(-2px);
+    border-color: rgb(71 85 105 / 85%);
+    box-shadow: 0 14px 30px rgb(2 6 23 / 22%);
+  }
+}
+@media (max-width: 640px) {
+  .kk-portal-toolbar { padding: .5rem; }
+  .kk-portal-record-card,
+  .kk-portal-metric-card,
+  .kk-footer-panel { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kk-portal-record-card,
+  .kk-portal-metric-card,
+  .kk-login-dialog,
+  .kk-footer-panel { transition: none; transform: none; }
+}
+
+
+/* KlickKar booking and payment overlays. */
+.kk-modal-backdrop { backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); }
+.kk-modal-dialog { box-shadow: 0 34px 100px rgb(2 6 23 / 34%), 0 4px 16px rgb(15 23 42 / 8%); }
+.kk-modal-header { position: relative; isolation: isolate; box-shadow: inset 0 -1px 0 rgb(255 255 255 / 8%); }
+.kk-modal-header::after { position: absolute; top: 0; right: 0; width: 38%; height: 100%; background: linear-gradient(110deg, transparent, rgb(56 189 248 / 8%)); content: ""; pointer-events: none; }
+.kk-modal-dialog button:focus-visible, .kk-modal-dialog input:focus-visible, .kk-modal-dialog select:focus-visible, .kk-modal-dialog textarea:focus-visible { outline: 2px solid rgb(56 189 248 / 90%); outline-offset: 2px; }
+
+/* KlickKar document dialogs retain the existing isolated print layouts. */
+.kk-receipt-dialog, .kk-invoice-dialog { box-shadow: 0 34px 100px rgb(2 6 23 / 34%), 0 4px 16px rgb(15 23 42 / 8%); }
+@media print { .kk-modal-backdrop, .kk-receipt-backdrop, .kk-invoice-backdrop { background: transparent !important; backdrop-filter: none !important; } }
+
+/* Quotation and support widgets: preserve the printable document and message handlers. */
+.kk-quotation-dialog { box-shadow: 0 34px 100px rgb(2 6 23 / 34%), 0 4px 16px rgb(15 23 42 / 8%); }
+.kk-contact-widget-panel { width: min(24rem, calc(100vw - 2rem)); box-shadow: 0 24px 72px rgb(2 6 23 / 22%); }
+.kk-contact-widget button:focus-visible { outline: 2px solid rgb(56 189 248 / 90%); outline-offset: 2px; }
+@media (max-width: 640px) { .kk-whatsapp-widget { right: 1rem; bottom: 1rem; } .kk-contact-widget-panel { width: min(24rem, calc(100vw - 2rem)); } }
+@media (prefers-reduced-motion: reduce) { .kk-contact-widget-panel, .kk-quotation-dialog { transition: none; } }
+
+/* Compact AI assistant layout on small screens. */
+.kk-ai-panel { height: min(32.5rem, calc(100dvh - 10rem)); min-height: min(24rem, calc(100dvh - 10rem)); }
+@media (max-width: 640px) { .kk-ai-widget { right: 1rem; bottom: 6rem; } .kk-ai-panel { height: min(32.5rem, calc(100dvh - 8.5rem)); } }
+@media (prefers-reduced-motion: reduce) { .kk-ai-panel { transition: none; } }
+
+
+/* Administrator workspace: responsive, no-scroll navigation with restrained depth. */
+.kk-admin-nav-tab {
+  transform: perspective(900px) translateZ(0);
+  transform-origin: center bottom;
+  transition: transform 220ms cubic-bezier(.2,.7,.2,1), box-shadow 220ms ease, background-color 180ms ease;
+  will-change: transform;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kk-admin-nav-tab:hover {
+    transform: perspective(900px) translateY(-2px) rotateX(1deg);
+  }
+}
+.kk-admin-nav-tab:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kk-admin-nav-tab {
+    transition: none;
+    transform: none;
+    will-change: auto;
+  }
+  .kk-admin-nav-tab:hover {
+    transform: none;
+  }
+}
+
+
+/* Admin navigation stays fully visible; grid items may wrap instead of forcing a swipe strip. */
+.kk-admin-nav-grid {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: visible;
+}
+.kk-admin-nav-grid > .kk-admin-nav-tab {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+  .kk-admin-nav-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .kk-admin-nav-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) {
+  .kk-admin-nav-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+
+/* Improve readability of the public quotation form without changing its layout or behavior. */
+.kk-booking-dialog form label {
+  color: #1e293b;
+}
+.kk-booking-dialog form input,
+.kk-booking-dialog form select,
+.kk-booking-dialog form textarea {
+  color: #0f172a;
+  background-color: #fff;
+  font-weight: 500;
+}
+.kk-booking-dialog form input::placeholder,
+.kk-booking-dialog form textarea::placeholder {
+  color: #475569;
+  opacity: 1;
+}
+.kk-booking-dialog form select option {
+  color: #0f172a;
+  background-color: #fff;
+}
+.kk-booking-dialog form .relative > svg {
+  color: #475569;
+}
+.kk-booking-dialog form input:-webkit-autofill,
+.kk-booking-dialog form input:-webkit-autofill:hover,
+.kk-booking-dialog form input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #0f172a;
+}
+
+
+/* Profile Settings: make saved account details clearly readable on the white dialog. */
+.kk-profile-settings-dialog label,
+.kk-profile-settings-dialog legend {
+  color: #1e293b !important;
+}
+.kk-profile-settings-dialog input {
+  color: #0f172a !important;
+  background-color: #fff;
+  font-weight: 500;
+}
+.kk-profile-settings-dialog input::placeholder {
+  color: #475569 !important;
+  opacity: 1;
+}
+.kk-profile-settings-dialog input[readonly],
+.kk-profile-settings-dialog input[aria-readonly="true"] {
+  color: #1e293b !important;
+  background-color: #f1f5f9 !important;
+  -webkit-text-fill-color: #1e293b;
 }

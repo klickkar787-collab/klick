@@ -36,10 +36,10 @@ export const WhatsAppWidget: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
+    <div className="kk-contact-widget kk-whatsapp-widget fixed bottom-6 right-6 z-50 flex flex-col items-end">
       {/* Expanded Popover */}
       {isOpen && (
-        <div className="mb-4 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200">
+        <div className="kk-contact-widget-panel kk-whatsapp-panel mb-4 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200">
           {/* Header */}
           <div className="bg-emerald-600 text-white p-4 flex items-center justify-between">
             <div className="flex items-center gap-3">

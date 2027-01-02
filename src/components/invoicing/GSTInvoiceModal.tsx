@@ -1,8 +1,9 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { GSTInvoice } from '../../types';
+import { canManuallySetInvoiceStatus } from '../../utils/invoicePaymentStatus.ts';
 import { ASSETS, OFFICIAL_COMPANY_DETAILS } from '../../data/companyDetails';
-import { formatINR, formatDateIN } from '../../utils/gstHelper';
+import { formatINR, formatDateIN, getInvoiceGstDisplayType } from '../../utils/gstHelper';
 import {
   X,
   Printer,
@@ -19,8 +20,22 @@ import {
 export const GSTInvoiceModal: React.FC = () => {
   const { selectedInvoice, setSelectedInvoice, updateInvoicePayment, role } = useApp();
   const printRef = useRef<HTMLDivElement>(null);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [statusError, setStatusError] = useState('');
 
   if (!selectedInvoice) return null;
+
+  const handlePaymentStatusChange = async (status: GSTInvoice['paymentStatus']) => {
+    setStatusError('');
+    setIsUpdatingStatus(true);
+    try {
+      await updateInvoicePayment(selectedInvoice.id, status);
+    } catch (error) {
+      setStatusError(error instanceof Error ? error.message : 'Unable to update invoice payment status.');
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
 
   const handlePrint = () => {
     window.print();
@@ -31,11 +46,12 @@ export const GSTInvoiceModal: React.FC = () => {
     exportInvoicePDF(selectedInvoice);
   };
 
-  const isIntraState = selectedInvoice.placeOfSupply?.startsWith('09');
+  const gstDisplayType = getInvoiceGstDisplayType(selectedInvoice.placeOfSupply);
+  const isIntraState = gstDisplayType === 'CGST_SGST';
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-4 flex flex-col max-h-[92vh]">
+    <div className="kk-modal-backdrop kk-invoice-backdrop fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="kk-modal-dialog kk-invoice-dialog bg-white w-full max-w-4xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-4 flex flex-col max-h-[92vh]">
         {/* Top Control Bar (Hidden on print) */}
         <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between no-print shrink-0">
           <div className="flex items-center gap-3">
@@ -67,19 +83,19 @@ export const GSTInvoiceModal: React.FC = () => {
             {role === 'admin' && (
               <select
                 value={selectedInvoice.paymentStatus}
-                onChange={(e) =>
-                  updateInvoicePayment(
-                    selectedInvoice.id,
-                    e.target.value as GSTInvoice['paymentStatus']
-                  )
-                }
-                className="bg-slate-800 text-xs border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-hidden"
+                disabled={isUpdatingStatus}
+                onChange={(e) => void handlePaymentStatusChange(e.target.value as GSTInvoice['paymentStatus'])}
+                className="bg-slate-800 text-xs border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-hidden disabled:opacity-50"
               >
-                <option value="Unpaid">Mark Unpaid</option>
-                <option value="Partially Paid">Mark Partially Paid</option>
-                <option value="Paid">Mark Paid</option>
-                <option value="Cancelled">Cancel Invoice</option>
+                <option value="Unpaid" disabled={!canManuallySetInvoiceStatus(selectedInvoice.paymentStatus, selectedInvoice.paidAmount, 'Unpaid')}>Mark Unpaid</option>
+                <option value="Partially Paid" disabled>Partially Paid (from recorded payments)</option>
+                <option value="Paid" disabled>Paid (from recorded payments)</option>
+                <option value="Cancelled" disabled={!canManuallySetInvoiceStatus(selectedInvoice.paymentStatus, selectedInvoice.paidAmount, 'Cancelled')}>Cancel Invoice</option>
               </select>
+            )}
+            {statusError && <span role="alert" className="text-xs text-rose-200">{statusError}</span>}
+            {role === 'admin' && (
+              <span className="sr-only">Paid and partially paid statuses are calculated from recorded successful payments.</span>
             )}
 
             <button
@@ -114,7 +130,7 @@ export const GSTInvoiceModal: React.FC = () => {
           <div
             id="printable-invoice"
             ref={printRef}
-            className="bg-white p-8 sm:p-12 shadow-md rounded-xl border border-slate-200 print:shadow-none print:border-none print:p-0 text-slate-800 max-w-3xl mx-auto"
+            className="print-only-container bg-white p-8 sm:p-12 shadow-md rounded-xl border border-slate-200 print:shadow-none print:border-none print:p-0 text-slate-800 max-w-3xl mx-auto"
           >
             {/* Top Heading Banner */}
             <div className="border-b-2 border-blue-700 pb-6 mb-6">
@@ -250,11 +266,15 @@ export const GSTInvoiceModal: React.FC = () => {
                       <td className="py-3 px-3 border border-slate-200">
                         <span className="font-semibold text-slate-900 block">{item.description}</span>
                         <span className="text-[10px] text-slate-500">
-                          {isIntraState ? `GST: 18% (CGST 9% + SGST 9%)` : `GST: 18% (IGST 18%)`}
+                          {isIntraState
+                          ? `GST: ${Number(item.gstRate) || 0}% (CGST ${Number(item.cgstRate) || 0}% + SGST ${Number(item.sgstRate) || 0}%)`
+                          : gstDisplayType === 'IGST'
+                            ? `GST: ${Number(item.gstRate) || 0}% (IGST ${Number(item.igstRate) || 0}%)`
+                            : `GST: ${Number(item.gstRate) || 0}% (tax type not specified)`}
                         </span>
                       </td>
                       <td className="py-3 px-2 border border-slate-200 text-center font-mono font-medium text-slate-700">
-                        {item.hsnSac || '9954'}
+                        {item.hsnSac?.trim() || '—'}
                       </td>
                       <td className="py-3 px-2 border border-slate-200 text-center">
                         {item.quantity} {item.unit}
@@ -305,18 +325,23 @@ export const GSTInvoiceModal: React.FC = () => {
                 {isIntraState ? (
                   <>
                     <div className="flex justify-between text-slate-600">
-                      <span>Central GST (CGST @ 9%):</span>
+                      <span>Central GST (CGST):</span>
                       <span className="font-mono font-semibold text-slate-900">{formatINR(selectedInvoice.totalCgst)}</span>
                     </div>
                     <div className="flex justify-between text-slate-600">
-                      <span>State GST (SGST @ 9%):</span>
+                      <span>State GST (SGST):</span>
                       <span className="font-mono font-semibold text-slate-900">{formatINR(selectedInvoice.totalSgst)}</span>
                     </div>
                   </>
+                ) : gstDisplayType === 'IGST' ? (
+                  <div className="flex justify-between text-slate-600">
+                    <span>Integrated GST (IGST):</span>
+                    <span className="font-mono font-semibold text-slate-900">{formatINR(selectedInvoice.totalIgst)}</span>
+                  </div>
                 ) : (
                   <div className="flex justify-between text-slate-600">
-                    <span>Integrated GST (IGST @ 18%):</span>
-                    <span className="font-mono font-semibold text-slate-900">{formatINR(selectedInvoice.totalIgst)}</span>
+                    <span>GST Type:</span>
+                    <span className="font-semibold text-amber-700">Not specified</span>
                   </div>
                 )}
 

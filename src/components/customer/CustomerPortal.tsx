@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatINR, formatDateIN } from '../../utils/gstHelper';
+import { getConfirmedInvoiceReceipts } from '../../utils/paymentDisplay';
+import { ProfileSettings } from '../common/ProfileSettings';
 import {
   FileText,
   Calendar,
@@ -29,10 +31,12 @@ export const CustomerPortal: React.FC = () => {
     bookings,
     quotations,
     invoices,
+    payments,
     currentUser,
     openAuthModal,
     setSelectedInvoice,
     setSelectedQuotation,
+    setActiveReceipt,
     openPaymentModal,
     setIsBookingModalOpen,
   } = useApp();
@@ -72,22 +76,6 @@ export const CustomerPortal: React.FC = () => {
             >
               <span>Register New Account</span>
             </button>
-          </div>
-
-          <div className="mt-8 pt-6 border-t border-slate-100 max-w-md mx-auto">
-            <p className="text-xs text-slate-500 mb-2 font-medium">Demo Customer Access:</p>
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 flex items-center justify-between">
-              <div>
-                <span className="font-bold text-slate-900">Anil Gupta</span> (Sharma Enterprises)
-                <div className="text-[11px] text-slate-500 font-mono">anil.gupta@sharmaenterprises.in</div>
-              </div>
-              <button
-                onClick={() => openAuthModal('customer')}
-                className="bg-blue-600 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg hover:bg-blue-700 cursor-pointer"
-              >
-                Sign In
-              </button>
-            </div>
           </div>
         </div>
       </div>
@@ -188,15 +176,20 @@ export const CustomerPortal: React.FC = () => {
         return 'bg-teal-100 text-teal-800 border-teal-300';
       case 'Under Review':
         return 'bg-purple-100 text-purple-800 border-purple-300';
+      case 'Awaiting Information':
+        return 'bg-orange-100 text-orange-800 border-orange-300';
       default:
         return 'bg-slate-100 text-slate-800 border-slate-300';
     }
   };
 
+  const trackingStages = ['Requested', 'Awaiting Information', 'Under Review', 'Quote Sent', 'Accepted', 'Scheduled', 'In Progress', 'Completed'] as const;
+  const getTrackingStageIndex = (status: string) => trackingStages.indexOf(status as (typeof trackingStages)[number]);
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="kk-portal-root kk-customer-portal max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       {/* Top Banner with User Account Greeting */}
-      <div className="bg-gradient-to-r from-blue-700 via-blue-800 to-slate-900 text-white rounded-3xl p-6 sm:p-8 mb-8 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="kk-portal-hero kk-customer-portal-hero bg-gradient-to-r from-blue-700 via-blue-800 to-slate-900 text-white rounded-3xl p-6 sm:p-8 mb-8 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div>
           <div className="flex items-center gap-2 text-xs text-blue-200 uppercase font-mono font-bold tracking-wider mb-1">
             <User className="w-4 h-4 text-sky-400" />
@@ -213,17 +206,20 @@ export const CustomerPortal: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsBookingModalOpen(true)}
-          className="bg-white hover:bg-slate-100 text-blue-900 font-bold px-5 py-2.5 rounded-xl text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer shrink-0"
-        >
-          <Plus className="w-4 h-4 text-blue-700" />
-          <span>New Project Booking</span>
-        </button>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          <ProfileSettings />
+          <button
+            onClick={() => setIsBookingModalOpen(true)}
+            className="bg-white hover:bg-slate-100 text-blue-900 font-bold px-5 py-2.5 rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0"
+          >
+            <Plus className="w-4 h-4 text-blue-700" />
+            <span>New Project Booking</span>
+          </button>
+        </div>
       </div>
 
       {/* Tabs & Search */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-6">
+      <div className="kk-portal-toolbar flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-6">
         <div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
           <button
             onClick={() => setActiveTab('orders')}
@@ -295,7 +291,7 @@ export const CustomerPortal: React.FC = () => {
             filteredBookings.map((b) => (
               <div
                 key={b.id}
-                className="bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-shadow p-5 sm:p-6"
+                className="kk-portal-record-card bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-shadow p-5 sm:p-6"
               >
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
                   <div>
@@ -354,42 +350,137 @@ export const CustomerPortal: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-1.5 text-slate-700">
                       <Clock className="w-3.5 h-3.5 text-slate-400" />
-                      <span>Scheduled: {formatDateIN(b.preferredDate)} ({b.preferredTimeSlot})</span>
+                      <span>Requested: {formatDateIN(b.preferredDate)} ({b.preferredTimeSlot})</span>
                     </div>
+                    {b.siteVisitProposal && (
+                      <div className={`mt-2 rounded-lg border p-2.5 text-[11px] ${b.siteVisitProposal.status === 'confirmed' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : b.siteVisitProposal.status === 'declined' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+                        <div className="font-bold">
+                          {b.siteVisitProposal.status === 'confirmed'
+                            ? 'Confirmed Site Visit'
+                            : b.siteVisitProposal.status === 'declined'
+                              ? 'Site Visit Proposal Declined'
+                              : 'Partner Proposed a Site Visit — Awaiting Confirmation'}
+                        </div>
+                        <div className="mt-1">
+                          {formatDateIN(b.siteVisitProposal.visitDate)} · {b.siteVisitProposal.timeSlot.replace('-', '–')}
+                        </div>
+                        {b.siteVisitProposal.reviewNotes && <div className="mt-1">{b.siteVisitProposal.reviewNotes}</div>}
+                      </div>
+                    )}
                   </div>
+
+                  {b.siteVisitPhotos && b.siteVisitPhotos.length > 0 && (
+                    <section className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Site Visit Photos</h4>
+                        <span className="text-[10px] font-semibold text-emerald-800">{b.siteVisitPhotos.length} photos</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {b.siteVisitPhotos.map((photo) => (
+                          <figure key={photo.id} className="overflow-hidden rounded-xl border border-emerald-100 bg-white">
+                            <a href={'/api/workflows/bookings/' + encodeURIComponent(b.id) + '/site-visit-photos/' + encodeURIComponent(photo.id)} target="_blank" rel="noreferrer" className="block">
+                              <img
+                                src={'/api/workflows/bookings/' + encodeURIComponent(b.id) + '/site-visit-photos/' + encodeURIComponent(photo.id)}
+                                alt={photo.caption || 'Site visit evidence'}
+                                loading="lazy"
+                                className="h-32 w-full bg-slate-100 object-cover"
+                              />
+                            </a>
+                            {photo.caption && <figcaption className="p-2 text-[11px] text-slate-700">{photo.caption}</figcaption>}
+                            <p className="px-2 pb-2 text-[10px] text-slate-400">{new Date(photo.uploadedAt).toLocaleString('en-IN')}</p>
+                          </figure>
+                        ))}
+                      </div>
+                    </section>
+                  )}
 
                   <div className="space-y-1">
                     <div className="text-[11px] font-bold text-slate-400 uppercase">Engineering Desk</div>
                     <div className="text-slate-800 font-semibold">
-                      {/* PRIVACY ENFORCEMENT: Never reveal internal third-party vendor name to customer */}
-                      KlickKar Noida Technical Team
+                      KlickKar Service Coordination
                     </div>
-                    <div className="text-[11px] text-emerald-700 font-medium">
-                      ✓ Verified Project Supervisor Assigned
+                    <div className={`text-[11px] font-medium ${b.assignedProviderId ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      {b.assignedProviderId ? '✓ Assigned service professional' : 'Professional assignment pending'}
                     </div>
                   </div>
 
                   <div className="space-y-1">
                     <div className="text-[11px] font-bold text-slate-400 uppercase">Estimated Budget</div>
                     <div className="text-base font-extrabold text-blue-700">
-                      {formatINR(b.budgetEstimate || 0)}
+                      {typeof b.budgetEstimate === 'number' && Number.isFinite(b.budgetEstimate) && b.budgetEstimate > 0
+                        ? formatINR(b.budgetEstimate)
+                        : 'Price on Request'}
                     </div>
-                    <div className="text-[10px] text-slate-500">+ Applicable 18% GST with ITC</div>
+                    <div className="text-[10px] text-slate-500">Final taxes, if applicable, are shown in your quotation or invoice.</div>
                   </div>
                 </div>
 
-                {/* Progress bar */}
-                <div className="mt-4 pt-3 border-t border-slate-100">
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="font-semibold text-slate-700">Execution Milestone Progress</span>
-                    <span className="font-bold text-blue-600">{b.progressPercentage ?? 10}%</span>
+                {b.siteVisitPhotos && b.siteVisitPhotos.length > 0 && (
+                  <section className="mt-4 border-t border-slate-100 pt-4">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Site Visit Photo Evidence</h4>
+                      <span className="text-[10px] font-semibold text-emerald-800">{b.siteVisitPhotos.length} photos</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      {b.siteVisitPhotos.map((photo) => (
+                        <figure key={photo.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                          <a href={'/api/workflows/bookings/' + encodeURIComponent(b.id) + '/site-visit-photos/' + encodeURIComponent(photo.id)} target="_blank" rel="noreferrer" className="block">
+                            <img
+                              src={'/api/workflows/bookings/' + encodeURIComponent(b.id) + '/site-visit-photos/' + encodeURIComponent(photo.id)}
+                              alt={photo.caption || 'Site visit evidence'}
+                              loading="lazy"
+                              className="h-32 w-full bg-slate-100 object-cover"
+                            />
+                          </a>
+                          {photo.caption && <figcaption className="p-2 text-[11px] text-slate-700">{photo.caption}</figcaption>}
+                          <p className="px-2 pb-2 text-[10px] text-slate-400">{new Date(photo.uploadedAt).toLocaleString('en-IN')}</p>
+                        </figure>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Booking tracking is derived from the actual saved booking status. */}
+                <div className="mt-4 pt-4 border-t border-slate-100">
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <span className="font-semibold text-xs text-slate-700">Booking Progress</span>
+                    <span className={`text-[11px] font-bold ${['Cancelled', 'Rejected'].includes(b.status) ? 'text-rose-700' : 'text-blue-700'}`}>{b.status}</span>
                   </div>
-                  <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                    <div
-                      className="bg-blue-600 h-full rounded-full transition-all duration-500"
-                      style={{ width: `${b.progressPercentage ?? 10}%` }}
-                    ></div>
-                  </div>
+                  {['Cancelled', 'Rejected'].includes(b.status) ? (
+                    <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                      This booking is {b.status.toLowerCase()}. Please contact support if you need assistance.
+                    </p>
+                  ) : (
+                    <>
+                      <ol className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                        {trackingStages.map((stage, index) => {
+                          const currentIndex = getTrackingStageIndex(b.status);
+                          const isComplete = currentIndex >= 0 && index < currentIndex;
+                          const isCurrent = stage === b.status;
+                          return (
+                            <li key={stage} className="flex items-center gap-1.5 text-[10px] leading-tight">
+                              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold ${isComplete || isCurrent ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-500'}`}>
+                                {isComplete ? '✓' : index + 1}
+                              </span>
+                              <span className={isCurrent ? 'font-bold text-blue-700' : isComplete ? 'text-slate-700' : 'text-slate-400'}>{stage}</span>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                      {b.statusNotes && <p className="mt-3 text-xs text-slate-600">{b.statusNotes}</p>}
+                      {(b.status === 'Completed' || typeof b.progressPercentage === 'number') && (
+                        <div className="mt-3">
+                          <div className="flex justify-between text-[10px] text-slate-500 mb-1">
+                            <span>Work progress update</span>
+                            <span>{b.status === 'Completed' ? 100 : Math.min(100, Math.max(0, b.progressPercentage ?? 0))}%</span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${b.status === "Completed" ? 100 : Math.min(100, Math.max(0, b.progressPercentage ?? 0))}%` }} />
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
             ))
@@ -497,13 +588,13 @@ export const CustomerPortal: React.FC = () => {
                   <div className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-3">
                     <span>Taxable: {formatINR(inv.taxableAmount)}</span>
                     <span>•</span>
-                    <span>GST (18%): {formatINR(inv.totalCgst + inv.totalSgst + inv.totalIgst)}</span>
+                    <span>GST Amount: {formatINR(inv.totalCgst + inv.totalSgst + inv.totalIgst)}</span>
                     <span>•</span>
                     <span>Place of Supply: {inv.placeOfSupply}</span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
                   <div className="text-right">
                     <div className="text-[11px] text-slate-400 font-bold uppercase">Invoice Total</div>
                     <div className="text-lg font-black text-blue-700">{formatINR(inv.grandTotal)}</div>
@@ -534,6 +625,18 @@ export const CustomerPortal: React.FC = () => {
                     <Download className="w-4 h-4 text-slate-600" />
                     <span className="hidden sm:inline">PDF</span>
                   </button>
+                  {getConfirmedInvoiceReceipts(payments, inv.id).map((receipt) => (
+                    <button
+                      key={receipt.id}
+                      type="button"
+                      aria-label={`View receipt ${receipt.receiptNumber}`}
+                      onClick={() => setActiveReceipt(receipt)}
+                      className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold px-3 py-2 rounded-xl text-xs border border-emerald-200 transition-all flex items-center gap-1 cursor-pointer"
+                    >
+                      <FileCheck2 className="w-4 h-4" />
+                      <span>Receipt</span>
+                    </button>
+                  ))}
                 </div>
               </div>
             ))

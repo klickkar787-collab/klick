@@ -78,6 +78,15 @@ const validCmsBundle = {
     unit: 'per sq. ft',
     imageUrl: 'https://example.test/service.jpg',
     features: ['Custom design'],
+    estimatedDuration: 'Site assessment and schedule confirmation',
+    benefits: ['Clear scope before work begins'],
+    included: ['Site measurements'],
+    excluded: ['Unapproved structural changes'],
+    process: ['Requirement review', 'Site inspection', 'Quotation'],
+    faqs: ['Can I request a custom size? Yes, after assessment.'],
+    indicativePriceMin: 450,
+    indicativePriceMax: 900,
+    pricingNote: 'Indicative reference only; final quote after inspection.',
     popular: true,
     itemType: 'service',
   }],
@@ -216,8 +225,188 @@ test('CMS admin write rejects invalid bundles before opening a database transact
   }
 });
 
+test('CMS bundle validates managed website page content and safe image fields', () => {
+  const page = {
+    eyebrow: 'KlickKar Services',
+    title: 'Prefabrication',
+    introduction: 'Browse published prefabrication services.',
+    heroImageUrl: 'https://example.test/prefab-hero.jpg',
+    contentText: '## Planning a cabin\\nShare the intended use and site details.',
+    blocks: [{
+      id: 'prefab-card-1',
+      title: 'Portable Office',
+      body: 'Modular office options.',
+      imageUrl: 'https://example.test/portable-office.jpg',
+      imageAlt: 'Portable modular office',
+      active: true,
+    }],
+  };
+  const valid = structuredClone(validCmsBundle);
+  Object.assign(valid.siteContent, { managedPages: { prefabrication: page, home: { ...page, heroImageUrl: '', blocks: [] } } });
+  assert.equal(isBundle(valid), true);
+
+  const unsafeImage = structuredClone(valid);
+  Object.assign(unsafeImage.siteContent, { managedPages: { prefabrication: { ...page, heroImageUrl: 'http://example.test/unsafe.jpg' } } });
+  assert.equal(isBundle(unsafeImage), false);
+
+  const duplicateBlock = structuredClone(valid);
+  Object.assign(duplicateBlock.siteContent, { managedPages: { prefabrication: { ...page, blocks: [...page.blocks, { ...page.blocks[0], title: 'Duplicate ID' }] } } });
+  assert.equal(isBundle(duplicateBlock), false);
+
+  const unknownPage = structuredClone(valid);
+  Object.assign(unknownPage.siteContent, { managedPages: { unknown: page } });
+  assert.equal(isBundle(unknownPage), false);
+
+  const oversizedBlock = structuredClone(valid);
+  Object.assign(oversizedBlock.siteContent, { managedPages: { prefabrication: { ...page, blocks: [{ ...page.blocks[0], body: 'x'.repeat(4001) }] } } });
+  assert.equal(isBundle(oversizedBlock), false);
+});
+
 test('CMS bundle accepts valid existing service, offer and site content shapes', () => {
   assert.equal(isBundle(validCmsBundle), true);
+});
+
+test('CMS bundle accepts editable information pages and rejects unsafe or oversized page content', () => {
+  const valid = structuredClone(validCmsBundle) as typeof validCmsBundle & { siteContent: typeof validCmsBundle.siteContent & { propertyPageHeadline?: string; propertyPageIntroduction?: string; propertyCategories?: Array<{ value: string; title: string; description: string; imageUrl: string; imageAlt: string; [key: string]: unknown }>; infoPages: Record<string, { eyebrow: string; title: string; introduction: string; heroImageUrl: string; contentText: string; faqItems?: Array<{ question: string; answer: string }>; blogPosts?: Array<{ category: string; readTime: string; title: string; summary: string; imageUrl: string; content: string }>; subscriptionPlans?: Array<{ id: string; name: string; audience: string; description: string; examples: string[]; active?: boolean; [key: string]: unknown }>; [key: string]: unknown }> } };
+  valid.siteContent.infoPages = {
+    faq: { eyebrow: 'Help Centre', title: 'FAQs', introduction: 'Answers', heroImageUrl: 'https://example.test/faq.jpg', contentText: '## Question\nAnswer' },
+    blog: { eyebrow: 'Insights', title: 'Guides', introduction: 'Guides', heroImageUrl: '', contentText: '## Article\nSummary' },
+    'subscription-plans': {
+      eyebrow: 'Service Programmes',
+      title: 'Subscription Plans',
+      introduction: 'Planning formats only.',
+      heroImageUrl: '',
+      contentText: '## Proposal checklist',
+      subscriptionPlans: [{
+        id: 'home-care',
+        name: 'Home Care',
+        audience: 'Residential homes and apartments',
+        description: 'A draft programme for recurring maintenance requests.',
+        examples: ['AC and appliance service coordination', 'Plumbing and electrical requests'],
+        active: true,
+      }],
+    },
+  };
+  valid.siteContent.propertyPageHeadline = 'Properties for Sale';
+  valid.siteContent.propertyPageIntroduction = 'Explore property categories.';
+  valid.siteContent.propertyCategories = [
+    { value: 'Residential Property', title: 'Residential', description: 'Homes and apartments.', imageUrl: 'https://example.test/residential.jpg', imageAlt: 'Residential home' },
+    { value: 'Commercial Property', title: 'Commercial', description: 'Office and retail spaces.', imageUrl: 'https://example.test/commercial.jpg', imageAlt: 'Commercial space' },
+    { value: 'Industrial Property', title: 'Industrial', description: 'Warehouses and industrial plots.', imageUrl: 'https://example.test/industrial.jpg', imageAlt: 'Industrial warehouse' },
+    { value: 'Farm House', title: 'Farm House', description: 'Farmhouse properties.', imageUrl: 'https://example.test/farm.jpg', imageAlt: 'Farmhouse property' },
+    { value: 'Agricultural Property', title: 'Agricultural', description: 'Agricultural land enquiries.', imageUrl: 'https://example.test/agricultural.jpg', imageAlt: 'Agricultural land' },
+  ];
+  valid.siteContent.infoPages.faq!.faqItems = [{ question: 'How do I enquire?', answer: 'Use the enquiry form.' }];
+  valid.siteContent.infoPages.blog!.blogPosts = [{ category: 'Planning', readTime: '3 min read', title: 'Planning a project', summary: 'A short guide.', imageUrl: 'https://example.test/article.jpg', content: 'First paragraph.\\n\\nSecond paragraph.' }];
+  assert.equal(isBundle(valid), true);
+
+  const unsafeImage = structuredClone(valid);
+  unsafeImage.siteContent.infoPages.faq!.heroImageUrl = 'javascript:alert(1)';
+  assert.equal(isBundle(unsafeImage), false);
+
+  const extraField = structuredClone(valid);
+  Object.assign(extraField.siteContent.infoPages.faq!, { privateToken: 'nope' });
+  assert.equal(isBundle(extraField), false);
+
+  const unknownPage = structuredClone(valid);
+  unknownPage.siteContent.infoPages.unknown = { eyebrow: '', title: '', introduction: '', heroImageUrl: '', contentText: '' };
+  assert.equal(isBundle(unknownPage), false);
+
+  const invalidFaq = structuredClone(valid);
+  invalidFaq.siteContent.infoPages.faq!.faqItems![0].question = 'q'.repeat(301);
+  assert.equal(isBundle(invalidFaq), false);
+
+  const unsafeArticleImage = structuredClone(valid);
+  unsafeArticleImage.siteContent.infoPages.blog!.blogPosts![0].imageUrl = 'javascript:alert(1)';
+  assert.equal(isBundle(unsafeArticleImage), false);
+
+  const unknownArticleField = structuredClone(valid);
+  Object.assign(unknownArticleField.siteContent.infoPages.blog!.blogPosts![0], { adminToken: 'nope' });
+  assert.equal(isBundle(unknownArticleField), false);
+
+  const invalidPlan = structuredClone(valid);
+  invalidPlan.siteContent.infoPages['subscription-plans']!.subscriptionPlans![0].name = 'n'.repeat(121);
+  assert.equal(isBundle(invalidPlan), false);
+
+  const duplicatePlanId = structuredClone(valid);
+  duplicatePlanId.siteContent.infoPages['subscription-plans']!.subscriptionPlans!.push({
+    ...duplicatePlanId.siteContent.infoPages['subscription-plans']!.subscriptionPlans![0],
+    name: 'Another plan',
+  });
+  assert.equal(isBundle(duplicatePlanId), false);
+
+  const unapprovedPriceField = structuredClone(valid);
+  Object.assign(unapprovedPriceField.siteContent.infoPages['subscription-plans']!.subscriptionPlans![0], { monthlyPrice: 999 });
+  assert.equal(isBundle(unapprovedPriceField), false);
+
+  const tooManyPlans = structuredClone(valid);
+  tooManyPlans.siteContent.infoPages['subscription-plans']!.subscriptionPlans = Array.from({ length: 21 }, (_, index) => ({
+    id: 'plan-' + index,
+    name: 'Plan ' + index,
+    audience: 'Residential',
+    description: 'Draft plan',
+    examples: [],
+    active: false,
+  }));
+  assert.equal(isBundle(tooManyPlans), false);
+
+  const unsafePropertyImage = structuredClone(valid);
+  unsafePropertyImage.siteContent.propertyCategories![0].imageUrl = 'javascript:alert(1)';
+  assert.equal(isBundle(unsafePropertyImage), false);
+
+  const duplicatePropertyCategory = structuredClone(valid);
+  duplicatePropertyCategory.siteContent.propertyCategories![4].value = 'Farm House';
+  assert.equal(isBundle(duplicatePropertyCategory), false);
+
+  const unknownPropertyField = structuredClone(valid);
+  Object.assign(unknownPropertyField.siteContent.propertyCategories![0], { internalNote: 'private' });
+  assert.equal(isBundle(unknownPropertyField), false);
+
+  const oversizedPropertyIntroduction = structuredClone(valid);
+  oversizedPropertyIntroduction.siteContent.propertyPageIntroduction = 'x'.repeat(1501);
+  assert.equal(isBundle(oversizedPropertyIntroduction), false);
+
+  const oversized = structuredClone(valid);
+  oversized.siteContent.infoPages.faq!.contentText = 'x'.repeat(30001);
+  assert.equal(isBundle(oversized), false);
+});
+
+test('CMS bundle permits image-less inactive gallery drafts but requires images for active items', () => {
+  const inactiveDraft = structuredClone(validCmsBundle);
+  inactiveDraft.siteContent.galleryItems![0].active = false;
+  inactiveDraft.siteContent.galleryItems![0].imageUrl = '';
+  assert.equal(isBundle(inactiveDraft), true);
+
+  const activeWithoutImage = structuredClone(validCmsBundle);
+  activeWithoutImage.siteContent.galleryItems![0].active = true;
+  activeWithoutImage.siteContent.galleryItems![0].imageUrl = '';
+  assert.equal(isBundle(activeWithoutImage), false);
+
+  const inactiveWithUnsafeImage = structuredClone(validCmsBundle);
+  inactiveWithUnsafeImage.siteContent.galleryItems![0].active = false;
+  inactiveWithUnsafeImage.siteContent.galleryItems![0].imageUrl = 'javascript:alert(1)';
+  assert.equal(isBundle(inactiveWithUnsafeImage), false);
+});
+
+test('CMS gallery supports optional accessible image descriptions with legacy title fallback', () => {
+  const legacyGalleryItem = structuredClone(validCmsBundle);
+  assert.equal(isBundle(legacyGalleryItem), true);
+
+  const describedGalleryItem = structuredClone(validCmsBundle);
+  Object.assign(describedGalleryItem.siteContent.galleryItems![0], { imageAlt: 'Portable office installed at a customer site' });
+  assert.equal(isBundle(describedGalleryItem), true);
+
+  const emptyAltText = structuredClone(validCmsBundle);
+  Object.assign(emptyAltText.siteContent.galleryItems![0], { imageAlt: '' });
+  assert.equal(isBundle(emptyAltText), true);
+
+  const oversizedAltText = structuredClone(validCmsBundle);
+  Object.assign(oversizedAltText.siteContent.galleryItems![0], { imageAlt: 'x'.repeat(301) });
+  assert.equal(isBundle(oversizedAltText), false);
+
+  const invalidAltText = structuredClone(validCmsBundle);
+  Object.assign(invalidAltText.siteContent.galleryItems![0], { imageAlt: { text: 'not a string' } });
+  assert.equal(isBundle(invalidAltText), false);
 });
 
 test('CMS bundle accepts explicit draft publication state and rejects invalid values', () => {
@@ -314,6 +503,30 @@ test('CMS bundle rejects invalid offers and malformed public trust content', () 
     siteContent: { ...structuredClone(validCmsBundle.siteContent), privateApiKey: 'must-not-be-published' },
   };
   assert.equal(isBundle(unexpectedPublicField), false);
+});
+
+test('CMS bundle validates optional service detail fields and indicative price ranges', () => {
+  assert.equal(isBundle(validCmsBundle), true);
+
+  const reversedPriceRange = structuredClone(validCmsBundle);
+  reversedPriceRange.services[0].indicativePriceMin = 901;
+  assert.equal(isBundle(reversedPriceRange), false);
+
+  const negativeReferencePrice = structuredClone(validCmsBundle);
+  negativeReferencePrice.services[0].indicativePriceMax = -1;
+  assert.equal(isBundle(negativeReferencePrice), false);
+
+  const oversizedFaqList = structuredClone(validCmsBundle);
+  oversizedFaqList.services[0].faqs = Array.from({ length: 31 }, () => 'Question');
+  assert.equal(isBundle(oversizedFaqList), false);
+
+  const oversizedDetail = structuredClone(validCmsBundle);
+  oversizedDetail.services[0].benefits = ['x'.repeat(1001)];
+  assert.equal(isBundle(oversizedDetail), false);
+
+  const extraServicePrivateField = structuredClone(validCmsBundle);
+  Object.assign(extraServicePrivateField.services[0], { internalMargin: 45 });
+  assert.equal(isBundle(extraServicePrivateField), false);
 });
 
 test('CMS bundle rejects unexpected nested fields and impossible offer dates', () => {
@@ -614,6 +827,32 @@ test('public CMS unavailable response is not cacheable', async () => {
     const response = await fetch(`http://127.0.0.1:${address.port}/api/cms`);
     assert.equal(response.status, 503);
     assert.equal(response.headers.get('cache-control'), 'no-store');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('public CMS read is restricted to the explicitly published public bundle', async () => {
+  let queryText = '';
+  const pool = {
+    query: async (sql: string) => {
+      queryText = sql.replace(/\s+/g, ' ').trim();
+      return { rows: [{ content: validCmsBundle }], rowCount: 1 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use('/api/cms', createCmsRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start CMS test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/cms`);
+    assert.equal(response.status, 200);
+    assert.match(queryText, /content_key = 'public_bundle'/);
+    assert.match(queryText, /is_public = true/);
+    assert.match(queryText, /LIMIT 1$/);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

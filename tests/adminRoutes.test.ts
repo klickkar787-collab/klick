@@ -989,6 +989,7 @@ test('admin provider creation rolls back the account when provider profile creat
 
 test('admin provider creation commits the account, provider profile, and audit record together', async () => {
   const statements: string[] = [];
+  const statementValues: Array<{ sql: string; values?: unknown[] }> = [];
   let releaseCalls = 0;
   const adminRow = {
     id: actorId,
@@ -1016,8 +1017,9 @@ test('admin provider creation commits the account, provider profile, and audit r
   const pool = {
     query: async () => ({ rows: [adminRow] }),
     connect: async () => ({
-      query: async (sql: string) => {
+      query: async (sql: string, values?: unknown[]) => {
         statements.push(sql);
+        statementValues.push({ sql, values });
         if (sql.includes('INSERT INTO user_accounts')) return { rows: [createdProvider], rowCount: 1 };
         return { rows: [], rowCount: 1 };
       },
@@ -1045,8 +1047,9 @@ test('admin provider creation commits the account, provider profile, and audit r
         name: 'New Provider',
         email: 'provider@example.test',
         password: 'a-long-provider-password',
-        phone: '9999999999',
+        phone: '+91 99999 99999',
         role: 'provider',
+        partnerType: 'field_sales',
       }),
     });
     assert.equal(response.status, 201);
@@ -1054,6 +1057,10 @@ test('admin provider creation commits the account, provider profile, and audit r
     const payload = await response.json();
     assert.equal(payload.user.id, adminId);
     assert.equal(payload.user.role, 'provider');
+    assert.equal(payload.user.partnerType, 'field_sales');
+    const providerProfileValues = statementValues.find((item) => item.sql.includes('INSERT INTO service_providers'))?.values;
+    assert.ok(providerProfileValues);
+    assert.equal(JSON.parse(String(providerProfileValues[4])).partnerType, 'field_sales');
     const begin = statements.indexOf('BEGIN');
     const accountInsert = statements.findIndex((sql) => sql.includes('INSERT INTO user_accounts'));
     const profileInsert = statements.findIndex((sql) => sql.includes('INSERT INTO service_providers'));
@@ -1071,6 +1078,107 @@ test('admin provider creation commits the account, provider profile, and audit r
   }
 });
 
+
+
+test('admin can classify an existing provider profile as Field Sales and audit the change', async () => {
+  const partnerId = '123e4567-e89b-42d3-a456-426614174099';
+  const statements: Array<{ sql: string; values?: unknown[] }> = [];
+  const adminRow = {
+    id: actorId, email: 'admin@example.test', full_name: 'Test Admin',
+    phone: null, company_name: null, role: 'admin', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const partnerRow = {
+    id: partnerId, email: 'field.sales@example.test', full_name: 'Field Sales Partner',
+    phone: '9999999999', company_name: null, role: 'provider', status: 'active',
+    created_at: new Date('2026-12-22T00:00:00.000Z'), last_login_at: null, partner_type: 'field_sales',
+  };
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('UPDATE service_providers sp')) return { rows: [{ user_id: partnerId }], rowCount: 1 };
+      if (sql.includes('SELECT u.id, u.email')) return { rows: [partnerRow], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow], rowCount: 1 }),
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/users/${partnerId}/partner-type`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ partnerType: 'field_sales' }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const payload = await response.json();
+    assert.equal(payload.user.role, 'provider');
+    assert.equal(payload.user.partnerType, 'field_sales');
+    const typeUpdate = statements.find((item) => item.sql.includes('UPDATE service_providers sp'));
+    assert.ok(typeUpdate);
+    assert.match(typeUpdate.sql, /jsonb_build_object\('partnerType', \$2\)/);
+    assert.deepEqual(typeUpdate.values, [partnerId, 'field_sales']);
+    assert.ok(statements.some((item) => item.sql.includes("'partner.type_changed'")));
+    assert.ok(statements.some((item) => item.sql === 'BEGIN'));
+    assert.ok(statements.some((item) => item.sql === 'COMMIT'));
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('admin rejects unsupported Partner types before opening a transaction', async () => {
+  let connectionAttempts = 0;
+  const adminRow = {
+    id: actorId, email: 'admin@example.test', full_name: 'Test Admin',
+    phone: null, company_name: null, role: 'admin', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const pool = {
+    query: async () => ({ rows: [adminRow], rowCount: 1 }),
+    connect: async () => {
+      connectionAttempts += 1;
+      throw new Error('Unsupported Partner type must not open a transaction');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/users/${adminId}/partner-type`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+      },
+      body: JSON.stringify({ partnerType: 'finance' }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal(connectionAttempts, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
 
 test('admin duplicate account creation rolls back cleanly without writing an audit record', async () => {
   const statements: string[] = [];
@@ -1120,6 +1228,7 @@ test('admin duplicate account creation rolls back cleanly without writing an aud
         name: 'Existing Customer',
         email: 'EXISTING@example.test',
         password: 'a-long-test-password',
+        phone: '+91 ',
         role: 'customer',
       }),
     });
@@ -1176,6 +1285,14 @@ test('admin account creation rejects privileged or invalid roles before opening 
         name: 'Attempted Privileged User', email: 'attempt@example.test',
         password: 'a-long-test-password', role,
       })),
+      {
+        name: 'Invalid Partner Type', email: 'bad-partner-type@example.test',
+        password: 'a-long-test-password', role: 'provider', partnerType: 'finance',
+      },
+      {
+        name: 'Customer With Partner Type', email: 'bad-customer-type@example.test',
+        password: 'a-long-test-password', role: 'customer', partnerType: 'field_sales',
+      },
       {
         name: 'Oversized Phone', email: 'phone@example.test',
         password: 'a-long-test-password', role: 'customer', phone: '9'.repeat(41),
@@ -1245,6 +1362,10 @@ test('admin user creation rejects overlong profile fields before opening a trans
     };
     const payloads = [
       { ...valid, phone: '1'.repeat(41) },
+      { ...valid, phone: '1234567890' },
+      { ...valid, phone: '987654321' },
+      { ...valid, phone: '+1 9876543210' },
+      { ...valid, phone: '+91 5123456789' },
       { ...valid, companyName: 'C'.repeat(161) },
       { ...valid, name: 'N'.repeat(161) },
     ];
@@ -1258,10 +1379,92 @@ test('admin user creation rejects overlong profile fields before opening a trans
       body: JSON.stringify(payload),
     })));
 
-    assert.deepEqual(responses.map((response) => response.status), [400, 400, 400]);
+    assert.deepEqual(responses.map((response) => response.status), [400, 400, 400, 400, 400, 400, 400]);
     assert.ok(responses.every((response) => response.headers.get('cache-control') === 'no-store'));
     assert.equal(connectionAttempts, 0);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test('admin user list serializes only allowlisted public account fields', async () => {
+  const adminRow = {
+    id: actorId,
+    email: 'admin@example.test',
+    full_name: 'Test Admin',
+    phone: null,
+    company_name: null,
+    role: 'admin',
+    status: 'active',
+    password_hash: 'auth-password-hash-must-not-leak',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const listedUser = {
+    id: adminId,
+    email: 'provider@example.test',
+    full_name: 'Test Provider',
+    phone: '+919876543210',
+    company_name: 'Example Services',
+    role: 'provider',
+    status: 'active',
+    created_at: new Date('2026-12-17T00:00:00.000Z'),
+    last_login_at: new Date('2026-12-19T10:30:00.000Z'),
+    partner_type: 'field_sales',
+    password_hash: 'list-password-hash-must-not-leak',
+    passwordHash: 'camel-password-hash-must-not-leak',
+    session_token: 'session-token-must-not-leak',
+    sessionToken: 'camel-session-token-must-not-leak',
+  };
+  const statements: string[] = [];
+  const pool = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes('FROM user_sessions')) return { rows: [adminRow] };
+      if (sql.includes('FROM user_accounts')) return { rows: [listedUser] };
+      throw new Error('Unexpected admin user-list query');
+    },
+  } as unknown as Pool;
+
+  const app = express();
+  app.use('/api/admin', createAdminRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start admin test server');
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/admin/users`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const body = await response.text();
+    assert.deepEqual(JSON.parse(body), {
+      users: [{
+        id: adminId,
+        email: 'provider@example.test',
+        name: 'Test Provider',
+        phone: '+919876543210',
+        companyName: 'Example Services',
+        role: 'provider',
+        partnerType: 'field_sales',
+        status: 'Active',
+        createdAt: '2026-12-17',
+        lastLogin: '2026-12-19T10:30:00.000Z',
+      }],
+    });
+    for (const secret of [
+      'auth-password-hash-must-not-leak',
+      'list-password-hash-must-not-leak',
+      'camel-password-hash-must-not-leak',
+      'session-token-must-not-leak',
+      'camel-session-token-must-not-leak',
+    ]) assert.equal(body.includes(secret), false, `Admin user list must not expose ${secret}`);
+    assert.match(statements.find((sql) => sql.includes('FROM user_accounts')) || '',
+      /SELECT u\.id, u\.email, u\.full_name, u\.phone, u\.company_name, u\.role, u\.status, u\.created_at, u\.last_login_at/i);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+

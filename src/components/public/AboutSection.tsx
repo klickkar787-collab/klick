@@ -2,27 +2,32 @@ import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { ASSETS, OFFICIAL_COMPANY_DETAILS } from '../../data/companyDetails';
 import { Building2, FileCheck2 } from 'lucide-react';
+import { getCredentialFreeHttpsImageUrl } from '../../utils/safeImageUrl';
+import { ManagedPageContentView } from './ManagedPageContent';
 
 export const AboutSection: React.FC = () => {
   const { siteContent } = useApp();
+  const managedPage = siteContent.managedPages?.about;
+  const aboutImageUrl = getCredentialFreeHttpsImageUrl(managedPage?.heroImageUrl ?? '');
 
   return (
-    <section id="about-section" className="py-20 bg-white border-b border-slate-200">
+    <>
+    <section id="about-section" className="kk-content-section kk-about-section py-20 bg-white border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           {/* Left Column: Story & Vision */}
           <div className="lg:col-span-7 space-y-6">
             <div>
               <span className="text-xs font-bold text-blue-700 uppercase tracking-widest bg-blue-50 px-3 py-1 rounded-full">
-                About KlickKar.com
+                {managedPage?.eyebrow?.trim() || 'About KlickKar.com'}
               </span>
               <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight mt-3">
-                {siteContent?.aboutHeadline || "Building Tomorrow's Modular & Automated Infrastructure Today"}
+                {managedPage?.title?.trim() || siteContent?.aboutHeadline || "Building Tomorrow's Modular & Automated Infrastructure Today"}
               </h2>
             </div>
 
             <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-              {siteContent?.aboutDescription || (
+              {managedPage?.introduction?.trim() || siteContent?.aboutDescription || (
                 <>
                   <strong className="text-slate-900">KlickKar.com</strong> brings service enquiries and property listings together in one place. Explore the relevant category and share your requirements for review.
                 </>
@@ -35,12 +40,12 @@ export const AboutSection: React.FC = () => {
 
             {/* Verified company registration details; no unverified performance claims */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-slate-100">
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <div className="kk-info-card bg-slate-50 p-4 rounded-xl border border-slate-200">
                 <div className="text-[11px] uppercase tracking-wide text-slate-500 font-bold">Corporate identity</div>
                 <div className="text-sm font-bold text-slate-900 mt-1">{OFFICIAL_COMPANY_DETAILS.legalEntity}</div>
                 <div className="text-xs text-slate-600 mt-1">CIN: {OFFICIAL_COMPANY_DETAILS.cin}</div>
               </div>
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <div className="kk-info-card bg-slate-50 p-4 rounded-xl border border-slate-200">
                 <div className="text-[11px] uppercase tracking-wide text-slate-500 font-bold">GST registration</div>
                 <div className="text-sm font-bold text-slate-900 mt-1">{OFFICIAL_COMPANY_DETAILS.gstin}</div>
                 <div className="text-xs text-slate-600 mt-1">Registered in Uttar Pradesh</div>
@@ -69,10 +74,10 @@ export const AboutSection: React.FC = () => {
 
           {/* Right Column: Visual Brand Card & Video Intro */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="relative rounded-2xl overflow-hidden shadow-2xl border border-slate-200 bg-slate-900 group">
+            <div className="kk-about-visual-card relative rounded-2xl overflow-hidden shadow-2xl border border-slate-200 bg-slate-900 group">
               <img
-                src={ASSETS.mascotBadge}
-                alt="KlickKar Just Click Kar"
+                src={aboutImageUrl || ASSETS.mascotBadge}
+                alt={aboutImageUrl ? (managedPage?.title || 'About KlickKar visual') : 'KlickKar Just Click Kar'}
                 className="w-full h-80 object-cover opacity-90 group-hover:scale-105 transition-transform duration-500"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent"></div>
@@ -88,7 +93,7 @@ export const AboutSection: React.FC = () => {
             </div>
 
             {/* Corporate Certification Card without stamp */}
-            <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+            <div className="kk-info-card flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
               <div className="w-12 h-12 rounded-xl bg-blue-100 flex items-center justify-center text-blue-700 shrink-0">
                 <FileCheck2 className="w-6 h-6" />
               </div>
@@ -103,5 +108,7 @@ export const AboutSection: React.FC = () => {
         </div>
       </div>
     </section>
+    <ManagedPageContentView content={managedPage} showHeroImage={false} />
+    </>
   );
 };

@@ -1,16 +1,53 @@
 import { randomUUID } from 'node:crypto';
-import { Router, Request, Response } from 'express';
+import express, { Router, Request, Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
 import { isValidDateOnly } from '../utils/dateOnly.ts';
 import { GST_STATE_CODES, isValidGstPlaceOfSupply } from '../utils/gstStateCodes.ts';
+import { OFFICIAL_COMPANY_DETAILS } from '../data/companyDetails.ts';
+import { validatePersistedAppSettings } from './settingsValidation.ts';
+import { exceedsOutstandingBalance, isFullyPaid } from '../utils/money.ts';
+import { createLeadBudgetMetadata } from '../utils/leadConversion.ts';
+import { isValidProviderQuotationAmount, MAX_PROVIDER_QUOTATION_AMOUNT } from '../utils/quotationLimits.ts';
+import { canManuallySetInvoiceStatus } from '../utils/invoicePaymentStatus.ts';
+import { isSharedRateLimited } from './sharedRateLimit.ts';
+import {
+  PROFILE_AVATAR_CONTENT_TYPES,
+  SITE_VISIT_PHOTO_MAX_BYTES,
+  SITE_VISIT_PHOTO_MAX_COUNT,
+  siteVisitPhotoStorage,
+  type SiteVisitPhotoStorage,
+} from './profileAvatarStorage.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SITE_VISIT_PHOTO_MAX_CAPTION = 240;
 const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Cash on Site', 'Bank Transfer (NEFT/RTGS)'];
 
 /** Serialize booking-level paid/billed totals across payments on different invoices. */
 export async function lockBookingForPaymentReconciliation(client: PoolClient, bookingId: string): Promise<void> {
   await client.query('SELECT id FROM bookings WHERE id=$1 FOR UPDATE', [bookingId]);
+}
+
+/** Resolve the Cash on Site policy from the admin settings row, using the shipped policy only before an admin saves settings. */
+export function resolveCashOnSitePolicy(persistedSettings: unknown | undefined): { enabled: boolean; maxAmount: number } | null {
+  const settings = persistedSettings === undefined
+    ? OFFICIAL_COMPANY_DETAILS
+    : validatePersistedAppSettings(persistedSettings);
+  if (!settings) return null;
+  return {
+    enabled: settings.paymentTerms.allowCashOnSite,
+    maxAmount: settings.paymentTerms.cashOnSiteMaxLimit,
+  };
+}
+
+/** Compare cash totals in integer paise so decimal rounding cannot bypass the configured job limit. */
+export function exceedsCashOnSiteJobLimit(paymentAmount: number, alreadyCollected: number, maxAmount: number): boolean {
+  if (![paymentAmount, alreadyCollected, maxAmount].every(Number.isFinite)
+    || paymentAmount <= 0 || alreadyCollected < 0 || maxAmount < 0) return true;
+  const paymentPaise = Math.round(paymentAmount * 100);
+  const collectedPaise = Math.round(alreadyCollected * 100);
+  const limitPaise = Math.round(maxAmount * 100);
+  return paymentPaise <= 0 || paymentPaise + collectedPaise > limitPaise;
 }
 
 function sameOrigin(req: Request): boolean {
@@ -37,6 +74,38 @@ function amount(value: unknown): number | null {
 function dateOnly(value: unknown): string | null {
   return isValidDateOnly(value) ? value : null;
 }
+const SITE_VISIT_TIME_SLOTS = ['09:00-12:00', '12:00-15:00', '15:00-18:00', '18:00-20:00'] as const;
+
+function currentIndiaDateOnly(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value || '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+export function parseBookingSiteVisitProposalInput(value: unknown): {
+  visitDate: string; timeSlot: string; notes: string;
+} | null {
+  if (!record(value)) return null;
+  const visitDate = dateOnly(value.visitDate);
+  const timeSlot = typeof value.timeSlot === 'string' ? value.timeSlot : '';
+  const notes = value.notes === undefined ? '' : value.notes;
+  if (!visitDate || visitDate < currentIndiaDateOnly()
+    || !SITE_VISIT_TIME_SLOTS.includes(timeSlot as typeof SITE_VISIT_TIME_SLOTS[number])
+    || typeof notes !== 'string' || notes.length > 800) return null;
+  return { visitDate, timeSlot, notes: notes.trim() };
+}
+
+export function parseBookingSiteVisitReviewInput(value: unknown): {
+  decision: 'confirmed' | 'declined'; notes: string;
+} | null {
+  if (!record(value) || (value.decision !== 'confirmed' && value.decision !== 'declined')) return null;
+  const notes = value.notes === undefined ? '' : value.notes;
+  if (typeof notes !== 'string' || notes.length > 500) return null;
+  return { decision: value.decision, notes: notes.trim() };
+}
+
 export function parseBookingStatusInput(value: unknown): { status: string; notes?: string; progress?: number } | null {
   if (!record(value)) return null;
   const allowed = ['Requested','Pending','Under Review','Quote Sent','Accepted','Scheduled','In Progress','Completed','Cancelled','Rejected','Awaiting Information'];
@@ -49,6 +118,11 @@ export function parseBookingStatusInput(value: unknown): { status: string; notes
     ...(value.notes !== undefined ? { notes: value.notes.trim() } : {}),
     ...(progress !== undefined && progress !== null ? { progress } : {}),
   };
+}
+
+/** Completed bookings always report full progress, including direct API updates. */
+export function resolveBookingProgress(status: string, progress?: number): number | undefined {
+  return status === 'Completed' ? 100 : progress;
 }
 
 export function parseLeadConversionInput(value: unknown): { serviceName: string; serviceCategory: string } | null {
@@ -80,15 +154,16 @@ export function parseQuoteInput(value: unknown) {
     const unit = text(raw.unit, 40);
     const quantity = amount(raw.quantity);
     const unitPrice = amount(raw.unitPrice);
-    if (!description || !unit || quantity === null || quantity <= 0 || unitPrice === null
+    if (!description || !unit || quantity === null || quantity <= 0 || unitPrice === null || !isValidProviderQuotationAmount(unitPrice)
       || !['material', 'labour', 'equipment'].includes(String(raw.type))) return null;
     items.push({ description, hsnSac, quantity, unit, unitPrice, type: String(raw.type) });
   }
   // Use the same per-line rounding and proportional discount allocation as invoice creation.
   // This keeps the approved quotation total reconcilable with the invoice generated from it.
   const lineBases = items.map((item) => Math.round(item.quantity * item.unitPrice * 100) / 100);
+  if (lineBases.some((lineBase) => !isValidProviderQuotationAmount(lineBase))) return null;
   const subtotal = Math.round(lineBases.reduce((sum, lineBase) => sum + lineBase, 0) * 100) / 100;
-  if (!Number.isFinite(subtotal) || subtotal <= 0 || discount > subtotal) return null;
+  if (!Number.isFinite(subtotal) || subtotal <= 0 || subtotal > MAX_PROVIDER_QUOTATION_AMOUNT || discount > subtotal) return null;
   const gstType = placeOfSupply.slice(0, 2) === '09' ? 'CGST_SGST' : 'IGST';
   let discountAllocated = 0;
   let cgstAmount = 0;
@@ -114,14 +189,82 @@ export function parseQuoteInput(value: unknown) {
   sgstAmount = Math.round(sgstAmount * 100) / 100;
   igstAmount = Math.round(igstAmount * 100) / 100;
   const taxTotal = cgstAmount + sgstAmount + igstAmount;
+  const grandTotal = Math.round((subtotal - discount + taxTotal) * 100) / 100;
+  if (!isValidProviderQuotationAmount(grandTotal)) return null;
   const status = value.status === 'Sent' ? 'Sent' : 'Draft';
   return {
     bookingId: String(value.bookingId), validUntil, serviceCategory, placeOfSupply, gstRate, discount,
     gstType, items, subtotal, cgstAmount, sgstAmount, igstAmount,
-    grandTotal: Math.round((subtotal - discount + taxTotal) * 100) / 100,
+    grandTotal,
     terms: (value.terms as string[]).map((v) => v.trim()).filter(Boolean),
     providerNotes: text(value.providerNotes, 2000), status,
   };
+}
+
+function finiteDatabaseNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function hasValidQuotationApprovalTotal(value: unknown): boolean {
+  const parsedTotal = finiteDatabaseNumber(value);
+  return parsedTotal !== null && isValidProviderQuotationAmount(parsedTotal);
+}
+
+export function hasValidQuotationInvoiceTotals(
+  approvedTotal: unknown,
+  approvedTax: unknown,
+  computedTotal: number,
+  subtotal: number,
+  discount: number,
+): boolean {
+  const parsedApprovedTotal = finiteDatabaseNumber(approvedTotal);
+  const parsedApprovedTax = finiteDatabaseNumber(approvedTax);
+  if (parsedApprovedTotal === null || !isValidProviderQuotationAmount(parsedApprovedTotal)
+    || parsedApprovedTax === null || parsedApprovedTax < 0 || parsedApprovedTax > MAX_PROVIDER_QUOTATION_AMOUNT
+    || !isValidProviderQuotationAmount(computedTotal)
+    || !isValidProviderQuotationAmount(subtotal)
+    || !Number.isFinite(discount) || discount < 0 || discount > subtotal) return false;
+  const computedTax = Math.round((computedTotal - (subtotal - discount)) * 100) / 100;
+  return computedTax >= 0 && Math.abs(parsedApprovedTotal - computedTotal) <= 0.02
+    && Math.abs(parsedApprovedTax - computedTax) <= 0.02;
+}
+
+export function hasValidInvoiceAggregateTotals(subtotal: number, taxAmount: number, grandTotal: number): boolean {
+  return [subtotal, taxAmount, grandTotal].every(Number.isFinite)
+    && subtotal > 0 && taxAmount >= 0 && grandTotal > 0
+    && subtotal <= MAX_PROVIDER_QUOTATION_AMOUNT
+    && taxAmount <= MAX_PROVIDER_QUOTATION_AMOUNT
+    && grandTotal <= MAX_PROVIDER_QUOTATION_AMOUNT
+    && Math.abs(subtotal + taxAmount - grandTotal) <= 0.02;
+}
+
+export function hasValidQuotationInvoiceItems(items: unknown, storedSubtotal: unknown): boolean {
+  const parsedStoredSubtotal = finiteDatabaseNumber(storedSubtotal);
+  if (!Array.isArray(items) || items.length < 1 || items.length > 100
+    || parsedStoredSubtotal === null || !isValidProviderQuotationAmount(parsedStoredSubtotal)) return false;
+  const lineBases: number[] = [];
+  for (const item of items) {
+    if (!record(item) || !text(item.description, 500) || !text(item.unit, 40)) return false;
+    const quantity = amount(item.quantity);
+    const unitPrice = amount(item.unitPrice);
+    if (quantity === null || quantity <= 0 || unitPrice === null || !isValidProviderQuotationAmount(unitPrice)) return false;
+    const lineBase = Math.round(quantity * unitPrice * 100) / 100;
+    if (!isValidProviderQuotationAmount(lineBase)) return false;
+    lineBases.push(lineBase);
+  }
+  const computedSubtotal = Math.round(lineBases.reduce((sum, lineBase) => sum + lineBase, 0) * 100) / 100;
+  return isValidProviderQuotationAmount(computedSubtotal)
+    && Math.abs(computedSubtotal - parsedStoredSubtotal) <= 0.01;
+}
+
+export function hasMatchingGstTypeForPlaceOfSupply(gstType: unknown, placeOfSupply: unknown): boolean {
+  if (typeof gstType !== 'string' || typeof placeOfSupply !== 'string'
+    || !isValidGstPlaceOfSupply(placeOfSupply)) return false;
+  const expectedType = placeOfSupply.slice(0, 2) === '09' ? 'CGST_SGST' : 'IGST';
+  return gstType === expectedType;
 }
 
 export function hasMatchingGstStateOfSupply(quotationPlace: unknown, invoicePlace: unknown): boolean {
@@ -158,6 +301,16 @@ export function isValidInvoiceGstBreakdown(value: Record<string, unknown>, place
     && cgstRate === 0 && sgstRate === 0
     && cgstAmount === 0 && sgstAmount === 0
     && close(igstAmount, expectedComponentTax(igstRate));
+}
+
+export function isSamePaymentRequest(
+  existing: { invoice_id: unknown; amount: unknown; payment_mode: unknown; transaction_reference: unknown },
+  input: { invoiceId: string; amount: number; paymentMode: string; transactionReference: string },
+): boolean {
+  return existing.invoice_id === input.invoiceId
+    && Number(existing.amount) === input.amount
+    && existing.payment_mode === input.paymentMode
+    && String(existing.transaction_reference ?? '').toLowerCase() === input.transactionReference.toLowerCase();
 }
 
 export function parsePaymentInput(value: unknown): {
@@ -321,7 +474,10 @@ export async function hasPendingCashfreeCheckout(client: PoolClient, invoiceId: 
   return Boolean(result.rows[0]);
 }
 
-export function createWorkflowRouter(pool: Pool | null): Router {
+export function createWorkflowRouter(
+  pool: Pool | null,
+  photoStorage: SiteVisitPhotoStorage = siteVisitPhotoStorage,
+): Router {
   const router = Router();
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   if (!pool) {
@@ -350,9 +506,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       if (res.locals.authUser.role === 'customer') {
         const customerId = res.locals.authUser.id;
         const [bookings, quotations, invoices, payments] = await Promise.all([
-          pool.query(`SELECT b.*, sp.display_name AS assigned_provider_name,
+          pool.query(`SELECT b.*,
             COALESCE((SELECT SUM(p.amount) FROM payment_records p WHERE p.booking_id=b.id AND p.status IN ('Paid','Partially Paid')),0) AS paid_amount
-            FROM bookings b LEFT JOIN service_providers sp ON sp.id=b.assigned_provider_id
+            FROM bookings b
             WHERE b.customer_user_id=$1 ORDER BY b.created_at DESC LIMIT 300`, [customerId]),
           pool.query(`SELECT q.*, COALESCE(q.metadata->'items','[]'::jsonb) AS line_items
             FROM quotations q WHERE q.customer_user_id=$1 ORDER BY q.created_at DESC LIMIT 300`, [customerId]),
@@ -361,7 +517,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
             COALESCE((SELECT SUM(pr.amount) FROM payment_records pr
               WHERE pr.invoice_id=i.id AND pr.status IN ('Paid','Partially Paid')),0) AS paid_amount
             FROM invoices i WHERE i.customer_user_id=$1 ORDER BY i.created_at DESC LIMIT 300`, [customerId]),
-          pool.query(`SELECT p.*, i.invoice_number, b.booking_number,
+          pool.query(`SELECT p.*, i.invoice_number, b.booking_number, i.total AS invoice_total,
+            COALESCE((SELECT SUM(pr.amount) FROM payment_records pr
+              WHERE pr.invoice_id=i.id AND pr.status IN ('Paid','Partially Paid')),0) AS invoice_paid_amount,
             COALESCE(i.metadata->>'customerName',b.customer_name,'') AS customer_name,
             COALESCE(i.metadata->>'customerPhone',b.customer_phone,'') AS customer_phone,
             COALESCE(i.metadata->>'customerEmail',b.customer_email,'') AS customer_email
@@ -388,7 +546,9 @@ export function createWorkflowRouter(pool: Pool | null): Router {
           FROM invoices i ORDER BY i.created_at DESC LIMIT 500`),
         pool.query(`SELECT id,user_id,display_name,phone,email,specialties,service_areas,status,profile
           FROM service_providers ORDER BY display_name LIMIT 500`),
-        pool.query(`SELECT p.*, i.invoice_number, b.booking_number,
+        pool.query(`SELECT p.*, i.invoice_number, b.booking_number, i.total AS invoice_total,
+          COALESCE((SELECT SUM(pr.amount) FROM payment_records pr
+            WHERE pr.invoice_id=i.id AND pr.status IN ('Paid','Partially Paid')),0) AS invoice_paid_amount,
           COALESCE(i.metadata->>'customerName',b.customer_name,'') AS customer_name,
           COALESCE(i.metadata->>'customerPhone',b.customer_phone,'') AS customer_phone,
           COALESCE(i.metadata->>'customerEmail',b.customer_email,'') AS customer_email
@@ -433,13 +593,14 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         `SELECT item->>'id' AS id,item->>'name' AS name,item->>'category' AS category
          FROM site_content c CROSS JOIN LATERAL jsonb_array_elements(c.content->'services') item
          WHERE c.content_key='public_bundle' AND c.is_public=true
+           AND COALESCE((item->>'published')::boolean, true) = true
            AND lower(item->>'name')=lower($1) AND lower(item->>'category')=lower($2) LIMIT 1`,
         [input.serviceName,input.serviceCategory]);
       if (!svc.rows[0]) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'The selected service is not configured in the database. Save the Services CMS before converting this lead.' }); }
       const bookingId = randomUUID();
       const bookingNumber = `KK-BKG-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
       const metadata = { leadId:lead.id, serviceCategory:input.serviceCategory, serviceId:svc.rows[0].id,
-        budgetEstimate:lead.budget || '', budgetIsIndicative:true, urgency:'Standard' };
+        ...createLeadBudgetMetadata(lead.budget), budgetIsIndicative:true, urgency:'Standard' };
       const booking = await client.query(
         `INSERT INTO bookings (id,booking_number,service_name,status,location,customer_name,customer_email,
           customer_phone,description,payment_status,source,metadata)
@@ -498,12 +659,311 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     }finally{client?.release();}
   });
 
+  router.post('/bookings/:id/site-visit-photos',
+    (req: Request, res: Response, next) => {
+      if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+      if (!UUID.test(req.params.id)) return res.status(400).json({ error: 'Invalid booking ID.' });
+      return next();
+    },
+    requireAuthenticated(pool, 'provider'),
+    async (req: Request, res: Response, next) => {
+      const contentType = (req.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!PROFILE_AVATAR_CONTENT_TYPES.has(contentType)) {
+        return res.status(415).json({ error: 'Choose a JPG, PNG, or WebP image.' });
+      }
+      const encodedCaption = req.get('x-photo-caption') || '';
+      let caption = '';
+      try {
+        caption = decodeURIComponent(encodedCaption);
+      } catch {
+        return res.status(400).json({ error: 'Photo caption encoding is invalid.' });
+      }
+      if (caption.length > SITE_VISIT_PHOTO_MAX_CAPTION) {
+        return res.status(400).json({ error: 'Photo captions must be 240 characters or fewer.' });
+      }
+      if (await isSharedRateLimited(pool, req, 'workflows:site-visit-photo-upload', 60 * 60 * 1000, 20)) {
+        return res.status(429).json({ error: 'Too many site photos uploaded. Please try again later.' });
+      }
+      res.locals.siteVisitPhotoContentType = contentType;
+      res.locals.siteVisitPhotoCaption = caption.trim();
+      return express.raw({ type: () => true, limit: SITE_VISIT_PHOTO_MAX_BYTES })(req, res, next);
+    },
+    async (req: Request, res: Response) => {
+      const user = res.locals.authUser;
+      const contentType = String(res.locals.siteVisitPhotoContentType || '');
+      const caption = String(res.locals.siteVisitPhotoCaption || '');
+      const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (!bytes.length) return res.status(400).json({ error: 'Choose a photo to upload.' });
+      if (bytes.length > SITE_VISIT_PHOTO_MAX_BYTES) {
+        return res.status(413).json({ error: 'Site visit photos must be 5 MB or smaller.' });
+      }
+      const isJpeg = contentType === 'image/jpeg'
+        && bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      const isPng = contentType === 'image/png'
+        && bytes.length >= 8
+        && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      const isWebp = contentType === 'image/webp'
+        && bytes.length >= 12
+        && bytes.toString('ascii', 0, 4) === 'RIFF'
+        && bytes.toString('ascii', 8, 12) === 'WEBP';
+      if (!isJpeg && !isPng && !isWebp) {
+        return res.status(400).json({ error: 'The selected file does not match a supported image format.' });
+      }
+
+      const bookingId = req.params.id;
+      const photoId = randomUUID();
+      let client: PoolClient | undefined;
+      let storedObject = false;
+      let transactionOpen = false;
+      try {
+        client = await pool.connect();
+        await client.query('BEGIN');
+        transactionOpen = true;
+        const result = await client.query(
+          `SELECT id, status, assigned_provider_id, metadata
+           FROM bookings WHERE id = $1 FOR UPDATE`,
+          [bookingId],
+        );
+        const booking = result.rows[0];
+        if (!booking) {
+          await client.query('ROLLBACK');
+          transactionOpen = false;
+          return res.status(404).json({ error: 'Booking not found.' });
+        }
+        if (['Cancelled', 'Rejected'].includes(String(booking.status))) {
+          await client.query('ROLLBACK');
+          transactionOpen = false;
+          return res.status(409).json({ error: 'Photos cannot be added to a cancelled or rejected booking.' });
+        }
+        const assigned = booking.assigned_provider_id
+          ? await lockActiveProviderForAssignment(client, booking.assigned_provider_id)
+          : null;
+        if (!assigned || assigned.user_id !== user.id) {
+          await client.query('ROLLBACK');
+          transactionOpen = false;
+          return res.status(403).json({ error: 'This booking is not assigned to your active Partner account.' });
+        }
+        const metadata = record(booking.metadata) ? booking.metadata : {};
+        const existingPhotos = Array.isArray(metadata.siteVisitPhotos)
+          ? metadata.siteVisitPhotos.filter((item: unknown) => record(item) && UUID.test(String(item.id || '')))
+          : [];
+        if (existingPhotos.length >= SITE_VISIT_PHOTO_MAX_COUNT) {
+          await client.query('ROLLBACK');
+          transactionOpen = false;
+          return res.status(409).json({ error: `A booking can have at most ${SITE_VISIT_PHOTO_MAX_COUNT} site visit photos.` });
+        }
+
+        const photo = {
+          id: photoId,
+          contentType,
+          size: bytes.length,
+          caption,
+          uploadedAt: new Date().toISOString(),
+          uploadedBy: user.id,
+        };
+        await photoStorage.put(bookingId, photoId, contentType, bytes);
+        storedObject = true;
+        await client.query(
+          `UPDATE bookings SET metadata = $2::jsonb, updated_at = now() WHERE id = $1`,
+          [bookingId, JSON.stringify({ ...metadata, siteVisitPhotos: [...existingPhotos, photo] })],
+        );
+        await client.query(
+          `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+           VALUES ($1, 'booking.site_visit_photo_uploaded', 'booking', $2, $3::jsonb)`,
+          [user.id, bookingId, JSON.stringify({ photoId, contentType, size: bytes.length })],
+        );
+        await client.query('COMMIT');
+        transactionOpen = false;
+        return res.status(201).json({ success: true, bookingId, photo });
+      } catch (error) {
+        if (transactionOpen && client) await client.query('ROLLBACK').catch(() => undefined);
+        if (storedObject) {
+          await photoStorage.delete(bookingId, photoId).catch((cleanupError) => {
+            console.error('Site visit photo cleanup failed:', cleanupError instanceof Error ? cleanupError.name : 'UnknownError');
+          });
+        }
+        console.error('Site visit photo upload failed:', error instanceof Error ? error.name : 'UnknownError');
+        return res.status(503).json({ error: 'Unable to save the site visit photo.' });
+      } finally {
+        client?.release();
+      }
+    },
+  );
+
+  router.get('/bookings/:id/site-visit-photos/:photoId', requireAuthenticated(pool), async (req: Request, res: Response) => {
+    if (!UUID.test(req.params.id) || !UUID.test(req.params.photoId)) {
+      return res.status(400).json({ error: 'Invalid booking or photo ID.' });
+    }
+    try {
+      const user = res.locals.authUser;
+      const result = await pool.query(
+        `SELECT b.id, b.customer_user_id, b.assigned_provider_id, b.metadata,
+           EXISTS (
+             SELECT 1 FROM service_providers sp
+             WHERE sp.id = b.assigned_provider_id
+               AND sp.user_id = $2
+               AND sp.status = 'active'
+           ) AS provider_owns_booking
+         FROM bookings b
+         WHERE b.id = $1
+         LIMIT 1`,
+        [req.params.id, user.id],
+      );
+      const booking = result.rows[0];
+      if (!booking) return res.status(404).json({ error: 'Site photo not found.' });
+      const allowed = user.role === 'admin'
+        || (user.role === 'provider' && booking.provider_owns_booking === true)
+        || (user.role === 'customer' && booking.customer_user_id === user.id);
+      if (!allowed) return res.status(404).json({ error: 'Site photo not found.' });
+
+      const metadata = record(booking.metadata) ? booking.metadata : {};
+      const photos = Array.isArray(metadata.siteVisitPhotos) ? metadata.siteVisitPhotos : [];
+      const photo = photos.find((item: unknown) => record(item) && item.id === req.params.photoId);
+      if (!record(photo) || !PROFILE_AVATAR_CONTENT_TYPES.has(String(photo.contentType))) {
+        return res.status(404).json({ error: 'Site photo not found.' });
+      }
+      const stored = await photoStorage.get(req.params.id, req.params.photoId);
+      if (!stored || stored.contentType !== photo.contentType || stored.bytes.length > SITE_VISIT_PHOTO_MAX_BYTES) {
+        return res.status(404).json({ error: 'Site photo not found.' });
+      }
+      res.setHeader('Content-Type', stored.contentType);
+      res.setHeader('Content-Length', String(stored.bytes.length));
+      res.setHeader('Content-Disposition', 'inline; filename="site-visit-photo"');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+      return res.status(200).send(stored.bytes);
+    } catch (error) {
+      console.error('Site visit photo read failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Site visit photo is temporarily unavailable.' });
+    }
+  });
+
+  router.patch('/bookings/:id/site-visit-proposal', requireAuthenticated(pool), async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (!UUID.test(req.params.id)) return res.status(400).json({ error: 'Invalid booking ID.' });
+    if (res.locals.authUser.role !== 'provider') {
+      return res.status(403).json({ error: 'Only the assigned KlickKar Partner can propose a site visit.' });
+    }
+    const input = parseBookingSiteVisitProposalInput(req.body);
+    if (!input) return res.status(400).json({ error: 'Choose a valid future date, available time window and notes up to 800 characters.' });
+
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const result = await client.query(
+        `SELECT id, status, assigned_provider_id, metadata
+         FROM bookings WHERE id = $1 FOR UPDATE`,
+        [req.params.id],
+      );
+      const booking = result.rows[0];
+      if (!booking) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Booking not found.' });
+      }
+      if (['Completed', 'Cancelled', 'Rejected'].includes(String(booking.status))) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Closed bookings cannot receive a new site visit proposal.' });
+      }
+      const assigned = booking.assigned_provider_id
+        ? await lockActiveProviderForAssignment(client, booking.assigned_provider_id)
+        : null;
+      if (!assigned || assigned.user_id !== res.locals.authUser.id) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({ error: 'This booking is not assigned to your active Partner account.' });
+      }
+
+      const metadata = record(booking.metadata) ? booking.metadata : {};
+      const previousProposal = record(metadata.partnerSiteVisitProposal) ? metadata.partnerSiteVisitProposal : {};
+      if (previousProposal.status === 'confirmed') {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'A site visit is already confirmed. Ask Admin to review any change.' });
+      }
+      const proposal = {
+        ...input,
+        status: 'pending',
+        requestedAt: new Date().toISOString(),
+        requestedBy: res.locals.authUser.id,
+      };
+      await client.query(
+        `UPDATE bookings SET metadata = $2::jsonb, updated_at = now() WHERE id = $1`,
+        [req.params.id, JSON.stringify({ ...metadata, partnerSiteVisitProposal: proposal })],
+      );
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'booking.site_visit_proposed', 'booking', $2, $3::jsonb)`,
+        [res.locals.authUser.id, req.params.id, JSON.stringify(input)],
+      );
+      await client.query('COMMIT');
+      return res.status(200).json({ success: true, bookingId: req.params.id, proposal });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Site visit proposal failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to submit the site visit proposal.' });
+    } finally {
+      client?.release();
+    }
+  });
+
+  router.patch('/bookings/:id/site-visit-proposal/review', admin, async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (!UUID.test(req.params.id)) return res.status(400).json({ error: 'Invalid booking ID.' });
+    const input = parseBookingSiteVisitReviewInput(req.body);
+    if (!input) return res.status(400).json({ error: 'Choose Confirm or Decline and provide notes up to 500 characters.' });
+
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const result = await client.query(
+        `SELECT id, status, metadata FROM bookings WHERE id = $1 FOR UPDATE`,
+        [req.params.id],
+      );
+      const booking = result.rows[0];
+      if (!booking) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Booking not found.' });
+      }
+      const metadata = record(booking.metadata) ? booking.metadata : {};
+      const currentProposal = record(metadata.partnerSiteVisitProposal) ? metadata.partnerSiteVisitProposal : null;
+      if (!currentProposal || currentProposal.status !== 'pending') {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'There is no pending Partner site visit proposal to review.' });
+      }
+      const proposal = {
+        ...currentProposal,
+        status: input.decision,
+        reviewedAt: new Date().toISOString(),
+        reviewedBy: res.locals.authUser.id,
+        reviewNotes: input.notes,
+      };
+      await client.query(
+        `UPDATE bookings SET metadata = $2::jsonb, updated_at = now() WHERE id = $1`,
+        [req.params.id, JSON.stringify({ ...metadata, partnerSiteVisitProposal: proposal })],
+      );
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'booking.site_visit_proposal_reviewed', 'booking', $2, $3::jsonb)`,
+        [res.locals.authUser.id, req.params.id, JSON.stringify(input)],
+      );
+      await client.query('COMMIT');
+      return res.json({ success: true, bookingId: req.params.id, proposal });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Site visit proposal review failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to review the site visit proposal.' });
+    } finally {
+      client?.release();
+    }
+  });
+
   router.patch('/bookings/:id/status', requireAuthenticated(pool), async (req: Request, res: Response) => {
     if (!sameOrigin(req)) return res.status(403).json({error:'Request origin could not be verified.'});
     if (!UUID.test(req.params.id)) return res.status(400).json({error:'Invalid booking ID.'});
     const input = parseBookingStatusInput(req.body);
     if (!input) return res.status(400).json({error:'Invalid booking status, notes or progress value.'});
     const { status, notes, progress } = input;
+    const effectiveProgress = resolveBookingProgress(status, progress);
     if (res.locals.authUser.role !== 'admin' && res.locals.authUser.role !== 'provider') {
       return res.status(403).json({error:'Only admins or assigned providers can update booking status.'});
     }
@@ -533,12 +993,12 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       const metadata=record(booking.metadata)?booking.metadata:{};
       const nextMetadata={...metadata,
         ...(notes !== undefined ? {statusNotes:notes} : {}),
-        ...(progress !== undefined ? {progressPercentage:progress} : {})};
+        ...(effectiveProgress !== undefined ? {progressPercentage:effectiveProgress} : {})};
       await client.query(`UPDATE bookings SET status=$2,metadata=$3::jsonb,updated_at=now() WHERE id=$1`,
         [req.params.id,status,JSON.stringify(nextMetadata)]);
       await client.query(`INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
         VALUES ($1,'booking.status_updated','booking',$2,$3::jsonb)`,
-        [res.locals.authUser.id,req.params.id,JSON.stringify({status,progress:progress ?? null})]);
+        [res.locals.authUser.id,req.params.id,JSON.stringify({status,progress:effectiveProgress ?? null})]);
       await client.query('COMMIT');
       return res.json({success:true,bookingId:req.params.id,status:status==='Pending'?'Requested':status,
         notes:nextMetadata.statusNotes || '',progressPercentage:nextMetadata.progressPercentage ?? null});
@@ -612,7 +1072,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         await client.query('COMMIT');
         return res.status(409).json({error:'Quotation has expired.'});
       }
-      if (!Number.isFinite(Number(quote.total)) || Number(quote.total) <= 0
+      if (!hasValidQuotationApprovalTotal(quote.total)
         || !record(quote.metadata) || !Array.isArray(quote.metadata.items) || quote.metadata.items.length === 0) {
         await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation has no valid priced items.'});
       }
@@ -686,15 +1146,21 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         await client.query('ROLLBACK');
         return res.status(409).json({error:'Invoice place of supply must match the approved quotation.'});
       }
+
+      if (!hasMatchingGstTypeForPlaceOfSupply(meta.gstType, placeOfSupply)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({error:'Approved quotation GST type does not match its place of supply.'});
+      }
       const id=randomUUID();
       const invoiceNumber=`KK-INV-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
       const quoteItems = meta.items as Record<string, unknown>[];
       const subtotal = Number(quote.subtotal);
       const discount = Number(meta.discount || 0);
       const gstRate = Number(meta.gstRate || 0);
-      if (!Number.isFinite(subtotal) || subtotal <= 0 || !Number.isFinite(discount) || discount < 0
-        || discount > subtotal || !Number.isFinite(gstRate) || gstRate < 0 || gstRate > 28) {
-        await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation totals are invalid.'});
+      if (!hasValidQuotationInvoiceItems(meta.items, quote.subtotal)
+        || !Number.isFinite(discount) || discount < 0 || discount > subtotal
+        || !Number.isFinite(gstRate) || gstRate < 0 || gstRate > 28) {
+        await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation totals or line items are invalid.'});
       }
       let discountAllocated = 0;
       const invoiceItems = quoteItems.map((item, index) => {
@@ -720,9 +1186,11 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         };
       });
       const computedTotal = Math.round(invoiceItems.reduce((sum, item) => sum + item.total, 0) * 100) / 100;
-      const roundingDelta = Math.round((Number(quote.total) - computedTotal) * 100) / 100;
-      if (Math.abs(roundingDelta) > 0.02) {
-        await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation line items do not reconcile to the approved total.'});
+      const approvedTotal = Number(quote.total);
+      const approvedTax = Number(quote.tax_amount);
+      const roundingDelta = Math.round((approvedTotal - computedTotal) * 100) / 100;
+      if (!hasValidQuotationInvoiceTotals(approvedTotal, approvedTax, computedTotal, subtotal, discount)) {
+        await client.query('ROLLBACK'); return res.status(409).json({error:'Quotation line items and tax do not reconcile to the approved total.'});
       }
       if (roundingDelta !== 0 && invoiceItems.length) {
         const last = invoiceItems[invoiceItems.length - 1];
@@ -793,7 +1261,10 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     const totalSgst = Math.round(items.reduce((sum,item)=>sum+Number(item.sgstAmount),0)*100)/100;
     const totalIgst = Math.round(items.reduce((sum,item)=>sum+Number(item.igstAmount),0)*100)/100;
     const grandTotal = Math.round(items.reduce((sum,item)=>sum+Number(item.total),0)*100)/100;
-    if (grandTotal <= 0) return res.status(400).json({error:'Invoice total must be positive.'});
+    const totalTax = Math.round((totalCgst + totalSgst + totalIgst) * 100) / 100;
+    if (!hasValidInvoiceAggregateTotals(subtotal, totalTax, grandTotal)) {
+      return res.status(400).json({error:'Invoice subtotal, tax and grand total must be consistent and within the supported amount limit.'});
+    }
     let client:PoolClient|undefined;
     try {
       client=await pool.connect(); await client.query('BEGIN');
@@ -806,7 +1277,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         `INSERT INTO invoices (id,invoice_number,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,notes,created_by,metadata)
          VALUES ($1,$2,'Issued','Unpaid',$3,$4,$5,now(),now()+interval '15 days',$6,$7,$8::jsonb)
          RETURNING id,invoice_number,status,payment_status,subtotal,tax_amount,total,issued_at,due_at,notes,metadata`,
-        [id,invoiceNumber,subtotal,totalCgst+totalSgst+totalIgst,grandTotal,text(body.notes,2000),res.locals.authUser.id,JSON.stringify(metadata)]);
+        [id,invoiceNumber,subtotal,totalTax,grandTotal,text(body.notes,2000),res.locals.authUser.id,JSON.stringify(metadata)]);
       for(let i=0;i<items.length;i++){
         const item=items[i];
         await client.query(`INSERT INTO invoice_items (invoice_id,description,quantity,unit_price,line_total,sort_order)
@@ -824,6 +1295,60 @@ export function createWorkflowRouter(pool: Pool | null): Router {
     } finally {client?.release();}
   });
 
+  router.patch('/invoices/:id/payment-status', admin, async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (!UUID.test(req.params.id)) return res.status(400).json({ error: 'Invalid invoice ID.' });
+    const nextStatus = text(req.body?.status, 30);
+    if (nextStatus !== 'Unpaid' && nextStatus !== 'Cancelled') {
+      return res.status(400).json({ error: 'Only Unpaid or Cancelled can be set manually.' });
+    }
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const invoiceResult = await client.query(
+        'SELECT id, payment_status FROM invoices WHERE id=$1 FOR UPDATE',
+        [req.params.id],
+      );
+      const invoice = invoiceResult.rows[0];
+      if (!invoice) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Invoice not found.' });
+      }
+      if (await hasPendingCashfreeCheckout(client, req.params.id)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'A pending online checkout must be resolved before changing invoice payment status.' });
+      }
+      const payments = await client.query(
+        "SELECT COALESCE(SUM(amount),0) AS paid_amount FROM payment_records WHERE invoice_id=$1 AND status IN ('Paid','Partially Paid')",
+        [req.params.id],
+      );
+      const paidAmount = Number(payments.rows[0]?.paid_amount ?? 0);
+      if (!Number.isFinite(paidAmount)
+        || !canManuallySetInvoiceStatus(invoice.payment_status, paidAmount, nextStatus)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Invoices with recorded payments cannot be reset or cancelled. Payment status is calculated from successful payment records.' });
+      }
+      await client.query(
+        'UPDATE invoices SET payment_status=$2, updated_at=now() WHERE id=$1',
+        [req.params.id, nextStatus],
+      );
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+         VALUES ($1,'invoice.payment_status_updated','invoice',$2,$3::jsonb)`,
+        [res.locals.authUser.id, req.params.id, JSON.stringify({ previousStatus: invoice.payment_status, paymentStatus: nextStatus })],
+      );
+      await client.query('COMMIT');
+      return res.json({ invoiceId: req.params.id, paymentStatus: nextStatus });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Invoice payment status update failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to update invoice payment status.' });
+    } finally {
+      client?.release();
+    }
+  });
+
   router.post('/payments', admin, async (req: Request, res: Response) => {
     if(!sameOrigin(req))return res.status(403).json({error:'Request origin could not be verified.'});
     const input = parsePaymentInput(req.body);
@@ -834,7 +1359,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       client=await pool.connect();await client.query('BEGIN');
       await lockPaymentIdempotencyKey(client, key, transactionRef);
       const priorFull = await client.query(
-        `SELECT p.id,p.receipt_number,p.status,p.invoice_id,p.amount,i.payment_status,
+        `SELECT p.id,p.receipt_number,p.status,p.invoice_id,p.amount,p.payment_mode,p.transaction_reference,i.payment_status,
           (SELECT COALESCE(SUM(pr.amount),0) FROM payment_records pr WHERE pr.invoice_id=i.id AND pr.status IN ('Paid','Partially Paid')) AS invoice_paid_amount,
           i.booking_id,
           (SELECT COALESCE(SUM(pr.amount),0) FROM payment_records pr WHERE pr.booking_id=i.booking_id AND pr.status IN ('Paid','Partially Paid')) AS booking_paid_amount,
@@ -842,11 +1367,11 @@ export function createWorkflowRouter(pool: Pool | null): Router {
          FROM payment_records p JOIN invoices i ON i.id=p.invoice_id WHERE p.idempotency_key=$1`, [key]);
       if (priorFull.rows[0]) {
         const existing = priorFull.rows[0];
-        if (existing.invoice_id !== invoiceId || Number(existing.amount) !== paid) {
+        if (!isSamePaymentRequest(existing, { invoiceId, amount: paid, paymentMode: mode, transactionReference: transactionRef })) {
           await client.query('ROLLBACK');
           return res.status(409).json({ error: 'Idempotency key was already used for a different payment.' });
         }
-        const bookingPaymentStatus = Number(existing.booking_paid_amount) + 0.01 >= Number(existing.booking_billed_amount)
+        const bookingPaymentStatus = isFullyPaid(existing.booking_paid_amount, existing.booking_billed_amount)
           ? 'Paid' : Number(existing.booking_paid_amount) > 0 ? 'Partially Paid' : 'Unpaid';
         await client.query('COMMIT');
         return res.status(200).json({
@@ -865,15 +1390,58 @@ export function createWorkflowRouter(pool: Pool | null): Router {
         await client.query('ROLLBACK');
         return res.status(409).json({ error: 'An online checkout is still pending for this invoice. Wait for it to expire or have the customer complete/refresh checkout before recording a manual payment.' });
       }
+      let bookingLockedForCashLimit = false;
+      if (mode === 'Cash on Site') {
+        const settingsResult = await client.query<{ setting_value: unknown }>(
+          `SELECT setting_value FROM app_settings
+           WHERE setting_key=$1 AND visibility='admin'
+           LIMIT 1 FOR SHARE`,
+          ['admin.company_settings'],
+        );
+        const cashPolicy = resolveCashOnSitePolicy(settingsResult.rows[0]?.setting_value);
+        if (!cashPolicy) {
+          await client.query('ROLLBACK');
+          return res.status(503).json({ error: 'Cash collection policy could not be verified. Review the company payment settings.' });
+        }
+        if (!cashPolicy.enabled || cashPolicy.maxAmount <= 0) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: 'Cash on Site collection is currently disabled by company payment policy.' });
+        }
+        if (invoice.booking_id) {
+          // Serialize Cash on Site totals across every invoice belonging to this job.
+          await lockBookingForPaymentReconciliation(client, invoice.booking_id);
+          bookingLockedForCashLimit = true;
+        }
+        const cashCollectedResult = invoice.booking_id
+          ? await client.query(
+            `SELECT COALESCE(SUM(amount),0) AS collected FROM payment_records
+             WHERE booking_id=$1 AND payment_mode='Cash on Site'
+               AND status IN ('Paid','Partially Paid')`,
+            [invoice.booking_id],
+          )
+          : await client.query(
+            `SELECT COALESCE(SUM(amount),0) AS collected FROM payment_records
+             WHERE invoice_id=$1 AND payment_mode='Cash on Site'
+               AND status IN ('Paid','Partially Paid')`,
+            [invoiceId],
+          );
+        const alreadyCollected = Number(cashCollectedResult.rows[0]?.collected ?? 0);
+        if (exceedsCashOnSiteJobLimit(paid, alreadyCollected, cashPolicy.maxAmount)) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({
+            error: `Cash on Site payments cannot exceed the configured per-job limit of ₹${cashPolicy.maxAmount.toLocaleString('en-IN')} including earlier cash collections.`,
+          });
+        }
+      }
       const sum=await client.query(`SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records WHERE invoice_id=$1 AND status IN ('Paid','Partially Paid')`,[invoiceId]);
       const already=Number(sum.rows[0].paid), total=Number(invoice.total);
-      if(!Number.isFinite(total)||total<=0||paid>total-already+0.01){await client.query('ROLLBACK');return res.status(409).json({error:'Payment exceeds the outstanding invoice balance.'});}
+      if (exceedsOutstandingBalance(paid, total, already)) { await client.query('ROLLBACK'); return res.status(409).json({error:'Payment exceeds the outstanding invoice balance.'}); }
       if(transactionRef){
         const dup=await client.query(`SELECT id FROM payment_records WHERE lower(transaction_reference)=lower($1) AND status IN ('Paid','Partially Paid') LIMIT 1`,[transactionRef]);
         if(dup.rows[0]){await client.query('ROLLBACK');return res.status(409).json({error:'This transaction reference is already recorded.'});}
       }
       const id=randomUUID(), receiptNumber=`KK-REC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
-      const newPaid=Math.round((already+paid)*100)/100, status=newPaid+0.01>=total?'Paid':'Partially Paid';
+      const newPaid=Math.round((already+paid)*100)/100, status=isFullyPaid(newPaid,total)?'Paid':'Partially Paid';
       const metadata={paymentMode:mode,transactionReference:transactionRef,recordedBy:res.locals.authUser.id};
       const payment=await client.query(
         `INSERT INTO payment_records (id,receipt_number,booking_id,invoice_id,amount,currency,payment_mode,status,transaction_reference,idempotency_key,recorded_by,paid_at,metadata)
@@ -884,7 +1452,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       let bookingPaidAmount = 0;
       let bookingPaymentStatus = status;
       if(invoice.booking_id){
-        await lockBookingForPaymentReconciliation(client, invoice.booking_id);
+        if (!bookingLockedForCashLimit) await lockBookingForPaymentReconciliation(client, invoice.booking_id);
         const totals=await client.query(
           `SELECT
             (SELECT COALESCE(SUM(amount),0) FROM payment_records WHERE booking_id=$1 AND status IN ('Paid','Partially Paid')) AS paid,
@@ -892,7 +1460,7 @@ export function createWorkflowRouter(pool: Pool | null): Router {
           [invoice.booking_id]);
         bookingPaidAmount = Number(totals.rows[0].paid);
         const bookingBilled = Number(totals.rows[0].billed);
-        bookingPaymentStatus = bookingBilled > 0 && bookingPaidAmount + 0.01 >= bookingBilled
+        bookingPaymentStatus = isFullyPaid(bookingPaidAmount, bookingBilled)
           ? 'Paid' : bookingPaidAmount > 0 ? 'Partially Paid' : 'Unpaid';
         await client.query(`UPDATE bookings SET payment_status=$2,updated_at=now() WHERE id=$1`,
           [invoice.booking_id,bookingPaymentStatus]);

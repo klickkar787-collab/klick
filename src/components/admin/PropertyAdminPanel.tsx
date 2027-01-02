@@ -57,6 +57,7 @@ export const PropertyAdminPanel: React.FC = () => {
   const dialogRef = useRef<HTMLFormElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const savingRef = useRef(saving);
+  const mutationInFlightRef = useRef(false);
   savingRef.current = saving;
 
   useEffect(() => {
@@ -104,7 +105,7 @@ export const PropertyAdminPanel: React.FC = () => {
   }, [showForm]);
 
   const openNew = () => {
-    if (saving || deletingId || visibilityChangeId) return;
+    if (mutationInFlightRef.current || saving || deletingId || visibilityChangeId) return;
     setEditing(null);
     setForm(EMPTY_FORM);
     setError('');
@@ -135,7 +136,7 @@ export const PropertyAdminPanel: React.FC = () => {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (saving || deletingId || visibilityChangeId) return;
+    if (mutationInFlightRef.current || saving || deletingId || visibilityChangeId) return;
     if (!form.title.trim() || !form.location.trim()) {
       setError('Title aur location required hain.');
       return;
@@ -161,6 +162,8 @@ export const PropertyAdminPanel: React.FC = () => {
       setError('Asking price 0 se 999,999,999,999 ke beech aur maximum 2 decimal places tak honi chahiye; blank ya 0 = Price on Request.');
       return;
     }
+    mutationInFlightRef.current = true;
+    savingRef.current = true;
     setSaving(true);
     setError('');
     try {
@@ -179,13 +182,16 @@ export const PropertyAdminPanel: React.FC = () => {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Property save nahi ho payi.');
     } finally {
+      mutationInFlightRef.current = false;
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   const remove = async (property: PropertyListing) => {
-    if (saving || deletingId || visibilityChangeId) return;
+    if (mutationInFlightRef.current || saving || deletingId || visibilityChangeId) return;
     if (!window.confirm(`“${property.title}” ko permanently delete karna hai?`)) return;
+    mutationInFlightRef.current = true;
     setDeletingId(property.id);
     setError('');
     try {
@@ -193,12 +199,14 @@ export const PropertyAdminPanel: React.FC = () => {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Property delete nahi ho payi.');
     } finally {
+      mutationInFlightRef.current = false;
       setDeletingId(null);
     }
   };
 
   const togglePublished = async (property: PropertyListing) => {
-    if (saving || visibilityChangeId || deletingId) return;
+    if (mutationInFlightRef.current || saving || visibilityChangeId || deletingId) return;
+    mutationInFlightRef.current = true;
     setVisibilityChangeId(property.id);
     setError('');
     try {
@@ -206,6 +214,7 @@ export const PropertyAdminPanel: React.FC = () => {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Property visibility update nahi ho payi.');
     } finally {
+      mutationInFlightRef.current = false;
       setVisibilityChangeId(null);
     }
   };
@@ -236,7 +245,7 @@ export const PropertyAdminPanel: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {properties.map((property) => (
           <article key={property.id} className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-            {property.imageUrl ? <img src={property.imageUrl} alt="" className="w-full h-40 object-cover" loading="lazy" /> : <div className="h-40 bg-slate-100 flex items-center justify-center text-slate-400 text-xs">No property image</div>}
+            {property.imageUrl ? <img src={property.imageUrl} alt={`${property.title} property`} className="w-full h-40 object-cover" loading="lazy" /> : <div className="h-40 bg-slate-100 flex items-center justify-center text-slate-400 text-xs">No property image</div>}
             <div className="p-4 space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-wide text-rose-700">{property.category}</span>
@@ -247,7 +256,7 @@ export const PropertyAdminPanel: React.FC = () => {
               <p className="text-sm font-black text-slate-900">{priceLabel(property.askingPrice)}</p>
               {property.isSample && <p className="text-[10px] text-amber-800 font-semibold">Demo Showcase / Reference Architecture</p>}
               <div className="flex gap-2 pt-2">
-                <button type="button" onClick={() => openEdit(property)} disabled={saving || visibilityChangeId !== null || deletingId !== null} className="flex-1 px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">Edit</button>
+                <button type="button" onClick={() => openEdit(property)} aria-label={`Edit property ${property.title}`} disabled={saving || visibilityChangeId !== null || deletingId !== null} className="flex-1 px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">Edit</button>
                 <button
                   type="button"
                   onClick={() => void togglePublished(property)}
@@ -257,7 +266,7 @@ export const PropertyAdminPanel: React.FC = () => {
                 >
                   {visibilityChangeId === property.id ? 'Updating…' : property.isPublished ? 'Unpublish' : 'Publish'}
                 </button>
-                <button type="button" onClick={() => remove(property)} disabled={saving || deletingId !== null || visibilityChangeId !== null} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">{deletingId === property.id ? 'Deleting…' : 'Delete'}</button>
+                <button type="button" onClick={() => remove(property)} aria-label={`Delete property ${property.title}`} disabled={saving || deletingId !== null || visibilityChangeId !== null} className="px-3 py-2 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">{deletingId === property.id ? 'Deleting…' : 'Delete'}</button>
               </div>
             </div>
           </article>
@@ -293,7 +302,8 @@ export const PropertyAdminPanel: React.FC = () => {
                 <input maxLength={120} value={form.builtUpArea} onChange={(e) => setField('builtUpArea', e.target.value)} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="e.g. 2,000 sq ft" />
               </label>
               <label className="text-xs font-bold text-slate-700">Asking price (₹)
-                <input type="number" inputMode="decimal" min="0" max="999999999999" step="0.01" value={form.askingPrice ?? ''} onChange={(e) => setField('askingPrice', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Blank / 0 = Price on Request" />
+                <input type="number" inputMode="decimal" min="0" max="999999999999" step="0.01" value={form.askingPrice ?? ''} onChange={(e) => setField('askingPrice', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full border rounded-lg p-2.5 font-normal" placeholder="Blank / 0 = Price on Request" aria-describedby="property-price-help" />
+                <span id="property-price-help" className="mt-1 block text-[11px] font-normal text-slate-500">Leave blank or enter 0 to display “Price on Request” on the public listing.</span>
               </label>
               <label className="text-xs font-bold text-slate-700">Availability
                 <input readOnly value="Available for Sale" className="mt-1 w-full border rounded-lg p-2.5 bg-slate-50 font-normal" />

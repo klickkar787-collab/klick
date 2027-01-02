@@ -1,5 +1,7 @@
 export type UserRole = 'customer' | 'provider' | 'admin';
 
+export type PartnerType = 'vendor' | 'technician' | 'field_sales';
+
 export type BookingStatus =
   | 'Requested'
   | 'Under Review'
@@ -93,6 +95,15 @@ export interface ServiceItem {
   inStock?: boolean;
   priceOnRequest?: boolean;
   published?: boolean;
+  estimatedDuration?: string;
+  benefits?: string[];
+  included?: string[];
+  excluded?: string[];
+  process?: string[];
+  faqs?: string[];
+  indicativePriceMin?: number;
+  indicativePriceMax?: number;
+  pricingNote?: string;
 }
 
 export interface QuotationItem {
@@ -182,6 +193,29 @@ export interface GSTInvoice {
   paidAmount?: number;
 }
 
+export type SiteVisitProposalStatus = 'pending' | 'confirmed' | 'declined';
+
+export interface BookingSiteVisitProposal {
+  visitDate: string;
+  timeSlot: string;
+  notes: string;
+  status: SiteVisitProposalStatus;
+  requestedAt: string;
+  requestedBy: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  reviewNotes?: string;
+}
+
+export interface BookingSiteVisitPhoto {
+  id: string;
+  contentType: 'image/jpeg' | 'image/png' | 'image/webp';
+  size: number;
+  caption: string;
+  uploadedAt: string;
+  uploadedBy: string;
+}
+
 export interface Booking {
   id: string;
   bookingNumber: string;
@@ -208,6 +242,8 @@ export interface Booking {
   statusNotes?: string;
   progressPercentage?: number;
   images?: string[];
+  siteVisitProposal?: BookingSiteVisitProposal;
+  siteVisitPhotos?: BookingSiteVisitPhoto[];
   // Payment tracking & Terms
   paymentStatus: PaymentStatus;
   paidAmount: number;
@@ -227,6 +263,8 @@ export interface TelegramLead {
   location: string;
   budget: string;
   status: 'New' | 'Contacted' | 'Qualified' | 'Converted' | 'Closed';
+  assignedTo?: string;
+  assignedToName?: string;
   createdAt: string;
   chatHistory: {
     sender: 'user' | 'bot' | 'admin';
@@ -239,6 +277,7 @@ export interface TelegramLead {
 
 export interface ServiceProvider {
   id: string;
+  userId?: string;
   name: string;
   phone: string;
   email: string;
@@ -249,6 +288,7 @@ export interface ServiceProvider {
   experienceYears: number;
   status: 'Active' | 'Busy' | 'Offline';
   panNumber: string;
+  partnerType?: PartnerType;
 }
 
 export interface AIChatMessage {
@@ -311,6 +351,8 @@ export interface AppSettings {
   paymentTerms: PaymentTermsConfig;
 }
 
+export type ProfileAvatarPreset = 'male' | 'female' | 'neutral';
+
 export interface UserAccount {
   id: string;
   name: string;
@@ -319,12 +361,15 @@ export interface UserAccount {
   role: UserRole;
   phone: string;
   companyName?: string;
+  avatarPreset?: ProfileAvatarPreset;
+  avatarUrl?: string;
   gstin?: string;
   address?: string;
   status: 'Active' | 'Suspended' | 'Pending' | 'Disabled';
   createdAt: string;
   lastLogin?: string;
   providerSpecialization?: string[];
+  partnerType?: PartnerType;
 }
 
 export interface OfferItem {
@@ -364,8 +409,75 @@ export interface SiteGalleryItem {
   title: string;
   category: SiteGalleryCategory;
   imageUrl: string;
+  imageAlt?: string;
   description?: string;
   active?: boolean;
+}
+
+export interface SitePropertyCategoryContent {
+  value: PropertyCategory;
+  title: string;
+  description: string;
+  imageUrl: string;
+  imageAlt: string;
+}
+
+export type InfoPageKey = 'faq' | 'blog' | 'terms' | 'privacy' | 'partner-agreement' | 'disclaimers' | 'subscription-plans';
+
+export interface InfoPageFaqItem {
+  question: string;
+  answer: string;
+}
+
+export interface InfoPageBlogPost {
+  category: string;
+  readTime: string;
+  title: string;
+  summary: string;
+  imageUrl: string;
+  content: string;
+}
+
+export interface InfoPageSubscriptionPlan {
+  id: string;
+  name: string;
+  audience: string;
+  description: string;
+  examples: string[];
+  active?: boolean;
+}
+
+export interface InfoPageEditorContent {
+  eyebrow: string;
+  title: string;
+  introduction: string;
+  heroImageUrl: string;
+  contentText: string;
+  faqItems?: InfoPageFaqItem[];
+  blogPosts?: InfoPageBlogPost[];
+  subscriptionPlans?: InfoPageSubscriptionPlan[];
+}
+
+export type ManagedSitePageKey =
+  | 'home' | 'about' | 'services' | 'how-it-works' | 'why-choose-us' | 'trust' | 'contact'
+  | 'prefabrication' | 'fabrication' | 'automation' | 'security' | 'maintenance' | 'renovation' | 'construction' | 'property';
+
+export interface ManagedSitePageBlock {
+  id: string;
+  title: string;
+  body: string;
+  imageUrl: string;
+  imageAlt: string;
+  active?: boolean;
+}
+
+export interface ManagedSitePageContent {
+  eyebrow: string;
+  title: string;
+  introduction: string;
+  heroImageUrl: string;
+  contentText: string;
+  blocks: ManagedSitePageBlock[];
 }
 
 export interface SiteContent {
@@ -379,6 +491,11 @@ export interface SiteContent {
   testimonials?: SiteTestimonial[];
   clients?: SiteClient[];
   galleryItems?: SiteGalleryItem[];
+  propertyPageHeadline?: string;
+  propertyPageIntroduction?: string;
+  propertyCategories?: SitePropertyCategoryContent[];
+  infoPages?: Partial<Record<InfoPageKey, InfoPageEditorContent>>;
+  managedPages?: Partial<Record<ManagedSitePageKey, ManagedSitePageContent>>;
 }
 
 

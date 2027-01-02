@@ -21,6 +21,7 @@ import { apiBodyParserError } from './src/server/apiBodyParserError.ts';
 import { sanitizeChatHistory } from './src/server/chatHistory.ts';
 import { validateChatRequest } from './src/server/chatRequest.ts';
 import { parseServerPort } from './src/server/serverPortConfig.ts';
+import { configureHttpServerTimeouts } from './src/server/httpServerConfig.ts';
 
 dotenv.config();
 
@@ -33,6 +34,26 @@ app.disable('x-powered-by');
 app.use(securityHeaders);
 // API responses may contain account, enquiry, payment, or operational data; never cache them.
 app.use('/api', noStore);
+
+// Log response metadata without query strings or request bodies. This helps correlate
+// requests with proxy diagnostics while avoiding customer-submitted content in logs.
+app.use((req, res, next) => {
+  const startedAt = process.hrtime.bigint();
+  const requestId = req.get('x-request-id') || req.get('cf-ray') || null;
+
+  res.once('finish', () => {
+    const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+    console.info('HTTP request completed', JSON.stringify({
+      method: req.method,
+      path: req.path,
+      statusCode: res.statusCode,
+      durationMs: Math.round(durationMs * 100) / 100,
+      requestId,
+    }));
+  });
+
+  next();
+});
 
 // Lightweight liveness endpoint for Render health checks; intentionally exposes no service internals.
 app.get('/healthz', createLivenessHandler());
@@ -202,9 +223,10 @@ async function startServer() {
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
+  const httpServer = app.listen(port, '0.0.0.0', () => {
     console.log(`KlickKar.com Server running on http://0.0.0.0:${port}`);
   });
+  configureHttpServerTimeouts(httpServer);
 }
 
 startServer();

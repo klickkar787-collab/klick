@@ -1,4 +1,5 @@
 import type { AppSettings } from '../types';
+import { normalizeIndianMobile } from '../utils/indianMobile.ts';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -67,6 +68,7 @@ export function validatePersistedAppSettings(value: unknown): AppSettings | null
 
   if (!booleanValue(whatsapp.enabled) || !boundedString(whatsapp.phoneNumber, 40)
     || !boundedString(whatsapp.defaultMessage, 1000)) return null;
+  if (whatsapp.enabled && !normalizeIndianMobile(whatsapp.phoneNumber as string)) return null;
 
   if (!booleanValue(telegram.enabled) || !boundedString(telegram.botUsername, 100)
     || !booleanValue(telegram.autoReply)) return null;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 type CashfreeClient = { checkout: (options: { paymentSessionId: string; redirectTarget: '_self' }) => Promise<unknown> };
 declare global {
@@ -9,12 +9,24 @@ function loadCashfreeSdk(): Promise<NonNullable<Window['Cashfree']>> {
   if (window.Cashfree) return Promise.resolve(window.Cashfree);
   return new Promise((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>('script[data-cashfree-sdk="true"]');
-    const script = existing || document.createElement('script');
+    const reusable = existing && existing.dataset.loaded !== 'true' ? existing : null;
+    if (existing && !reusable) existing.remove();
+    const script = reusable || document.createElement('script');
     script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
     script.async = true;
     script.dataset.cashfreeSdk = 'true';
-    script.onload = () => window.Cashfree ? resolve(window.Cashfree) : reject(new Error('Cashfree checkout SDK did not initialize.'));
-    script.onerror = () => reject(new Error('Could not load the secure checkout SDK.'));
+    script.onload = () => {
+      script.dataset.loaded = 'true';
+      if (window.Cashfree) resolve(window.Cashfree);
+      else {
+        script.remove();
+        reject(new Error('Cashfree checkout SDK did not initialize.'));
+      }
+    };
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('Could not load the secure checkout SDK.'));
+    };
     if (!existing) document.head.appendChild(script);
   });
 }
@@ -28,6 +40,10 @@ import {
   PaymentRecord,
 } from '../../types';
 import { formatINR } from '../../utils/gstHelper';
+import { getFullPaymentInputMinimum } from '../../utils/money.ts';
+import { getSuggestedAdvanceAmount, validateManualPaymentAmount } from '../../utils/paymentAmountValidation.ts';
+import { isCashOnSiteAvailable } from '../../utils/cashOnSiteAvailability.ts';
+import { hasCashfreeCheckoutError } from '../../utils/paymentDisplay.ts';
 import confetti from 'canvas-confetti';
 import {
   X,
@@ -64,12 +80,26 @@ export const PaymentModal: React.FC = () => {
   const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const processingRef = useRef(false);
   const [paymentError, setPaymentError] = useState('');
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
+
+  // Each opened payment session gets a fresh form; never carry an amount or transaction reference to another invoice.
+  useEffect(() => {
+    if (!activePaymentModal?.isOpen) return;
+    setPaymentPlan('Advance Payment');
+    setPaymentMode(currentUser?.role === 'customer' ? 'Pay Now (Online)' : 'Bank Transfer');
+    setCustomAmount('');
+    setTransactionRef('');
+    setBankName('Kotak Mahindra Bank');
+    setPaymentNotes('');
+    setCopiedField(null);
+    setPaymentError('');
+  }, [activePaymentModal?.idempotencyKey, activePaymentModal?.isOpen, currentUser?.role]);
 
   if (!activePaymentModal || !activePaymentModal.isOpen) return null;
 
   const { booking, invoice, quotation } = activePaymentModal;
+  const idempotencyKey = activePaymentModal.idempotencyKey;
 
   // Determine total bill and balance
   const totalAmount = invoice?.grandTotal || 0;
@@ -77,21 +107,22 @@ export const PaymentModal: React.FC = () => {
   const alreadyPaid = invoice?.paidAmount || 0;
   const balanceDue = Math.max(0, totalAmount - alreadyPaid);
 
-  const defaultAdvance = Math.round(totalAmount * (settings.paymentTerms?.standardAdvancePercentage || 40) / 100);
+  const defaultAdvance = Math.round(totalAmount * (settings.paymentTerms?.standardAdvancePercentage ?? 40) / 100);
+  const suggestedAdvanceAmount = getSuggestedAdvanceAmount(balanceDue, defaultAdvance);
 
   const effectiveAmount = paymentMode === 'Pay Now (Online)' ? balanceDue :
     paymentPlan === 'Full Payment'
       ? balanceDue
       : customAmount
       ? Number(customAmount)
-      : Math.min(balanceDue, defaultAdvance);
+      : suggestedAdvanceAmount;
 
   const customerName =
-    invoice?.customerName || booking?.customerName || quotation?.customerName || currentUser?.name || 'Valued Customer';
+    invoice?.customerName || booking?.customerName || quotation?.customerName || currentUser?.name || '';
   const customerPhone =
-    invoice?.customerPhone || booking?.customerPhone || quotation?.customerPhone || currentUser?.phone || '+91 96546 10640';
+    invoice?.customerPhone || booking?.customerPhone || quotation?.customerPhone || currentUser?.phone || '';
   const customerEmail =
-    invoice?.customerEmail || booking?.customerEmail || quotation?.customerEmail || currentUser?.email || 'customer@klickkar.com';
+    invoice?.customerEmail || booking?.customerEmail || quotation?.customerEmail || currentUser?.email || '';
 
   const copyToClipboard = (text: string, field: string) => {
     navigator.clipboard.writeText(text);
@@ -101,10 +132,22 @@ export const PaymentModal: React.FC = () => {
 
   const handlePaySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (processingRef.current) return;
     setPaymentError('');
     if (!invoice) {
       setPaymentError('Create an official invoice before starting payment. Booking budgets and quotations are not payable totals.');
       return;
+    }
+    if (!Number.isFinite(balanceDue) || balanceDue <= 0) {
+      setPaymentError('This invoice has no outstanding balance.');
+      return;
+    }
+    if (paymentMode !== 'Pay Now (Online)') {
+      const amountError = validateManualPaymentAmount(Number(effectiveAmount), balanceDue, paymentPlan);
+      if (amountError) {
+        setPaymentError(amountError);
+        return;
+      }
     }
     if (paymentMode === 'Pay Now (Online)') {
       if (currentUser?.role !== 'customer') {
@@ -115,6 +158,7 @@ export const PaymentModal: React.FC = () => {
         setPaymentError('This invoice has no outstanding balance.');
         return;
       }
+      processingRef.current = true;
       setIsProcessing(true);
       try {
         const response = await fetch('/api/cashfree/orders', {
@@ -129,10 +173,14 @@ export const PaymentModal: React.FC = () => {
         }
         const Cashfree = await loadCashfreeSdk();
         const cashfree = Cashfree({ mode: payload.environment });
-        await cashfree.checkout({ paymentSessionId: payload.paymentSessionId, redirectTarget: '_self' });
+        const checkoutResult = await cashfree.checkout({ paymentSessionId: payload.paymentSessionId, redirectTarget: '_self' });
+        if (hasCashfreeCheckoutError(checkoutResult)) {
+          setPaymentError('Cashfree checkout did not complete. KlickKar has not confirmed this payment. Refresh the invoice to check its status before retrying.');
+        }
       } catch (error) {
         setPaymentError(error instanceof Error ? error.message : 'Secure checkout could not be started.');
       } finally {
+        processingRef.current = false;
         setIsProcessing(false);
       }
       return;
@@ -145,6 +193,14 @@ export const PaymentModal: React.FC = () => {
       setPaymentError('Enter the actual bank / UPI transaction reference. Do not use a generated placeholder.');
       return;
     }
+    if (paymentMode === 'Cash on Site') {
+      const cashLimit = settings.paymentTerms?.cashOnSiteMaxLimit ?? 20000;
+      if (Math.round(effectiveAmount * 100) > Math.round(cashLimit * 100)) {
+        setPaymentError(`Cash on Site collection is limited to ${formatINR(cashLimit)} per job. Enter a smaller amount or use another payment method.`);
+        return;
+      }
+    }
+    processingRef.current = true;
     setIsProcessing(true);
     try {
       const newReceipt = await recordPayment({
@@ -174,15 +230,21 @@ export const PaymentModal: React.FC = () => {
     } catch (error) {
       setPaymentError(error instanceof Error ? error.message : 'Payment could not be recorded.');
     } finally {
+      processingRef.current = false;
       setIsProcessing(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-4 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col">
+    <div className="kk-modal-backdrop kk-payment-backdrop fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="payment-modal-title"
+        className="kk-modal-dialog kk-payment-dialog bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-4 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col"
+      >
         {/* Header */}
-        <div className="bg-slate-900 text-white p-5 sm:p-6 flex items-center justify-between shrink-0">
+        <div className="kk-modal-header kk-payment-header bg-slate-900 text-white p-5 sm:p-6 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-emerald-600 rounded-xl">
               <CreditCard className="w-6 h-6 text-white" />
@@ -196,14 +258,17 @@ export const PaymentModal: React.FC = () => {
                   {booking?.bookingNumber || invoice?.invoiceNumber || quotation?.quotationNumber || 'Order Checkout'}
                 </span>
               </div>
-              <h3 className="text-lg font-black text-white mt-0.5">
+              <h3 id="payment-modal-title" className="text-lg font-black text-white mt-0.5">
                 Complete Payment & Receive Instant Receipt
               </h3>
             </div>
           </div>
           <button
+            type="button"
             onClick={closePaymentModal}
-            className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+            disabled={isProcessing}
+            aria-label="Close payment"
+            className="text-slate-400 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-6 h-6" />
           </button>
@@ -219,7 +284,7 @@ export const PaymentModal: React.FC = () => {
                 {invoice?.invoiceNumber || booking?.serviceName || quotation?.serviceCategory || 'Fabrication & Engineering'}
               </div>
               <div className="text-slate-500 text-[11px]">
-                Client: {customerName} • {customerPhone}
+                Client: {customerName || 'Name not provided'} • {customerPhone || 'Phone not provided'}
               </div>
             </div>
             <div className="flex items-center gap-4 text-right">
@@ -240,9 +305,10 @@ export const PaymentModal: React.FC = () => {
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
+                disabled={isProcessing || suggestedAdvanceAmount <= 0}
                 onClick={() => {
                   setPaymentPlan('Advance Payment');
-                  setCustomAmount(String(defaultAdvance));
+                  setCustomAmount(String(suggestedAdvanceAmount));
                 }}
                 className={`p-3 rounded-2xl border text-left cursor-pointer transition-all ${
                   paymentPlan === 'Advance Payment'
@@ -251,17 +317,18 @@ export const PaymentModal: React.FC = () => {
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-900">Advance Deposit ({settings.paymentTerms?.standardAdvancePercentage || 40}%)</span>
+                  <span className="font-bold text-slate-900">Advance Deposit</span>
                   {paymentPlan === 'Advance Payment' && <CheckCircle2 className="w-4 h-4 text-blue-600" />}
                 </div>
                 <div className="text-blue-700 font-mono font-bold text-base mt-1">
-                  {formatINR(defaultAdvance)}
+                  {formatINR(suggestedAdvanceAmount)}
                 </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Order confirmation & raw material booking</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">{suggestedAdvanceAmount > 0 ? 'Order confirmation & raw material booking' : 'Balance below ₹500; select Full Payment'}</div>
               </button>
 
               <button
                 type="button"
+                disabled={isProcessing}
                 onClick={() => {
                   setPaymentPlan('Full Payment');
                   setCustomAmount(String(balanceDue));
@@ -296,8 +363,8 @@ export const PaymentModal: React.FC = () => {
                 type="number"
                 value={paymentMode === 'Pay Now (Online)' ? String(balanceDue) : customAmount || effectiveAmount}
                 onChange={(e) => setCustomAmount(e.target.value)}
-                disabled={paymentMode === 'Pay Now (Online)'}
-                min="500"
+                disabled={isProcessing || paymentMode === 'Pay Now (Online)' || paymentPlan === 'Full Payment'}
+                min={paymentPlan === 'Full Payment' ? getFullPaymentInputMinimum(balanceDue) : 500}
                 max={balanceDue || 5000000}
                 className="w-full pl-8 pr-4 py-2.5 rounded-xl border border-slate-300 font-mono font-bold text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
                 required
@@ -317,13 +384,13 @@ export const PaymentModal: React.FC = () => {
               ].map((m) => {
                 const Icon = m.icon;
                 const isSelected = paymentMode === m.id;
-                const isDisabled = Boolean(m.disabled) || (m.id === 'Cash on Site' && !settings.paymentTerms?.allowCashOnSite);
+                const isDisabled = Boolean(m.disabled) || (m.id === 'Cash on Site' && !isCashOnSiteAvailable(settings.paymentTerms?.allowCashOnSite, settings.paymentTerms?.cashOnSiteMaxLimit));
 
                 return (
                   <button
                     key={m.id}
                     type="button"
-                    disabled={isDisabled || Boolean(m.disabled)}
+                    disabled={isProcessing || isDisabled || Boolean(m.disabled)}
                     onClick={() => !m.disabled && setPaymentMode(m.id)}
                     className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all ${
                       isSelected
@@ -381,6 +448,7 @@ export const PaymentModal: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => copyToClipboard('mitakshinfra@kotak', 'upi')}
+                        disabled={isProcessing}
                         className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600 cursor-pointer"
                         title="Copy UPI ID"
                       >
@@ -406,6 +474,7 @@ export const PaymentModal: React.FC = () => {
                   type="text"
                   value={transactionRef}
                   onChange={(e) => setTransactionRef(e.target.value)}
+                  disabled={isProcessing}
                   placeholder="e.g. 62918402910"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:border-blue-500 outline-none"
                   required
@@ -446,6 +515,7 @@ export const PaymentModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => copyToClipboard(settings.bankAccount.accountNumber, 'ac')}
+                            disabled={isProcessing}
                     className="p-1 rounded text-slate-500 hover:text-slate-900 cursor-pointer"
                   >
                     {copiedField === 'ac' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
@@ -460,6 +530,7 @@ export const PaymentModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => copyToClipboard(settings.bankAccount.ifsc, 'ifsc')}
+                            disabled={isProcessing}
                     className="p-1 rounded text-slate-500 hover:text-slate-900 cursor-pointer"
                   >
                     {copiedField === 'ifsc' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
@@ -474,6 +545,7 @@ export const PaymentModal: React.FC = () => {
                     type="text"
                     value={transactionRef}
                     onChange={(e) => setTransactionRef(e.target.value)}
+                    disabled={isProcessing}
                     placeholder="e.g. KKBKH2629410182"
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:border-blue-500 outline-none"
                     required
@@ -485,6 +557,7 @@ export const PaymentModal: React.FC = () => {
                     type="text"
                     value={bankName}
                     onChange={(e) => setBankName(e.target.value)}
+                    disabled={isProcessing}
                     placeholder="e.g. HDFC Bank, SBI, ICICI"
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:border-blue-500 outline-none"
                     required
@@ -502,7 +575,7 @@ export const PaymentModal: React.FC = () => {
                 <span>Cash on Site Terms & Maximum Limit</span>
               </div>
               <p className="text-[11px] text-amber-800 leading-relaxed">
-                As per KlickKar company policy, cash collection is permitted up to <strong>{formatINR(settings.paymentTerms?.cashOnSiteMaxLimit || 20000)}</strong> per job. Cash must be handed over strictly to the designated certified KlickKar technician against an immediate SMS / portal acknowledgment.
+                As per KlickKar company policy, cash collection is permitted up to <strong>{formatINR(settings.paymentTerms?.cashOnSiteMaxLimit ?? 20000)}</strong> per job. Cash must be handed over strictly to the designated certified KlickKar technician against an immediate SMS / portal acknowledgment.
               </p>
               <div className="text-[11px] text-amber-900 font-mono">
                 Order advance: {formatINR(effectiveAmount)} will be collected on site visit.
@@ -516,15 +589,15 @@ export const PaymentModal: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
                 <span className="text-[10px] text-slate-400 block">Name</span>
-                <span className="font-semibold text-slate-800">{customerName}</span>
+                <span className="font-semibold text-slate-800">{customerName || 'Not provided'}</span>
               </div>
               <div>
                 <span className="text-[10px] text-slate-400 block">Phone</span>
-                <span className="font-semibold text-slate-800">{customerPhone}</span>
+                <span className="font-semibold text-slate-800">{customerPhone || 'Not provided'}</span>
               </div>
               <div>
                 <span className="text-[10px] text-slate-400 block">Email</span>
-                <span className="font-mono text-slate-800 truncate block">{customerEmail}</span>
+                <span className="font-mono text-slate-800 truncate block">{customerEmail || 'Not provided'}</span>
               </div>
             </div>
           </div>
@@ -536,6 +609,7 @@ export const PaymentModal: React.FC = () => {
               type="text"
               value={paymentNotes}
               onChange={(e) => setPaymentNotes(e.target.value)}
+              disabled={isProcessing}
               placeholder="e.g. 40% Advance for automatic sliding gate motor"
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:border-blue-500 outline-none"
             />
@@ -551,7 +625,7 @@ export const PaymentModal: React.FC = () => {
           <div className="pt-2">
             <button
               type="submit"
-              disabled={isProcessing || !invoice || effectiveAmount <= 0
+              disabled={isProcessing || !invoice || !Number.isFinite(effectiveAmount) || effectiveAmount <= 0 || effectiveAmount > balanceDue
                 || (paymentMode === 'Pay Now (Online)' ? currentUser?.role !== 'customer' : currentUser?.role !== 'admin')}
               className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-3.5 px-6 rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
             >

@@ -4,6 +4,7 @@ import { hashPassword } from './authCrypto.ts';
 import { requireAuthenticated } from './authRoutes.ts';
 import { getRuntimeDatabaseTargetStatus } from './runtimeDatabaseTarget.ts';
 import { validatePersistedAppSettings } from './settingsValidation.ts';
+import { normalizeIndianMobile } from '../utils/indianMobile.ts';
 
 type DbUser = {
   id: string;
@@ -15,6 +16,7 @@ type DbUser = {
   status: 'active' | 'pending' | 'suspended' | 'disabled';
   created_at: Date | string;
   last_login_at: Date | string | null;
+  partner_type?: 'vendor' | 'technician' | 'field_sales' | null;
 };
 
 function toPublicUser(row: DbUser) {
@@ -24,6 +26,9 @@ function toPublicUser(row: DbUser) {
     name: row.full_name,
     phone: row.phone || '',
     ...(row.company_name ? { companyName: row.company_name } : {}),
+    ...(row.role === 'provider' && ['vendor', 'technician', 'field_sales'].includes(String(row.partner_type))
+      ? { partnerType: row.partner_type }
+      : {}),
     role: row.role,
     status: row.status === 'active' ? 'Active' : row.status === 'suspended' ? 'Suspended' : row.status === 'disabled' ? 'Disabled' : 'Pending',
     createdAt: new Date(row.created_at).toISOString().slice(0, 10),
@@ -149,9 +154,10 @@ export function createAdminRouter(pool: Pool | null): Router {
     if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
     try {
       const result = await pool.query<DbUser>(
-        `SELECT id, email, full_name, phone, company_name, role, status, created_at, last_login_at
-         FROM user_accounts
-         ORDER BY created_at DESC`,
+        `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.role, u.status, u.created_at, u.last_login_at,
+                (SELECT sp.profile->>'partnerType' FROM service_providers sp WHERE sp.user_id = u.id LIMIT 1) AS partner_type
+         FROM user_accounts u
+         ORDER BY u.created_at DESC`,
       );
       return res.json({ users: result.rows.map(toPublicUser) });
     } catch (error) {
@@ -167,12 +173,21 @@ export function createAdminRouter(pool: Pool | null): Router {
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body?.password === 'string' ? body.password : '';
-    const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+    const submittedPhone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+    // The admin form keeps a bare +91 prefix as its empty optional-field placeholder.
+    const phone = submittedPhone === '+91' ? '' : submittedPhone;
     const companyName = typeof body?.companyName === 'string' ? body.companyName.trim() : null;
     const role = body?.role === 'provider' || body?.role === 'customer' ? body.role : null;
+    const partnerType = body?.partnerType === undefined && role === 'provider' ? 'vendor' : body?.partnerType;
+    const allowedPartnerTypes = new Set(['vendor', 'technician', 'field_sales']);
 
-    if (!name || name.length > 160 || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length > 40 || (companyName !== null && companyName.length > 160) || !role) {
+    if (!name || name.length > 160 || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length > 40 || (companyName !== null && companyName.length > 160) || !role
+      || (role === 'provider' && !allowedPartnerTypes.has(partnerType))
+      || (role === 'customer' && partnerType !== undefined && partnerType !== null)) {
       return res.status(400).json({ error: 'Enter a valid name, email, and account role.' });
+    }
+    if (phone && !normalizeIndianMobile(phone)) {
+      return res.status(400).json({ error: 'Enter a valid Indian mobile number or leave the phone field blank.' });
     }
     if (password.length < 12 || password.length > 256) {
       return res.status(400).json({ error: 'Password must be between 12 and 256 characters.' });
@@ -197,19 +212,21 @@ export function createAdminRouter(pool: Pool | null): Router {
           return res.status(409).json({ error: 'An account with this email already exists.' });
         }
         if (role === 'provider') {
+          createdUser.partner_type = partnerType as 'vendor' | 'technician' | 'field_sales';
           await client.query(
-            `INSERT INTO service_providers (user_id, display_name, phone, email, status)
-             VALUES ($1,$2,$3,$4,'active')
+            `INSERT INTO service_providers (user_id, display_name, phone, email, status, profile)
+             VALUES ($1,$2,$3,$4,'active',$5::jsonb)
              ON CONFLICT (user_id) DO UPDATE
              SET display_name=EXCLUDED.display_name, phone=EXCLUDED.phone, email=EXCLUDED.email,
+                 profile=service_providers.profile || EXCLUDED.profile,
                  status='active', updated_at=now()`,
-            [createdUser.id, name, phone || null, email],
+            [createdUser.id, name, phone || null, email, JSON.stringify({ partnerType })],
           );
         }
         await client.query(
           `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
            VALUES ($1, 'user.created', 'user', $2, $3)`,
-          [res.locals.authUser.id, createdUser.id, JSON.stringify({ role })],
+          [res.locals.authUser.id, createdUser.id, JSON.stringify({ role, ...(role === 'provider' ? { partnerType } : {}) })],
         );
         await client.query('COMMIT');
       } catch (error) {
@@ -222,6 +239,60 @@ export function createAdminRouter(pool: Pool | null): Router {
     } catch (error) {
       console.error('Admin user creation failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({ error: 'Unable to create user account.' });
+    }
+  });
+
+  router.patch('/users/:id/partner-type', async (req: Request, res: Response) => {
+    if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+    if (!isSameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const id = req.params.id;
+    const partnerType = req.body?.partnerType;
+    const allowedPartnerTypes = new Set(['vendor', 'technician', 'field_sales']);
+    if (!validId(id) || !allowedPartnerTypes.has(partnerType)) {
+      return res.status(400).json({ error: 'Choose a valid KlickKar Partner type.' });
+    }
+
+    const client = await pool.connect().catch((error) => {
+      console.error('Partner type update connection failed:', error instanceof Error ? error.name : 'UnknownError');
+      return null;
+    });
+    if (!client) return res.status(503).json({ error: 'Unable to update Partner type.' });
+    try {
+      await client.query('BEGIN');
+      const updated = await client.query(
+        `UPDATE service_providers sp
+         SET profile = COALESCE(sp.profile, '{}'::jsonb) || jsonb_build_object('partnerType', $2),
+             updated_at = now()
+         WHERE sp.user_id = $1
+           AND EXISTS (SELECT 1 FROM user_accounts u WHERE u.id = $1 AND u.role = 'provider')
+         RETURNING sp.user_id`,
+        [id, partnerType],
+      );
+      if (!updated.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'KlickKar Partner account or profile not found.' });
+      }
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'partner.type_changed', 'user', $2, $3::jsonb)`,
+        [res.locals.authUser.id, id, JSON.stringify({ partnerType })],
+      );
+      const result = await client.query<DbUser>(
+        `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.role, u.status, u.created_at, u.last_login_at,
+                $2::text AS partner_type
+         FROM user_accounts u
+         WHERE u.id = $1 AND u.role = 'provider'
+         LIMIT 1`,
+        [id, partnerType],
+      );
+      await client.query('COMMIT');
+      return res.json({ user: toPublicUser(result.rows[0]) });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Partner type update failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to update KlickKar Partner type.' });
+    } finally {
+      client.release();
     }
   });
 
@@ -254,7 +325,8 @@ export function createAdminRouter(pool: Pool | null): Router {
         const result = await client.query<DbUser>(
           `UPDATE user_accounts SET status = $2, updated_at = now()
            WHERE id = $1
-           RETURNING id, email, full_name, phone, company_name, role, status, created_at, last_login_at`,
+           RETURNING id, email, full_name, phone, company_name, role, status, created_at, last_login_at,
+             (SELECT sp.profile->>'partnerType' FROM service_providers sp WHERE sp.user_id = user_accounts.id LIMIT 1) AS partner_type`,
           [id, status],
         );
         if (!result.rows[0]) {

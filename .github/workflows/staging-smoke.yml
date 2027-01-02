@@ -1,0 +1,32 @@
+name: Staging smoke probe
+
+on:
+  pull_request:
+    branches:
+      - security-hardening-dev
+    types:
+      - opened
+      - synchronize
+      - reopened
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  staging-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Check staging HTTP endpoints and built assets
+        run: node scripts/staging-smoke.mjs
+        env:
+          STAGING_BASE_URL: https://klickkar-security-staging.onrender.com

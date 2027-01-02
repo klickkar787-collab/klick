@@ -3,6 +3,7 @@ import { Router, Request, Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
 import { isSharedRateLimited } from './sharedRateLimit.ts';
+import { exceedsOutstandingBalance, isFullyPaid } from '../utils/money.ts';
 
 const API_VERSION = '2025-01-01';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -55,8 +56,49 @@ export async function lockBookingForCashfreeReconciliation(client: PoolClient, b
   await client.query('SELECT id FROM bookings WHERE id=$1 FOR UPDATE', [bookingId]);
 }
 
+export function isCashfreeINROrderAmountSupported(amount: unknown): boolean {
+  const value = Number(amount);
+  return Number.isFinite(value) && value >= 1;
+}
+
 export function cashfreeWebhookShouldRetrySettlement(kind: string): boolean {
-  return kind !== 'paid' && kind !== 'already_paid';
+  return kind !== 'paid' && kind !== 'already_paid' && kind !== 'duplicate_payment';
+}
+
+export function isCashfreeSettlementConfirmed(kind: string): boolean {
+  return kind === 'paid' || kind === 'already_paid';
+}
+
+export function cashfreeVerificationStatus(settlementKind: string, orderStatus: unknown): 'Paid' | 'Pending' | 'Unverified' {
+  if (isCashfreeSettlementConfirmed(settlementKind)) return 'Paid';
+  if (settlementKind === 'not_paid' && orderStatus === 'ACTIVE') return 'Pending';
+  return 'Unverified';
+}
+
+export function resolvePendingCashfreeOrderAction(
+  orderId: unknown,
+  paymentSessionId: unknown,
+  orderStatus: unknown,
+  gatewayOrderId?: unknown,
+  gatewayCurrency?: unknown,
+  gatewayAmount?: unknown,
+  expectedAmount?: unknown,
+): 'missing_order' | 'settle' | 'reuse' | 'reconcile' | 'expired' {
+  if (typeof orderId !== 'string' || !orderId.trim()) return 'missing_order';
+  const expected = Number(expectedAmount);
+  const actual = Number(gatewayAmount);
+  const gatewayMatches = gatewayOrderId === orderId && gatewayCurrency === 'INR'
+    && Number.isFinite(expected) && expected > 0
+    && Number.isFinite(actual) && Math.round(actual * 100) === Math.round(expected * 100);
+  if (orderStatus === 'PAID') return gatewayMatches ? 'settle' : 'reconcile';
+  if (orderStatus === 'ACTIVE') {
+    if (typeof paymentSessionId !== 'string' || !paymentSessionId.trim() || !gatewayMatches) return 'reconcile';
+    return 'reuse';
+  }
+  // Cashfree can move an EXPIRED order to PAID during an in-flight payment TTL.
+  // TERMINATION_REQUESTED is also transitional; only confirmed TERMINATED unlocks a new order.
+  if (orderStatus === 'TERMINATED') return gatewayMatches ? 'expired' : 'reconcile';
+  return 'reconcile';
 }
 
 export function isCashfreeWebhookTimestampFresh(timestamp: string, nowMs = Date.now(), toleranceMs = 5 * 60 * 1000): boolean {
@@ -77,6 +119,27 @@ export function verifyCashfreeWebhookSignature(signature: string, timestamp: str
     if (received.length !== expected.length || received.toString('base64') !== signature) return false;
     return timingSafeEqual(received, expected);
   } catch { return false; }
+}
+
+function readPersistedCashfreeOrderRequest(
+  metadata: unknown,
+  orderId: string,
+  expectedAmount: unknown,
+): Record<string, unknown> | null {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return null;
+  const payload = (metadata as Record<string, unknown>).cashfreeCreateOrderPayload;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  const request = payload as Record<string, unknown>;
+  const amount = Number(request.order_amount);
+  const expected = Number(expectedAmount);
+  if (request.order_id !== orderId || request.order_currency !== 'INR'
+    || !Number.isFinite(amount) || !Number.isFinite(expected)
+    || Math.round(amount * 100) !== Math.round(expected * 100)) return null;
+  const customer = request.customer_details;
+  const orderMeta = request.order_meta;
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)
+    || !orderMeta || typeof orderMeta !== 'object' || Array.isArray(orderMeta)) return null;
+  return request;
 }
 
 export async function cashfreeFetch(config: { appId: string; secretKey: string; environment: string; publicUrl: string; baseUrl: string }, path: string, init?: RequestInit) {
@@ -100,6 +163,29 @@ export async function cashfreeFetch(config: { appId: string; secretKey: string; 
   return payload;
 }
 
+
+export function isVerifiedCashfreePaymentForOrder(
+  payment: Record<string, unknown>,
+  orderId: string,
+  cfPaymentId: string,
+  expectedAmount: unknown,
+): boolean {
+  const paymentAmount = Number(payment.payment_amount);
+  const orderAmount = Number(payment.order_amount);
+  const expected = Number(expectedAmount);
+  return /^\d{1,20}$/.test(cfPaymentId)
+    && payment.cf_payment_id === cfPaymentId
+    && payment.order_id === orderId
+    && payment.payment_status === 'SUCCESS'
+    && payment.is_captured === true
+    && payment.payment_currency === 'INR'
+    && payment.order_currency === 'INR'
+    && Number.isFinite(expected) && expected > 0
+    // Invoice settlement follows the Cashfree order amount. Payment amount may include a separately collected service fee.
+    && Number.isFinite(paymentAmount) && paymentAmount > 0
+    && Number.isFinite(orderAmount) && Math.round(orderAmount * 100) === Math.round(expected * 100);
+}
+
 async function settleVerifiedCashfreePayment(pool: Pool, orderId: string, verifiedOrder: Record<string, unknown>, cfPaymentId?: string, existingClient?: PoolClient) {
   if (verifiedOrder.order_id !== orderId || verifiedOrder.order_status !== 'PAID'
     || verifiedOrder.order_currency !== 'INR') return { kind: 'not_paid' as const };
@@ -120,21 +206,76 @@ async function settleVerifiedCashfreePayment(pool: Pool, orderId: string, verifi
       await client.query('ROLLBACK'); return { kind: 'amount_mismatch' as const };
     }
     if (payment.status === 'Paid') {
+      const currentMetadata = payment.metadata && typeof payment.metadata === 'object' && !Array.isArray(payment.metadata)
+        ? payment.metadata as Record<string, unknown> : {};
+      const primaryPaymentId = typeof currentMetadata.cashfreePaymentId === 'string'
+        ? currentMetadata.cashfreePaymentId.trim() : '';
+      const duplicatePaymentIds = Array.isArray(currentMetadata.cashfreeDuplicatePaymentIds)
+        ? currentMetadata.cashfreeDuplicatePaymentIds.filter((value): value is string => typeof value === 'string')
+        : [];
+      const incomingPaymentId = typeof cfPaymentId === 'string' ? cfPaymentId.trim() : '';
+
+      // A verification request may settle the order before its SUCCESS webhook supplies
+      // the provider payment ID. Attach that first ID without counting the invoice twice.
+      if (!incomingPaymentId || !primaryPaymentId || primaryPaymentId === incomingPaymentId) {
+        if (incomingPaymentId && !primaryPaymentId) {
+          const metadata = { ...currentMetadata, cashfreePaymentId: incomingPaymentId };
+          await client.query(
+            `UPDATE payment_records SET transaction_reference=COALESCE($2,transaction_reference),
+             metadata=$3::jsonb,updated_at=now() WHERE id=$1`,
+            [payment.id, incomingPaymentId, JSON.stringify(metadata)],
+          );
+        }
+        await client.query('COMMIT');
+        return { kind: 'already_paid' as const, invoiceId: payment.invoice_id };
+      }
+
+      // Distinct SUCCESS payment IDs for an already-paid order are separate payment
+      // attempts. Persist each once for manual duplicate-payment/refund reconciliation;
+      // never add the amount to the invoice or overwrite its primary transaction reference.
+      if (!duplicatePaymentIds.includes(incomingPaymentId)) {
+        const metadata = {
+          ...currentMetadata,
+          cashfreeDuplicatePaymentIds: [...duplicatePaymentIds, incomingPaymentId],
+        };
+        await client.query(
+          `UPDATE payment_records SET metadata=$2::jsonb,updated_at=now() WHERE id=$1`,
+          [payment.id, JSON.stringify(metadata)],
+        );
+        await client.query(
+          `INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+           VALUES (NULL,'payment.cashfree_duplicate_success_detected','payment_record',$1,$2::jsonb)`,
+          [payment.id, JSON.stringify({
+            invoiceId: payment.invoice_id,
+            orderId,
+            primaryCfPaymentId: primaryPaymentId,
+            duplicateCfPaymentId: incomingPaymentId,
+            amount: verifiedAmount,
+          })],
+        );
+      }
       await client.query('COMMIT');
-      return { kind: 'already_paid' as const, invoiceId: payment.invoice_id };
+      return { kind: 'duplicate_payment' as const, invoiceId: payment.invoice_id };
     }
+    // Only a Pending row may transition automatically to Paid. Paid rows are handled
+    // above; Failed or any other local state must be reconciled manually rather than
+    // silently overwritten by a later order-level PAID response.
+    if (payment.status !== 'Pending') {
+      await client.query('ROLLBACK');
+      return { kind: 'invalid_payment_state' as const };
+    }
+
     const paidResult = await client.query(
       `SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records
        WHERE invoice_id=$1 AND status IN ('Paid','Partially Paid') AND id<>$2`,
       [payment.invoice_id, payment.id]);
     const alreadyPaid = Number(paidResult.rows[0].paid);
     const invoiceTotal = Number(payment.total);
-    if (!Number.isFinite(invoiceTotal) || invoiceTotal <= 0
-      || verifiedAmount > invoiceTotal - alreadyPaid + 0.01) {
+    if (exceedsOutstandingBalance(verifiedAmount, invoiceTotal, alreadyPaid)) {
       await client.query('ROLLBACK'); return { kind: 'balance_mismatch' as const };
     }
     const newPaid = Math.round((alreadyPaid + verifiedAmount) * 100) / 100;
-    const invoiceStatus = newPaid + 0.01 >= invoiceTotal ? 'Paid' : 'Partially Paid';
+    const invoiceStatus = isFullyPaid(newPaid, invoiceTotal) ? 'Paid' : 'Partially Paid';
     const metadata = {
       ...(payment.metadata || {}),
       cashfreeVerifiedAt: new Date().toISOString(),
@@ -159,7 +300,7 @@ async function settleVerifiedCashfreePayment(pool: Pool, orderId: string, verifi
         [payment.booking_id]);
       bookingPaidAmount = Number(totals.rows[0].paid);
       const billed = Number(totals.rows[0].billed);
-      bookingPaymentStatus = billed > 0 && bookingPaidAmount + 0.01 >= billed
+      bookingPaymentStatus = isFullyPaid(bookingPaidAmount, billed)
         ? 'Paid' : bookingPaidAmount > 0 ? 'Partially Paid' : 'Unpaid';
       await client.query(`UPDATE bookings SET payment_status=$2,updated_at=now() WHERE id=$1`,
         [payment.booking_id, bookingPaymentStatus]);
@@ -243,6 +384,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     if (!config) return res.status(503).json({ error: 'Online checkout is not enabled for this environment yet.' });
 
     let checkoutLock: { client: PoolClient; release: () => Promise<void> } | null = null;
+    let transactionOpen = false;
     try {
       checkoutLock = await acquireInvoiceCheckoutLock(pool, invoiceId);
       if (!checkoutLock) {
@@ -250,13 +392,32 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       }
       const db = checkoutLock.client;
       await db.query('BEGIN');
-      let transactionOpen = true;
+      transactionOpen = true;
       const respond = async (status: number, body: Record<string, unknown>, commit = false) => {
         if (transactionOpen) {
           await db.query(commit ? 'COMMIT' : 'ROLLBACK');
           transactionOpen = false;
         }
         return res.status(status).json(body);
+      };
+      const persistPaymentSession = async (paymentId: string, orderId: string, sessionId: string) => {
+        await db.query('BEGIN');
+        transactionOpen = true;
+        try {
+          const update = await db.query(
+            `UPDATE payment_records
+             SET metadata=COALESCE(metadata,'{}'::jsonb) || $2::jsonb,updated_at=now()
+             WHERE id=$1 AND metadata->>'cashfreeOrderId'=$3`,
+            [paymentId, JSON.stringify({ cashfreePaymentSessionId: sessionId }), orderId],
+          );
+          if (update.rowCount !== 1) throw new Error('Cashfree payment record could not be updated.');
+          await db.query('COMMIT');
+          transactionOpen = false;
+        } catch (error) {
+          await db.query('ROLLBACK').catch(() => undefined);
+          transactionOpen = false;
+          throw error;
+        }
       };
       const invoiceResult = await db.query(
         `SELECT i.id,i.invoice_number,i.booking_id,i.total,i.customer_user_id,i.status,i.payment_status,
@@ -271,64 +432,119 @@ export function createCashfreeRouter(pool: Pool | null): Router {
         return await respond(409, { error: 'Only an issued invoice with an outstanding balance can be paid online.' });
       }
       const pendingResult = await db.query(
-        `SELECT id,metadata FROM payment_records
+        `SELECT id,amount,idempotency_key,metadata FROM payment_records
          WHERE invoice_id=$1 AND payment_mode='Cashfree' AND status='Pending'
          ORDER BY created_at DESC LIMIT 1`, [invoiceId]);
       const pendingPayment = pendingResult.rows[0];
       if (pendingPayment) {
         const pendingOrderId = String(pendingPayment.metadata?.cashfreeOrderId || '');
         const pendingSessionId = String(pendingPayment.metadata?.cashfreePaymentSessionId || '');
-        if (pendingOrderId && pendingSessionId) {
-          const existingOrder = await cashfreeFetch(config, `/orders/${encodeURIComponent(pendingOrderId)}`, { method: 'GET' });
-          if (existingOrder.order_status === 'PAID') {
-            await db.query('COMMIT');
-            transactionOpen = false;
-            await settleVerifiedCashfreePayment(pool, pendingOrderId, existingOrder, undefined, db);
-            return await respond(409, { error: 'This invoice payment has already completed. Refresh your invoice to see the verified status.' }, true);
+        const pendingAction = resolvePendingCashfreeOrderAction(pendingOrderId, pendingSessionId, null);
+        if (pendingAction === 'missing_order') {
+          return await respond(409, {
+            error: 'An earlier payment attempt needs verification before another checkout can start. Please contact support.',
+          });
+        }
+
+        // A gateway order may exist even if the previous HTTP response timed out.
+        // Replay only with the original committed UUID and exact original request body.
+        const savedRequest = readPersistedCashfreeOrderRequest(
+          pendingPayment.metadata, pendingOrderId, pendingPayment.amount,
+        );
+        const savedIdempotencyKey = typeof pendingPayment.idempotency_key === 'string'
+          ? pendingPayment.idempotency_key : '';
+        if (!pendingSessionId && UUID.test(savedIdempotencyKey) && savedRequest) {
+          // Finish the invoice row transaction before making the network request. The advisory lock
+          // is session-scoped and remains held on this connection.
+          await db.query('COMMIT');
+          transactionOpen = false;
+          const retriedOrder = await cashfreeFetch(config, '/orders', {
+            method: 'POST',
+            headers: { 'x-idempotency-key': savedIdempotencyKey },
+            body: JSON.stringify(savedRequest),
+          });
+          if (retriedOrder.order_id !== pendingOrderId
+            || typeof retriedOrder.payment_session_id !== 'string' || !retriedOrder.payment_session_id) {
+            return res.status(502).json({
+              error: 'The earlier checkout is still being verified. Please retry shortly or contact support.',
+            });
           }
-          if (existingOrder.order_status === 'ACTIVE') {
-            return await respond(200, {
-              orderId: pendingOrderId, paymentSessionId: pendingSessionId,
-              environment: config.environment, reused: true,
+          await persistPaymentSession(String(pendingPayment.id), pendingOrderId, retriedOrder.payment_session_id);
+          return res.status(200).json({
+            orderId: pendingOrderId, paymentSessionId: retriedOrder.payment_session_id,
+            environment: config.environment, reused: true,
+          });
+        }
+
+        const existingOrder = await cashfreeFetch(config, `/orders/${encodeURIComponent(pendingOrderId)}`, { method: 'GET' });
+        const recoveredSessionId = pendingSessionId
+          || (typeof existingOrder.payment_session_id === 'string' ? existingOrder.payment_session_id : '');
+        const action = resolvePendingCashfreeOrderAction(
+          pendingOrderId, recoveredSessionId, existingOrder.order_status,
+          existingOrder.order_id, existingOrder.order_currency, existingOrder.order_amount, pendingPayment.amount,
+        );
+        if (action === 'settle') {
+          await db.query('COMMIT');
+          transactionOpen = false;
+          const settlement = await settleVerifiedCashfreePayment(pool, pendingOrderId, existingOrder, undefined, db);
+          if (!isCashfreeSettlementConfirmed(settlement.kind)) {
+            return await respond(409, {
+              error: 'Cashfree reports this checkout as paid, but KlickKar could not reconcile it safely. Please contact support before retrying.',
             }, true);
           }
-          await db.query(`UPDATE payment_records SET status='Failed',updated_at=now() WHERE id=$1 AND status='Pending'`,
-            [pendingPayment.id]);
+          return await respond(409, { error: 'This invoice payment has already completed. Refresh your invoice to see the verified status.' }, true);
         }
+        if (action === 'reuse') {
+          if (!pendingSessionId && recoveredSessionId) {
+            await db.query('COMMIT');
+            transactionOpen = false;
+            await persistPaymentSession(String(pendingPayment.id), pendingOrderId, recoveredSessionId);
+          }
+          return await respond(200, {
+            orderId: pendingOrderId, paymentSessionId: recoveredSessionId,
+            environment: config.environment, reused: true,
+          }, true);
+        }
+        if (action === 'reconcile') {
+          return await respond(409, {
+            error: 'An earlier checkout could not be safely verified. Please contact support before starting another payment attempt.',
+          });
+        }
+        await db.query(`UPDATE payment_records SET status='Failed',updated_at=now() WHERE id=$1 AND status='Pending'`,
+          [pendingPayment.id]);
       }
       const paidResult = await db.query(
         `SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records
          WHERE invoice_id=$1 AND status IN ('Paid','Partially Paid')`, [invoiceId]);
       const outstanding = Math.round((Number(invoice.total) - Number(paidResult.rows[0].paid)) * 100) / 100;
       if (!Number.isFinite(outstanding) || outstanding <= 0) return await respond(409, { error: 'No outstanding invoice balance remains.' });
+      if (!isCashfreeINROrderAmountSupported(outstanding)) {
+        return await respond(409, {
+          error: 'Cashfree online checkout requires a minimum outstanding INR balance of ₹1.00. Please contact KlickKar support for assistance.',
+        });
+      }
       const phone = String(invoice.customer_phone || '').replace(/[^0-9]/g, '').slice(-10);
       if (!/^\d{10}$/.test(phone)) return await respond(400, { error: 'A valid 10-digit customer phone number is required on the account.' });
 
       const orderId = `kk_${Date.now()}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+      const idempotencyKey = randomUUID();
       const baseUrl = config.publicUrl;
-      const order = await cashfreeFetch(config, '/orders', {
-        method: 'POST',
-        body: JSON.stringify({
-          order_id: orderId,
-          order_amount: outstanding,
-          order_currency: 'INR',
-          customer_details: {
-            customer_id: String(user.id),
-            customer_phone: phone,
-            customer_email: String(user.email || ''),
-            customer_name: String(user.name || 'KlickKar Customer').slice(0, 100),
-          },
-          order_expiry_time: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
-          order_meta: {
-            return_url: `${baseUrl}/?cashfree_order_id={order_id}`,
-            notify_url: `${baseUrl}/api/cashfree/webhook`,
-          },
-          order_note: `KlickKar invoice ${String(invoice.invoice_number)}`,
-        }),
-      });
-      if (order.order_id !== orderId || typeof order.payment_session_id !== 'string' || !order.payment_session_id) {
-        return await respond(502, { error: 'Cashfree did not return a valid checkout session.' });
-      }
+      // Persist a minimal, exact request snapshot so retries cannot drift when account details change.
+      const orderRequest = {
+        order_id: orderId,
+        order_amount: outstanding,
+        order_currency: 'INR',
+        customer_details: {
+          customer_id: String(user.id),
+          customer_phone: phone,
+        },
+        order_expiry_time: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+        order_meta: {
+          return_url: `${baseUrl}/?cashfree_order_id={order_id}`,
+          notify_url: `${baseUrl}/api/cashfree/webhook`,
+        },
+        order_note: `KlickKar invoice ${String(invoice.invoice_number)}`,
+      };
       const paymentId = randomUUID();
       const receiptNumber = `KK-REC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
       await db.query(
@@ -337,18 +553,35 @@ export function createCashfreeRouter(pool: Pool | null): Router {
            idempotency_key,metadata)
          VALUES ($1,$2,$3,$4,$5,$6,'INR','Cashfree','Pending',$7,$8::jsonb)`,
         [paymentId, receiptNumber, invoice.booking_id, invoiceId, user.id, outstanding,
-          `cashfree:${orderId}`, JSON.stringify({
-            cashfreeOrderId: orderId, cashfreePaymentSessionId: order.payment_session_id,
+          idempotencyKey, JSON.stringify({
+            cashfreeOrderId: orderId, cashfreeCreateOrderPayload: orderRequest,
             invoiceNumber: invoice.invoice_number, gateway: 'Cashfree',
           })]);
-      return await respond(201, {
+      // Commit the stable order ID, exact payload and UUID before the outbound gateway request.
+      // The session-level invoice advisory lock remains held after this row transaction commits.
+      await db.query('COMMIT');
+      transactionOpen = false;
+
+      const order = await cashfreeFetch(config, '/orders', {
+        method: 'POST',
+        headers: { 'x-idempotency-key': idempotencyKey },
+        body: JSON.stringify(orderRequest),
+      });
+      if (order.order_id !== orderId || typeof order.payment_session_id !== 'string' || !order.payment_session_id) {
+        return res.status(502).json({ error: 'Cashfree did not return a valid checkout session.' });
+      }
+      await persistPaymentSession(paymentId, orderId, order.payment_session_id);
+      return res.status(201).json({
         orderId, paymentSessionId: order.payment_session_id,
         environment: config.environment,
-      }, true);
+      });
     } catch (error) {
       console.error('Cashfree order creation failed:', error instanceof Error ? error.name : 'UnknownError');
-      // Roll back the invoice row lock before releasing the dedicated session.
-      if (checkoutLock) await checkoutLock.client.query('ROLLBACK').catch(() => undefined);
+      // Roll back only an active row transaction. A committed Pending order survives gateway timeouts.
+      if (checkoutLock && transactionOpen) {
+        await checkoutLock.client.query('ROLLBACK').catch(() => undefined);
+        transactionOpen = false;
+      }
       return res.status(502).json({ error: 'Could not start online checkout. No payment was recorded as successful.' });
     } finally {
       await checkoutLock?.release().catch(() => undefined);
@@ -376,10 +609,11 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       if (!config) return res.status(503).json({ error: 'Online checkout is not enabled for this environment.' });
       const order = await cashfreeFetch(config, `/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
       const payment = await settleVerifiedCashfreePayment(pool, orderId, order);
-      const isVerifiedPaid = payment.kind === 'paid' || payment.kind === 'already_paid';
-      return res.json({ orderId, status: isVerifiedPaid ? 'Paid'
-        : order.order_status === 'ACTIVE' ? 'Pending' : 'Unverified',
-        verification: payment.kind });
+      return res.json({
+        orderId,
+        status: cashfreeVerificationStatus(payment.kind, order.order_status),
+        verification: payment.kind,
+      });
     } catch (error) {
       console.error('Cashfree order verification failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(502).json({ error: 'Payment status could not be verified yet. Please check again shortly.' });
@@ -396,20 +630,38 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       return res.status(401).json({ error: 'Invalid webhook signature.' });
     }
     const payload = req.body as Record<string, any>;
+    // Only the explicit success event may enter the payment-verification path.
+    if (payload?.type !== 'PAYMENT_SUCCESS_WEBHOOK') {
+      return res.status(200).json({ received: true });
+    }
     const orderId = payload?.data?.order?.order_id;
     const paymentStatus = payload?.data?.payment?.payment_status;
     const cfPaymentId = payload?.data?.payment?.cf_payment_id;
     if (typeof orderId !== 'string' || !/^kk_\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).end();
     if (paymentStatus !== 'SUCCESS') return res.status(200).json({ received: true });
+    if (typeof cfPaymentId !== 'string' || !/^\d{1,20}$/.test(cfPaymentId)) {
+      return res.status(409).json({ received: false });
+    }
     try {
       const verifiedOrder = await cashfreeFetch(config, `/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
-      const result = await settleVerifiedCashfreePayment(pool, orderId, verifiedOrder,
-        typeof cfPaymentId === 'string' ? cfPaymentId : undefined);
+      const verifiedPayment = await cashfreeFetch(
+        config,
+        `/orders/${encodeURIComponent(orderId)}/payments/${encodeURIComponent(cfPaymentId)}`,
+        { method: 'GET' },
+      );
+      if (!isVerifiedCashfreePaymentForOrder(verifiedPayment, orderId, cfPaymentId, verifiedOrder.order_amount)) {
+        console.error('Cashfree webhook payment ID did not match verified order details.');
+        return res.status(409).json({ received: false });
+      }
+      const result = await settleVerifiedCashfreePayment(pool, orderId, verifiedOrder, cfPaymentId);
       if (cashfreeWebhookShouldRetrySettlement(result.kind)) {
         console.error('Cashfree webhook could not settle verified order:', result.kind);
         return res.status(409).json({ received: false });
       }
-      return res.status(200).json({ received: true });
+      return res.status(200).json({
+        received: true,
+        ...(result.kind === 'duplicate_payment' ? { duplicatePaymentDetected: true } : {}),
+      });
     } catch (error) {
       console.error('Cashfree webhook processing failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(500).json({ received: false });
