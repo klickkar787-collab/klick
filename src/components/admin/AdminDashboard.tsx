@@ -224,6 +224,7 @@ export const AdminDashboard: React.FC = () => {
     users,
     addUser,
     updateUserStatus,
+    updateUserPartnerType,
     resetUserPassword,
     deleteUser,
     settings,
@@ -417,6 +418,8 @@ export const AdminDashboard: React.FC = () => {
   const [newUserPass, setNewUserPass] = useState('');
   const [newUserRole, setNewUserRole] = useState<UserRole>('provider');
   const [newUserPartnerType, setNewUserPartnerType] = useState<NonNullable<UserAccount['partnerType']>>('vendor');
+  const [pendingPartnerTypes, setPendingPartnerTypes] = useState<Record<string, NonNullable<UserAccount['partnerType']>>>({});
+  const [savingPartnerTypeId, setSavingPartnerTypeId] = useState<string | null>(null);
   const [newUserPhone, setNewUserPhone] = useState('+91 ');
   const [newUserCompany, setNewUserCompany] = useState('');
   const [resetPassModalUser, setResetPassModalUser] = useState<UserAccount | null>(null);
@@ -984,6 +987,24 @@ export const AdminDashboard: React.FC = () => {
       setUserActionError(error instanceof Error ? error.message : 'Unable to create user account.');
     } finally {
       setUserActionLoading(false);
+    }
+  };
+
+  const handleSavePartnerType = async (userId: string, partnerType: NonNullable<UserAccount['partnerType']>) => {
+    if (savingPartnerTypeId) return;
+    setSavingPartnerTypeId(userId);
+    setUserActionError('');
+    try {
+      await updateUserPartnerType(userId, partnerType);
+      setPendingPartnerTypes((previous) => {
+        const next = { ...previous };
+        delete next[userId];
+        return next;
+      });
+    } catch (error) {
+      setUserActionError(error instanceof Error ? error.message : 'Unable to update Partner type.');
+    } finally {
+      setSavingPartnerTypeId(null);
     }
   };
 
@@ -2907,6 +2928,7 @@ export const AdminDashboard: React.FC = () => {
                   <th className="p-3 rounded-l-lg">User Name & Firm</th>
                   <th className="p-3">Email & Phone</th>
                   <th className="p-3">Role</th>
+                  <th className="p-3">Partner Type</th>
                   <th className="p-3">Status</th>
                   <th className="p-3">Last Login</th>
                   <th className="p-3 text-right rounded-r-lg">Actions</th>
@@ -2938,6 +2960,37 @@ export const AdminDashboard: React.FC = () => {
                         {u.role === 'provider' ? 'KlickKar Partner' : u.role}
                         {u.role === 'provider' && <span className="ml-1 text-[10px] font-semibold normal-case text-slate-500">· {u.partnerType === 'field_sales' ? 'Field Sales' : u.partnerType === 'technician' ? 'Technician' : 'Vendor'}</span>}
                       </span>
+                    </td>
+                    <td className="p-3">
+                      {u.role === 'provider' ? (
+                        <div className="flex min-w-44 items-center gap-2">
+                          <select
+                            aria-label={'Partner type for ' + u.name}
+                            value={pendingPartnerTypes[u.id] ?? u.partnerType ?? ''}
+                            disabled={savingPartnerTypeId === u.id}
+                            onChange={(e) => setPendingPartnerTypes((previous) => ({
+                              ...previous,
+                              [u.id]: e.target.value as NonNullable<UserAccount['partnerType']>,
+                            }))}
+                            className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[11px] text-slate-800"
+                          >
+                            <option value="" disabled>Select type</option>
+                            <option value="vendor">Vendor</option>
+                            <option value="technician">Technician</option>
+                            <option value="field_sales">Field Sales</option>
+                          </select>
+                          {pendingPartnerTypes[u.id] && pendingPartnerTypes[u.id] !== u.partnerType && (
+                            <button
+                              type="button"
+                              onClick={() => void handleSavePartnerType(u.id, pendingPartnerTypes[u.id])}
+                              disabled={savingPartnerTypeId !== null}
+                              className="rounded-lg bg-amber-600 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+                            >
+                              {savingPartnerTypeId === u.id ? 'Saving…' : 'Save'}
+                            </button>
+                          )}
+                        </div>
+                      ) : <span className="text-slate-400">—</span>}
                     </td>
                     <td className="p-3">
                       <button
