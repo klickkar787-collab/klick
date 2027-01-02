@@ -612,6 +612,17 @@ try {
   const bookingEmail = bookingForm.getByPlaceholder('name@company.com');
   const bookingAddress = bookingForm.getByPlaceholder('Plot/Flat No, Sector, Landmark, Pin code');
   const bookingDescription = bookingForm.getByPlaceholder(/Need 20x10 Porta Cabin/);
+  const bookingNameLabel = bookingForm.locator('label').filter({ hasText: 'Full Name / Company Name' });
+
+  assert.equal(await bookingName.evaluate((element) => getComputedStyle(element).color), 'rgb(15, 23, 42)',
+    'Quotation form entered text must use a dark, readable foreground color.');
+  assert.equal(await bookingName.evaluate((element) => getComputedStyle(element, '::placeholder').color), 'rgb(71, 85, 105)',
+    'Quotation form placeholders must use a darker, readable color.');
+  assert.equal(await bookingNameLabel.evaluate((element) => getComputedStyle(element).color), 'rgb(30, 41, 59)',
+    'Quotation form labels must use a dark, readable color.');
+  assert.equal(await bookingEmail.evaluate((element) => getComputedStyle(element).color), 'rgb(15, 23, 42)');
+  assert.equal(await bookingPhone.evaluate((element) => getComputedStyle(element, '::placeholder').color), 'rgb(71, 85, 105)');
+  console.log('PASS quotation form contrast: labels, entered values and placeholders use readable dark colors');
 
   assert.equal(await bookingName.getAttribute('maxlength'), '120');
   assert.equal(await bookingPhone.getAttribute('maxlength'), '20');
