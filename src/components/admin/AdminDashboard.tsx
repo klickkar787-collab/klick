@@ -1445,6 +1445,9 @@ export const AdminDashboard: React.FC = () => {
                         {p.status}
                       </span>
                     </div>
+                    <div className="text-[11px] font-semibold text-amber-800 mt-1">
+                      {p.partnerType === 'field_sales' ? 'Field Sales' : p.partnerType === 'technician' ? 'Technician' : 'Vendor'}
+                    </div>
                     <div className="text-slate-500 text-[11px] mt-0.5">
                       {p.specialization.join(', ')}
                     </div>
@@ -2312,7 +2315,7 @@ export const AdminDashboard: React.FC = () => {
                           .filter((provider) => provider.status !== 'Offline' || provider.id === b.assignedProviderId)
                           .map((p) => (
                             <option key={p.id} value={p.id} disabled={p.status === 'Offline'}>
-                              {p.name} ({p.status === 'Offline' ? 'offline · existing assignment' : p.specialization[0] || 'Service provider'})
+                              {p.name} · {p.partnerType === 'field_sales' ? 'Field Sales' : p.partnerType === 'technician' ? 'Technician' : 'Vendor'} ({p.status === 'Offline' ? 'offline · existing assignment' : p.specialization[0] || 'Service provider'})
                             </option>
                           ))}
                       </select>
