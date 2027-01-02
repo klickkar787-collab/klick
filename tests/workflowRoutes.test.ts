@@ -2666,3 +2666,92 @@ test('site visit photo reads return not found to users who do not own the bookin
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test('assigned active Partner and Admin can read private site visit photo evidence', async () => {
+  const providerId = '523e4567-e89b-42d3-a456-426614174074';
+  const adminId = '523e4567-e89b-42d3-a456-426614174075';
+  const customerId = '523e4567-e89b-42d3-a456-426614174076';
+  const bookingId = '723e4567-e89b-42d3-a456-426614174077';
+  const photoId = '923e4567-e89b-42d3-a456-426614174078';
+  const providerProfileId = '823e4567-e89b-42d3-a456-426614174079';
+  const imageBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]);
+  const metadata = {
+    siteVisitPhotos: [{
+      id: photoId, contentType: 'image/png', size: imageBytes.length,
+      caption: 'Approved site visit evidence', uploadedAt: '2027-01-02T10:00:00.000Z', uploadedBy: providerId,
+    }],
+  };
+  let currentUser = {
+    id: providerId, email: 'partner@example.test', full_name: 'Assigned Partner',
+    phone: null, company_name: null, role: 'provider', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  let providerOwnsBooking = true;
+  let reads = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [currentUser], rowCount: 1 };
+      if (sql.includes('FROM bookings b')) return {
+        rows: [{
+          id: bookingId, customer_user_id: customerId, assigned_provider_id: providerProfileId,
+          metadata, provider_owns_booking: providerOwnsBooking,
+        }],
+        rowCount: 1,
+      };
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const photoStorage = {
+    put: async () => undefined,
+    get: async (targetBookingId: string, targetPhotoId: string) => {
+      reads += 1;
+      assert.equal(targetBookingId, bookingId);
+      assert.equal(targetPhotoId, photoId);
+      return { contentType: 'image/png', bytes: imageBytes };
+    },
+    delete: async () => undefined,
+  };
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool, photoStorage));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  try {
+    const url = `http://127.0.0.1:${address.port}/api/workflows/bookings/${bookingId}/site-visit-photos/${photoId}`;
+    for (const scenario of [
+      {
+        user: {
+          id: providerId, email: 'partner@example.test', full_name: 'Assigned Partner',
+          phone: null, company_name: null, role: 'provider', status: 'active',
+          password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+        },
+        ownsBooking: true,
+        label: 'assigned active Partner',
+      },
+      {
+        user: {
+          id: adminId, email: 'admin@example.test', full_name: 'Admin User',
+          phone: null, company_name: null, role: 'admin', status: 'active',
+          password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+        },
+        ownsBooking: false,
+        label: 'Admin',
+      },
+    ]) {
+      currentUser = scenario.user;
+      providerOwnsBooking = scenario.ownsBooking;
+      const response = await fetch(url, {
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+      });
+      assert.equal(response.status, 200, `${scenario.label} should be allowed to read the booking evidence`);
+      assert.equal(response.headers.get('cache-control'), 'private, no-store, max-age=0');
+      assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(response.headers.get('content-type'), 'image/png');
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), imageBytes);
+    }
+    assert.equal(reads, 2, 'storage is read only after each authorized role passes the booking access check');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
