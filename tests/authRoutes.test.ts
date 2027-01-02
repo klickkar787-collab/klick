@@ -611,6 +611,7 @@ test('customer registration creates the account and session atomically', async (
         name: user.full_name,
         phone: user.phone,
         avatarPreset: 'neutral',
+        avatarUrl: '/api/auth/profile/avatar',
         role: 'customer',
         status: 'Active',
         createdAt: '2026-12-22',
