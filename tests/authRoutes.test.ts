@@ -958,7 +958,8 @@ test('profile update changes only the authenticated customer account allowlisted
     const updateSql = statements.find((sql) => sql.includes('UPDATE user_accounts')) || '';
     assert.match(updateSql, /SET full_name = \$2, phone = \$3, company_name = \$4/);
     assert.doesNotMatch(updateSql, /role\s*=|email\s*=|password_hash|status\s*=/i);
-    assert.ok(statements.some((sql) => sql.includes('account.profile.updated')));
+    const auditSql = statements.find((sql) => sql.includes('account.profile.updated')) || '';
+    assert.match(auditSql, /VALUES \(\$1, 'account\.profile\.updated', 'user', \$1::text, \$2\)/);
     assert.ok(statements.includes('COMMIT'));
     assert.equal(statements.includes('ROLLBACK'), false);
     assert.ok(paramsSeen.some((params) => params.includes(originalUser.id)));
