@@ -1958,6 +1958,8 @@ test('provider assigned leads endpoint returns only leads assigned to the authen
     source: 'contact_form',
     created_at: new Date('2027-01-02T10:00:00.000Z'),
     updated_at: new Date('2027-01-02T10:00:00.000Z'),
+    assigned_at: new Date('2027-01-02T10:05:00.000Z'),
+    assigned_by_name: 'Test Admin',
   }];
   const leadQueries: Array<{ sql: string; values?: unknown[] }> = [];
   const providerUser = {
@@ -1993,11 +1995,15 @@ test('provider assigned leads endpoint returns only leads assigned to the authen
     });
     assert.equal(response.status, 200);
     assert.match(response.headers.get('cache-control') || '', /no-store/);
-    const body = await response.json() as { leads: Array<{ id: string; name: string }> };
+    const body = await response.json() as { leads: Array<{ id: string; name: string; assigned_at: string; assigned_by_name: string }> };
     assert.deepEqual(body.leads.map((lead) => lead.id), [leadRows[0].id]);
     assert.equal(body.leads[0].name, 'Test Customer');
+    assert.equal(body.leads[0].assigned_at, '2027-01-02T10:05:00.000Z');
+    assert.equal(body.leads[0].assigned_by_name, 'Test Admin');
     assert.equal(leadQueries.length, 1);
     assert.match(leadQueries[0].sql, /WHERE l\.assigned_to = \$1/);
+    assert.match(leadQueries[0].sql, /al\.metadata->>'assignedTo' = \$1/);
+    assert.match(leadQueries[0].sql, /LEFT JOIN LATERAL/);
     assert.match(leadQueries[0].sql, /l\.source IN \('property_marketplace', 'ai_chat', 'contact_form'\)/);
     assert.deepEqual(leadQueries[0].values, [providerId]);
   } finally {
