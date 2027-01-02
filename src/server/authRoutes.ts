@@ -528,7 +528,7 @@ export function createAuthRouter(
         );
       await client.query(
         `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
-         VALUES ($1, 'account.profile.updated', 'user', $1, $2)`,
+         VALUES ($1, 'account.profile.updated', 'user', $1::text, $2)`,
         [user.id, JSON.stringify({ fields: Object.keys(body).sort() })],
       );
       await client.query('COMMIT');
