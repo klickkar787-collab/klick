@@ -195,3 +195,67 @@ test('site visit photo storage rejects invalid identifiers, formats, and oversiz
     restoreEnv();
   }
 });
+test('private avatar read cancels an oversized response from its declared content length', async () => {
+  const restoreEnv = setStorageEnv();
+  const originalFetch = globalThis.fetch;
+  let cancelled = false;
+  let pulls = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulls += 1;
+      controller.enqueue(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  }, { highWaterMark: 0 });
+  globalThis.fetch = (async () => new Response(body, {
+    status: 200,
+    headers: {
+      'content-type': 'image/png',
+      'content-length': String(PROFILE_AVATAR_MAX_BYTES + 1),
+    },
+  })) as typeof fetch;
+
+  try {
+    const image = await profileAvatarStorage.get('b23e4567-e89b-42d3-a456-426614174010');
+    assert.equal(image, null);
+    assert.equal(cancelled, true, 'the oversized response stream must be cancelled');
+    assert.equal(pulls, 0, 'the response body must not be read when Content-Length exceeds the limit');
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreEnv();
+  }
+});
+
+test('private site visit photo read cancels a chunked body as soon as it exceeds the byte limit', async () => {
+  const restoreEnv = setStorageEnv();
+  const originalFetch = globalThis.fetch;
+  const bookingId = 'c23e4567-e89b-42d3-a456-426614174011';
+  const photoId = 'd23e4567-e89b-42d3-a456-426614174012';
+  let cancelled = false;
+  let chunksSent = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      chunksSent += 1;
+      controller.enqueue(new Uint8Array(2 * 1024 * 1024));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  }, { highWaterMark: 0 });
+  globalThis.fetch = (async () => new Response(body, {
+    status: 200,
+    headers: { 'content-type': 'image/webp' },
+  })) as typeof fetch;
+
+  try {
+    const image = await siteVisitPhotoStorage.get(bookingId, photoId);
+    assert.equal(image, null);
+    assert.equal(chunksSent, 3, 'the reader must stop on the first chunk that crosses the configured limit');
+    assert.equal(cancelled, true, 'the chunked response must be cancelled once oversized');
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreEnv();
+  }
+});
