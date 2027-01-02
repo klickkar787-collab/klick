@@ -32,6 +32,7 @@ export const ProviderPortal: React.FC = () => {
     currentUser,
     openAuthModal,
     updateBookingStatus,
+    proposeBookingSiteVisit,
     addQuotation,
     setSelectedQuotation,
     quotations,
@@ -156,6 +157,13 @@ export const ProviderPortal: React.FC = () => {
   const [statusSaveError, setStatusSaveError] = useState('');
   const [statusSaving, setStatusSaving] = useState(false);
   const statusSubmissionInFlightRef = useRef(false);
+  const [siteVisitBooking, setSiteVisitBooking] = useState<Booking | null>(null);
+  const [siteVisitDate, setSiteVisitDate] = useState('');
+  const [siteVisitTimeSlot, setSiteVisitTimeSlot] = useState('09:00-12:00');
+  const [siteVisitNotes, setSiteVisitNotes] = useState('');
+  const [siteVisitSaveError, setSiteVisitSaveError] = useState('');
+  const [siteVisitSaving, setSiteVisitSaving] = useState(false);
+  const siteVisitSubmissionInFlightRef = useRef(false);
 
   // Quote builder form
   // Start every quotation with an empty line item; never prefill unapproved sample prices.
@@ -320,6 +328,37 @@ export const ProviderPortal: React.FC = () => {
     } finally {
       quoteSubmissionInFlightRef.current = false;
       setQuoteSaving(false);
+    }
+  };
+
+  const indiaToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+
+  const openSiteVisitProposal = (booking: Booking) => {
+    setSiteVisitBooking(booking);
+    setSiteVisitDate(booking.siteVisitProposal?.visitDate || indiaToday);
+    setSiteVisitTimeSlot(booking.siteVisitProposal?.timeSlot || '09:00-12:00');
+    setSiteVisitNotes(booking.siteVisitProposal?.notes || '');
+    setSiteVisitSaveError('');
+  };
+
+  const handleSaveSiteVisitProposal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!siteVisitBooking || siteVisitSubmissionInFlightRef.current || siteVisitSaving) return;
+    siteVisitSubmissionInFlightRef.current = true;
+    setSiteVisitSaving(true);
+    setSiteVisitSaveError('');
+    try {
+      await proposeBookingSiteVisit(siteVisitBooking.id, {
+        visitDate: siteVisitDate,
+        timeSlot: siteVisitTimeSlot,
+        notes: siteVisitNotes,
+      });
+      setSiteVisitBooking(null);
+    } catch (error) {
+      setSiteVisitSaveError(error instanceof Error ? error.message : 'Unable to submit the site visit proposal.');
+    } finally {
+      siteVisitSubmissionInFlightRef.current = false;
+      setSiteVisitSaving(false);
     }
   };
 
@@ -525,6 +564,15 @@ export const ProviderPortal: React.FC = () => {
                   >
                     <span>Update Status & Progress</span>
                   </button>
+                  {!['Completed', 'Cancelled', 'Rejected'].includes(b.status) && (
+                    <button
+                      type="button"
+                      onClick={() => openSiteVisitProposal(b)}
+                      className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100"
+                    >
+                      Propose Site Visit
+                    </button>
+                  )}
 
                   {!['Completed', 'Cancelled', 'Rejected'].includes(b.status) && (
                     <button
@@ -551,8 +599,14 @@ export const ProviderPortal: React.FC = () => {
                   <div className="text-[11px] font-bold text-slate-400 uppercase">Site Survey Appointment</div>
                   <div className="flex items-center gap-1 mt-1 text-slate-800">
                     <Clock className="w-3.5 h-3.5 text-blue-500" />
-                    <span>{formatDateIN(b.preferredDate)} ({b.preferredTimeSlot})</span>
+                    <span>{b.siteVisitProposal ? `${formatDateIN(b.siteVisitProposal.visitDate)} (${b.siteVisitProposal.timeSlot.replace('-', '–')})` : `${formatDateIN(b.preferredDate)} (${b.preferredTimeSlot})`}</span>
                   </div>
+                  {b.siteVisitProposal && (
+                    <p className={`mt-1 text-[11px] font-semibold ${b.siteVisitProposal.status === 'confirmed' ? 'text-emerald-700' : b.siteVisitProposal.status === 'declined' ? 'text-rose-700' : 'text-amber-700'}`}>
+                      {b.siteVisitProposal.status === 'confirmed' ? 'Admin confirmed' : b.siteVisitProposal.status === 'declined' ? 'Admin declined — submit a revised proposal' : 'Awaiting Admin confirmation'}
+                      {b.siteVisitProposal.reviewNotes ? ` · ${b.siteVisitProposal.reviewNotes}` : ''}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -574,6 +628,66 @@ export const ProviderPortal: React.FC = () => {
           ))
         )}
       </div>
+
+      {/* Modal: Propose Site Visit */}
+      {siteVisitBooking && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-slate-900">Propose Site Visit</h3>
+            <p className="mt-1 text-xs text-slate-500">{siteVisitBooking.bookingNumber} · {siteVisitBooking.serviceName}</p>
+            <p className="mt-3 rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs text-blue-900">
+              This is a request, not a confirmed appointment. KlickKar Admin will review it and send the confirmation through this portal.
+            </p>
+            <form onSubmit={handleSaveSiteVisitProposal} className="mt-4 space-y-3">
+              {siteVisitSaveError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{siteVisitSaveError}</p>}
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase text-slate-700">Proposed Visit Date</label>
+                <input
+                  type="date"
+                  required
+                  min={indiaToday}
+                  value={siteVisitDate}
+                  disabled={siteVisitSaving}
+                  onChange={(e) => setSiteVisitDate(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase text-slate-700">Time Window</label>
+                <select
+                  value={siteVisitTimeSlot}
+                  disabled={siteVisitSaving}
+                  onChange={(e) => setSiteVisitTimeSlot(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm"
+                >
+                  <option value="09:00-12:00">9:00 AM – 12:00 PM</option>
+                  <option value="12:00-15:00">12:00 PM – 3:00 PM</option>
+                  <option value="15:00-18:00">3:00 PM – 6:00 PM</option>
+                  <option value="18:00-20:00">6:00 PM – 8:00 PM</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase text-slate-700">Visit Notes (Optional)</label>
+                <textarea
+                  rows={3}
+                  maxLength={800}
+                  value={siteVisitNotes}
+                  disabled={siteVisitSaving}
+                  onChange={(e) => setSiteVisitNotes(e.target.value)}
+                  placeholder="Share access instructions, survey requirements or availability details."
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <button type="button" disabled={siteVisitSaving} onClick={() => setSiteVisitBooking(null)} className="rounded-xl px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50">Cancel</button>
+                <button type="submit" disabled={siteVisitSaving || !siteVisitDate} className="rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50">
+                  {siteVisitSaving ? 'Submitting…' : 'Submit Proposal'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Modal: Update Status */}
       {editingBooking && (
