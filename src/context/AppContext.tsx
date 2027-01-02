@@ -689,7 +689,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           rating: 0, completedJobs: 0, activeJobs: 0, experienceYears: 0,
           status: row.status === 'active' ? 'Active' : 'Offline',
           panNumber: String(row.profile?.panNumber || ''),
-          partnerType: ['vendor', 'technician', 'field_sales'].includes(String(row.profile?.partnerType)) ? row.profile.partnerType : 'vendor',
+          partnerType: ['vendor', 'technician', 'field_sales'].includes(String(row.profile?.partnerType)) ? row.profile.partnerType : undefined,
         })) : [];
         if (requestRole === 'customer') {
           // Customer snapshots are already scoped server-side by customer_user_id.
@@ -1247,7 +1247,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             rating: 0, completedJobs: 0, activeJobs: 0, experienceYears: 0,
             status: row.status === 'active' ? 'Active' : 'Offline',
             panNumber: String(row.profile?.panNumber || ''),
-            partnerType: ['vendor', 'technician', 'field_sales'].includes(String(row.profile?.partnerType)) ? row.profile.partnerType : 'vendor',
+            partnerType: ['vendor', 'technician', 'field_sales'].includes(String(row.profile?.partnerType)) ? row.profile.partnerType : undefined,
           }));
           // The server snapshot is authoritative, including an empty result.
           setProviders(dbProviders);
