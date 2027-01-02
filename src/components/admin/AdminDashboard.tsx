@@ -230,6 +230,7 @@ export const AdminDashboard: React.FC = () => {
     settings,
     settingsPersistenceStatus,
     updateBookingStatus,
+    reviewBookingSiteVisitProposal,
     assignProviderToBooking,
     createInvoiceFromBookingOrQuote,
     updateInvoicePayment,
@@ -249,6 +250,8 @@ export const AdminDashboard: React.FC = () => {
   >('property');
 
   const [bookingFilter, setBookingFilter] = useState<string>('All');
+  const [savingSiteVisitReviewId, setSavingSiteVisitReviewId] = useState<string | null>(null);
+  const [siteVisitReviewError, setSiteVisitReviewError] = useState('');
   const [invoiceFilter, setInvoiceFilter] = useState<string>('All');
   const [searchTerm, setSearchTerm] = useState('');
   const [leadStatusFilter, setLeadStatusFilter] = useState('All');
@@ -1005,6 +1008,27 @@ export const AdminDashboard: React.FC = () => {
       setUserActionError(error instanceof Error ? error.message : 'Unable to update Partner type.');
     } finally {
       setSavingPartnerTypeId(null);
+    }
+  };
+
+  const handleReviewSiteVisitProposal = async (bookingId: string, decision: 'confirmed' | 'declined') => {
+    if (savingSiteVisitReviewId) return;
+    const message = decision === 'confirmed'
+      ? 'Confirm this Partner site visit proposal? The Partner will see the confirmation in their portal.'
+      : 'Decline this site visit proposal? The Partner will be asked to submit a revised visit window.';
+    if (!window.confirm(message)) return;
+    setSavingSiteVisitReviewId(bookingId);
+    setSiteVisitReviewError('');
+    try {
+      await reviewBookingSiteVisitProposal(
+        bookingId,
+        decision,
+        decision === 'declined' ? 'Please coordinate a revised visit window with KlickKar operations.' : '',
+      );
+    } catch (error) {
+      setSiteVisitReviewError(error instanceof Error ? error.message : 'Unable to review the site visit proposal.');
+    } finally {
+      setSavingSiteVisitReviewId(null);
     }
   };
 
@@ -2310,7 +2334,44 @@ export const AdminDashboard: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Vendor Assignment Dropdown */}
+                  {b.siteVisitProposal && (
+                    <section className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-xs font-bold uppercase tracking-wide text-blue-900">Partner Site Visit Proposal</h4>
+                        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${b.siteVisitProposal.status === 'confirmed' ? 'bg-emerald-100 text-emerald-800' : b.siteVisitProposal.status === 'declined' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>
+                          {b.siteVisitProposal.status}
+                        </span>
+                      </div>
+                      <p className="text-xs font-semibold text-slate-800">
+                        {formatDateIN(b.siteVisitProposal.visitDate)} · {b.siteVisitProposal.timeSlot.replace('-', '–')}
+                      </p>
+                      {b.siteVisitProposal.notes && <p className="text-xs text-slate-600">{b.siteVisitProposal.notes}</p>}
+                      {b.siteVisitProposal.reviewNotes && <p className="text-[11px] text-slate-600">Admin note: {b.siteVisitProposal.reviewNotes}</p>}
+                      {siteVisitReviewError && <p role="alert" className="text-xs text-rose-700">{siteVisitReviewError}</p>}
+                      {b.siteVisitProposal.status === 'pending' && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={savingSiteVisitReviewId !== null}
+                            onClick={() => void handleReviewSiteVisitProposal(b.id, 'confirmed')}
+                            className="rounded-lg bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                          >
+                            {savingSiteVisitReviewId === b.id ? 'Saving…' : 'Confirm Visit'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingSiteVisitReviewId !== null}
+                            onClick={() => void handleReviewSiteVisitProposal(b.id, 'declined')}
+                            className="rounded-lg border border-rose-300 bg-white px-3 py-2 text-[11px] font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                          >
+                            Decline / Request New Time
+                          </button>
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                  {/* Partner Assignment Dropdown */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100 text-xs">
                     <div>
                       <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
