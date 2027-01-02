@@ -2002,10 +2002,10 @@ test('provider assigned leads endpoint returns only leads assigned to the authen
     assert.equal(body.leads[0].assigned_by_name, 'Test Admin');
     assert.equal(leadQueries.length, 1);
     assert.match(leadQueries[0].sql, /WHERE l\.assigned_to = \$1/);
-    assert.match(leadQueries[0].sql, /al\.metadata->>'assignedTo' = \$1/);
+    assert.match(leadQueries[0].sql, /al\.metadata->>'assignedTo' = \$2/);
     assert.match(leadQueries[0].sql, /LEFT JOIN LATERAL/);
     assert.match(leadQueries[0].sql, /l\.source IN \('property_marketplace', 'ai_chat', 'contact_form'\)/);
-    assert.deepEqual(leadQueries[0].values, [providerId]);
+    assert.deepEqual(leadQueries[0].values, [providerId, providerId]);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
