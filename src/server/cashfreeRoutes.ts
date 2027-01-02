@@ -97,7 +97,7 @@ export function resolvePendingCashfreeOrderAction(
   }
   // Cashfree can move an EXPIRED order to PAID during an in-flight payment TTL.
   // TERMINATION_REQUESTED is also transitional; only confirmed TERMINATED unlocks a new order.
-  if (orderStatus === 'TERMINATED') return 'expired';
+  if (orderStatus === 'TERMINATED') return gatewayMatches ? 'expired' : 'reconcile';
   return 'reconcile';
 }
 
