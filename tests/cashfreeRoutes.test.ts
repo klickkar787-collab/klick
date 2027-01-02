@@ -294,7 +294,16 @@ test('pending Cashfree checkout metadata never silently starts a duplicate order
     'an expired order can still settle during the payment-attempt TTL');
   assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'TERMINATION_REQUESTED'), 'reconcile',
     'a termination request is not a confirmed terminal state');
-  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'TERMINATED'), 'expired');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'TERMINATED', 'order-1', 'INR', 125.50, 125.50), 'expired',
+    'a confirmed terminal order with matching identity and amount can be closed');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'TERMINATED', 'other-order', 'INR', 125.50, 125.50), 'reconcile',
+    'a terminal response for a different order must not unlock another attempt');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'TERMINATED', 'order-1', 'USD', 125.50, 125.50), 'reconcile',
+    'a terminal response in a different currency must not unlock another attempt');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'TERMINATED', 'order-1', 'INR', 125.51, 125.50), 'reconcile',
+    'a terminal response with a mismatched amount must not unlock another attempt');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', null, 'TERMINATED'), 'reconcile',
+    'terminal status without a verified order identity must remain on hold');
   assert.equal(resolvePendingCashfreeOrderAction('order-1', null, 'UNKNOWN_STATUS'), 'reconcile',
     'unknown gateway states must not unlock another payment attempt');
 });
