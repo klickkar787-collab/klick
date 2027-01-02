@@ -4,7 +4,9 @@ import test from 'node:test';
 
 import {
   profileAvatarStorage,
+  siteVisitPhotoStorage,
   PROFILE_AVATAR_MAX_BYTES,
+  SITE_VISIT_PHOTO_MAX_BYTES,
 } from '../src/server/profileAvatarStorage.ts';
 
 const ENV_KEYS = [
@@ -104,5 +106,92 @@ test('avatar reads fall back when storage is not configured, while uploads fail 
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+  }
+});
+
+
+test('private site visit photo upload uses a scoped booking object path and SigV4 signature', async () => {
+  const restoreEnv = setStorageEnv();
+  const originalFetch = globalThis.fetch;
+  let requestUrl = '';
+  let requestInit: RequestInit | undefined;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    requestUrl = String(input);
+    requestInit = init;
+    return new Response(null, { status: 200 });
+  }) as typeof fetch;
+  try {
+    const bookingId = 'c23e4567-e89b-42d3-a456-426614174011';
+    const photoId = 'd23e4567-e89b-42d3-a456-426614174012';
+    await siteVisitPhotoStorage.put(bookingId, photoId, 'image/png', samplePng);
+    assert.equal(requestInit?.method, 'PUT');
+    assert.equal(
+      requestUrl,
+      `https://branch-storage.example.test/klickkar-profile-images/site-visit-photos/${bookingId}/${photoId}`,
+    );
+    const headers = requestInit?.headers as Record<string, string>;
+    assert.equal(headers['content-type'], 'image/png');
+    assert.equal(headers['x-amz-content-sha256'], createHash('sha256').update(samplePng).digest('hex'));
+    assert.match(headers.Authorization, /^AWS4-HMAC-SHA256 Credential=staging-access-key\\//);
+    assert.match(headers.Authorization, /Signature=[a-f0-9]{64}$/);
+    assert.equal(Buffer.from(requestInit?.body as Uint8Array).compare(samplePng), 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreEnv();
+  }
+});
+
+test('private site visit photo reads only supported image bytes and deletes the scoped object', async () => {
+  const restoreEnv = setStorageEnv();
+  const originalFetch = globalThis.fetch;
+  const bookingId = 'c23e4567-e89b-42d3-a456-426614174011';
+  const photoId = 'd23e4567-e89b-42d3-a456-426614174012';
+  const webp = Buffer.from('RIFF0000WEBPdata');
+  const requests: Array<{ url: string; method: string }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    requests.push({ url: String(input), method: String(init?.method || 'GET') });
+    return init?.method === 'DELETE'
+      ? new Response(null, { status: 204 })
+      : new Response(new Uint8Array(webp), { status: 200, headers: { 'content-type': 'image/webp' } });
+  }) as typeof fetch;
+  try {
+    const image = await siteVisitPhotoStorage.get(bookingId, photoId);
+    assert.deepEqual(image, { contentType: 'image/webp', bytes: webp });
+    await siteVisitPhotoStorage.delete(bookingId, photoId);
+    assert.deepEqual(requests.map((item) => item.method), ['GET', 'DELETE']);
+    assert.ok(requests.every((item) => item.url.endsWith(`/site-visit-photos/${bookingId}/${photoId}`)));
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreEnv();
+  }
+});
+
+test('site visit photo storage rejects invalid identifiers, formats, and oversize uploads', async () => {
+  const restoreEnv = setStorageEnv();
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = (async () => {
+    requests += 1;
+    return new Response(null, { status: 200 });
+  }) as typeof fetch;
+  try {
+    const bookingId = 'c23e4567-e89b-42d3-a456-426614174011';
+    const photoId = 'd23e4567-e89b-42d3-a456-426614174012';
+    await assert.rejects(
+      () => siteVisitPhotoStorage.put(bookingId, photoId, 'image/svg+xml', samplePng),
+      /JPG, PNG, or WebP/,
+    );
+    await assert.rejects(
+      () => siteVisitPhotoStorage.put(bookingId, photoId, 'image/png', Buffer.alloc(SITE_VISIT_PHOTO_MAX_BYTES + 1)),
+      /5 MB/,
+    );
+    await assert.rejects(
+      () => siteVisitPhotoStorage.get('not-a-booking-id', photoId),
+      /identifier is invalid/,
+    );
+    assert.equal(requests, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreEnv();
   }
 });
