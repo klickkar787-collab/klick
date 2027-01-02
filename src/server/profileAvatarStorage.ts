@@ -146,6 +146,36 @@ function signRequest(
   };
 }
 
+async function readBoundedResponseBytes(response: Response, maxBytes: number): Promise<Buffer | null> {
+  const contentLength = response.headers.get('content-length');
+  if (contentLength && /^\\d+$/.test(contentLength) && Number(contentLength) > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    return null;
+  }
+
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value?.byteLength) continue;
+      if (value.byteLength > maxBytes - totalBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      totalBytes += value.byteLength;
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return totalBytes ? Buffer.concat(chunks, totalBytes) : null;
+}
+
 async function sendSignedStorageRequest(
   config: StorageConfig,
   method: 'GET' | 'PUT' | 'DELETE',
@@ -214,8 +244,8 @@ export const profileAvatarStorage: ProfileAvatarStorage = {
 
     const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() || '';
     if (!PROFILE_AVATAR_CONTENT_TYPES.has(contentType)) return null;
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (!bytes.length || bytes.length > PROFILE_AVATAR_MAX_BYTES) return null;
+    const bytes = await readBoundedResponseBytes(response, PROFILE_AVATAR_MAX_BYTES);
+    if (!bytes) return null;
     return { contentType, bytes };
   },
 };
@@ -243,8 +273,8 @@ export const siteVisitPhotoStorage: SiteVisitPhotoStorage = {
     }
     const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() || '';
     if (!PROFILE_AVATAR_CONTENT_TYPES.has(contentType)) return null;
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (!bytes.length || bytes.length > SITE_VISIT_PHOTO_MAX_BYTES) return null;
+    const bytes = await readBoundedResponseBytes(response, SITE_VISIT_PHOTO_MAX_BYTES);
+    if (!bytes) return null;
     return { contentType, bytes };
   },
 
