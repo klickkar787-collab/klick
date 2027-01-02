@@ -109,6 +109,7 @@ export const ProviderPortal: React.FC = () => {
   };
   const [assignedLeads, setAssignedLeads] = useState<AssignedLead[]>([]);
   const [assignedLeadsLoading, setAssignedLeadsLoading] = useState(false);
+  const [assignedLeadsRefreshKey, setAssignedLeadsRefreshKey] = useState(0);
   const [assignedLeadsError, setAssignedLeadsError] = useState('');
 
   useEffect(() => {
@@ -142,7 +143,7 @@ export const ProviderPortal: React.FC = () => {
         if (!controller.signal.aborted) setAssignedLeadsLoading(false);
       });
     return () => controller.abort();
-  }, [currentUser?.id, currentUser?.role]);
+  }, [currentUser?.id, currentUser?.role, assignedLeadsRefreshKey]);
 
   const [activeJobFilter, setActiveJobFilter] = useState<'all' | 'assigned' | 'completed'>('assigned');
   const [selectedBookingForQuote, setSelectedBookingForQuote] = useState<Booking | null>(null);
@@ -365,7 +366,7 @@ export const ProviderPortal: React.FC = () => {
               {currentUser.name}
             </h1>
             <p className="text-xs text-slate-400">
-              Partner Type: {matchedProvider?.partnerType === 'field_sales' ? 'Field Sales' : matchedProvider?.partnerType === 'technician' ? 'Technician' : 'Vendor'}
+              Partner Type: {matchedProvider?.partnerType === 'field_sales' ? 'Field Sales' : matchedProvider?.partnerType === 'technician' ? 'Technician' : matchedProvider?.partnerType === 'vendor' ? 'Vendor' : 'Not set'}
             </p>
             <p className="text-xs text-slate-400">
               Specialization: {matchedProvider?.specialization?.join(' • ') || 'Not available'}
@@ -410,7 +411,10 @@ export const ProviderPortal: React.FC = () => {
               <h2 className="text-lg font-black text-slate-900">My Assigned Leads</h2>
               <p className="mt-1 text-xs text-slate-500">New customer enquiries assigned to your KlickKar Partner account. These are not bookings until Admin converts them.</p>
             </div>
-            <span className="w-fit rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">{assignedLeads.length} Leads</span>
+            <div className="flex items-center gap-2">
+              <span className="w-fit rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">{assignedLeads.length} Leads</span>
+              <button type="button" onClick={() => setAssignedLeadsRefreshKey((value) => value + 1)} disabled={assignedLeadsLoading} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Refresh</button>
+            </div>
           </div>
 
           {assignedLeadsLoading ? (
