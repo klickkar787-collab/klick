@@ -234,6 +234,14 @@ async function settleVerifiedCashfreePayment(pool: Pool, orderId: string, verifi
       await client.query('COMMIT');
       return { kind: 'duplicate_payment' as const, invoiceId: payment.invoice_id };
     }
+    // Only a Pending row may transition automatically to Paid. Paid rows are handled
+    // above; Failed or any other local state must be reconciled manually rather than
+    // silently overwritten by a later order-level PAID response.
+    if (payment.status !== 'Pending') {
+      await client.query('ROLLBACK');
+      return { kind: 'invalid_payment_state' as const };
+    }
+
     const paidResult = await client.query(
       `SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records
        WHERE invoice_id=$1 AND status IN ('Paid','Partially Paid') AND id<>$2`,
