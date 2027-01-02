@@ -1996,10 +1996,10 @@ test('provider assigned leads endpoint returns only leads assigned to the authen
     const body = await response.json() as { leads: Array<{ id: string; name: string }> };
     assert.deepEqual(body.leads.map((lead) => lead.id), [leadRows[0].id]);
     assert.equal(body.leads[0].name, 'Test Customer');
-    assert.ok(leadQuery);
-    assert.match(leadQuery.sql, /WHERE l\.assigned_to = \$1/);
-    assert.match(leadQuery.sql, /l\.source IN \('property_marketplace', 'ai_chat', 'contact_form'\)/);
-    assert.deepEqual(leadQuery.values, [providerId]);
+    assert.equal(leadQueries.length, 1);
+    assert.match(leadQueries[0].sql, /WHERE l\.assigned_to = \$1/);
+    assert.match(leadQueries[0].sql, /l\.source IN \('property_marketplace', 'ai_chat', 'contact_form'\)/);
+    assert.deepEqual(leadQueries[0].values, [providerId]);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
