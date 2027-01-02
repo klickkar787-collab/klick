@@ -93,11 +93,18 @@ Production remains out of scope. Do not run migrations or change secret values w
 
 Do not store secrets in Git, issue comments, screenshots, or chat messages. Configure them in the Render service Environment page. Never copy production credentials into staging.
 
-### Previously recorded staging configuration audit (2026-12-20)
+### Render staging environment key-name inventory (2027-01-02)
 
-The Render environment-variable listing exposes key names only and omits variables inherited from linked environment groups. The last recorded audit on 2026-12-20 found these direct service keys: `CASHFREE_APP_ID`, `CASHFREE_ENABLED`, `CASHFREE_ENV`, `CASHFREE_SECRET_KEY`, `DATABASE_URL`, `NODE_ENV`, `NPM_CONFIG_PRODUCTION`, `PUBLIC_APP_URL`, and `RATE_LIMIT_HASH_SECRET`. This is a historical snapshot, not a current verification of the staging service. It confirms only that those service-level key names existed at that time; it does not verify their values, whether linked groups add other keys, or whether Cashfree sandbox checkout works. Recheck the current Render configuration during staging QA. Secret values were not read or exposed.
+A read-only Render service inventory returned these **direct service variable names** on 2027-01-02 (values were not retrieved):
 
-Cashfree remains unverified end-to-end until the staging values are checked in Render and sandbox checkout/webhook flows pass. The server intentionally leaves Cashfree unavailable if any required setting is missing or invalid. Gemini is optional; without `GEMINI_API_KEY`, the assistant uses its rule-based fallback.
+- Cashfree: `CASHFREE_APP_ID`, `CASHFREE_ENABLED`, `CASHFREE_ENV`, `CASHFREE_SECRET_KEY`, `PUBLIC_APP_URL`.
+- Runtime database: `DATABASE_URL`, `KLICKKAR_EXPECTED_NEON_BRANCH_ID`.
+- Object storage: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `NEON_STORAGE_BUCKET`.
+- Other direct keys: `NODE_ENV`, `NPM_CONFIG_PRODUCTION`, `RATE_LIMIT_HASH_SECRET`.
+
+This inventory confirms **key-name presence only**. It does not verify variable values, whether linked environment groups contain additional keys, the Neon branch identity used by Render's runtime pool, successful object-storage access, or valid Cashfree sandbox configuration. In particular, presence of the Cashfree names does not prove that `CASHFREE_ENV` is `sandbox`, that checkout is enabled, or that the credentials work. Presence of the database-target key does not replace the authenticated `GET /api/admin/system/database-target` and read-only `db:verify` checks. Presence of the object-storage keys does not prove that uploads or cleanup work.
+
+Secret values and connection strings were not read or exposed. Do not copy production credentials into staging. Verify values privately in the Render Dashboard only when the owner authorizes the corresponding staging test.
 
 ## Database migration safety
 
@@ -137,6 +144,8 @@ The older lockfile-drift notes and instructions to regenerate/commit the lockfil
 - [ ] Edit a non-sensitive Company Settings field, wait for the `Saved` status, reload the admin page, and confirm the value persisted; verify a failed save is visibly reported and does not display a false `Saved` state.
 - [ ] Verify admin account switching/logout clears the prior account's financial settings before another admin's settings are loaded; never use real bank details in screenshots or test notes.
 - [ ] Admin login, logout, session expiry, and role-based access.
+- [ ] With authorized Customer and Provider staging sessions, save the signed-in user's own profile, reload, and verify the allowed profile fields persist; confirm role, email, account status, and credentials cannot be changed. This E2E remains unverified until the role-session workflow runs.
+- [ ] With an authorized Provider session and approved test image, complete a partner/site-visit photo upload to the configured staging object storage; verify the returned image can be read, permissions are correct, and cleanup removes only the test object. This E2E remains unverified; do not upload personal or production images.
 - [ ] Admin service CMS: create draft, edit, publish/unpublish, reload, and verify persistence.
 - [ ] Gallery CMS: add/edit/remove an approved image URL and verify public visibility only after approval.
 - [ ] Property CMS: create/edit/publish/unpublish and verify public property filters/details.
