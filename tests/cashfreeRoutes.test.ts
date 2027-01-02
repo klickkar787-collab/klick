@@ -334,6 +334,8 @@ test('Cashfree webhook settlement retries every non-settled or invalid gateway r
   }
   assert.equal(cashfreeWebhookShouldRetrySettlement('paid'), false);
   assert.equal(cashfreeWebhookShouldRetrySettlement('already_paid'), false);
+  assert.equal(cashfreeWebhookShouldRetrySettlement('duplicate_payment'), false,
+    'a distinct successful payment ID is acknowledged only after it is durably recorded');
 });
 
 
@@ -1125,6 +1127,153 @@ test('Cashfree webhook verifies a signed success event and settles only after ga
     assert.equal(transaction.at(-1), 'COMMIT');
     const paymentUpdateIndex = transaction.findIndex((sql) => sql.includes("UPDATE payment_records SET status='Paid'"));
     assert.equal(transactionValues[paymentUpdateIndex]?.[1], 'cf-payment-123');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    globalThis.fetch = originalFetch;
+    for (const key of envKeys) {
+      const value = previousEnv.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+
+
+test('Cashfree webhook records a distinct successful payment ID without settling the invoice twice', async () => {
+  const envKeys = ['CASHFREE_ENABLED', 'CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY', 'CASHFREE_ENV', 'PUBLIC_APP_URL'] as const;
+  const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
+  const secret = 'sandbox-webhook-test-secret';
+  process.env.CASHFREE_ENABLED = 'true';
+  process.env.CASHFREE_APP_ID = 'sandbox-app-id';
+  process.env.CASHFREE_SECRET_KEY = secret;
+  process.env.CASHFREE_ENV = 'sandbox';
+  process.env.PUBLIC_APP_URL = 'https://klickkar-security-staging.onrender.com';
+
+  const originalFetch = globalThis.fetch;
+  const orderId = 'kk_1766000000000_abcdef0123456789';
+  const gatewayOrder = {
+    order_id: orderId,
+    order_status: 'PAID',
+    order_currency: 'INR',
+    order_amount: 125.5,
+  };
+  const paymentMetadata: Record<string, unknown> = {
+    cashfreeOrderId: orderId,
+    cashfreePaymentId: 'cf-payment-primary',
+  };
+  let duplicateAuditWrites = 0;
+  let invoiceUpdates = 0;
+  let primaryPaymentSettlements = 0;
+  let released = false;
+  let gatewayReads = 0;
+  const transaction: string[] = [];
+
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      transaction.push(sql);
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [], rowCount: 1 };
+      if (sql.includes('SELECT p.id,p.invoice_id,p.booking_id,p.amount,p.status,p.metadata,i.total,i.payment_status')) {
+        assert.deepEqual(values, [orderId]);
+        return { rows: [{
+          id: 'payment-record-id',
+          invoice_id: 'invoice-id',
+          booking_id: null,
+          amount: '125.50',
+          status: 'Paid',
+          metadata: { ...paymentMetadata },
+          total: '125.50',
+          payment_status: 'Paid',
+        }] };
+      }
+      if (sql.includes('UPDATE payment_records SET metadata=$2::jsonb')) {
+        assert.equal(values?.[0], 'payment-record-id');
+        Object.assign(paymentMetadata, JSON.parse(String(values?.[1])));
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE payment_records SET transaction_reference=')) {
+        primaryPaymentSettlements += 1;
+        throw new Error('A second distinct payment ID must not overwrite the primary transaction reference.');
+      }
+      if (sql.includes("UPDATE payment_records SET status='Paid'")) {
+        primaryPaymentSettlements += 1;
+        throw new Error('A duplicate successful payment must not settle the same payment record again.');
+      }
+      if (sql.includes('UPDATE invoices SET payment_status=')) {
+        invoiceUpdates += 1;
+        throw new Error('A duplicate successful payment must not update invoice paid totals.');
+      }
+      if (sql.includes('INSERT INTO audit_log')) {
+        assert.match(sql, /payment\.cashfree_duplicate_success_detected/);
+        const auditMetadata = JSON.parse(String(values?.[1])) as Record<string, unknown>;
+        assert.equal(auditMetadata.primaryCfPaymentId, 'cf-payment-primary');
+        assert.equal(auditMetadata.duplicateCfPaymentId, 'cf-payment-secondary');
+        duplicateAuditWrites += 1;
+        return { rows: [], rowCount: 1 };
+      }
+      throw new Error('Unexpected duplicate Cashfree settlement query: ' + sql);
+    },
+    release: () => { released = true; },
+  };
+  const pool = { connect: async () => client } as any;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    assert.equal(String(input), 'https://sandbox.cashfree.com/pg/orders/' + orderId);
+    assert.equal(init?.method, 'GET');
+    assert.equal(init?.redirect, 'error');
+    gatewayReads += 1;
+    return { ok: true, json: async () => gatewayOrder } as Response;
+  }) as typeof fetch;
+
+  const app = express();
+  app.use(express.json({
+    verify: (req, _res, buffer) => { (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer); },
+  }));
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start duplicate Cashfree webhook test server');
+
+  const sendWebhook = async () => {
+    const timestamp = String(Date.now());
+    const webhookBody = Buffer.from(JSON.stringify({
+      type: 'PAYMENT_SUCCESS_WEBHOOK',
+      data: {
+        order: { order_id: orderId },
+        payment: { payment_status: 'SUCCESS', cf_payment_id: 'cf-payment-secondary' },
+      },
+    }));
+    const signature = createHmac('sha256', secret).update(timestamp).update(webhookBody).digest('base64');
+    return originalFetch('http://127.0.0.1:' + address.port + '/api/cashfree/webhook', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-webhook-timestamp': timestamp,
+        'x-webhook-signature': signature,
+      },
+      body: webhookBody,
+    });
+  };
+
+  try {
+    const first = await sendWebhook();
+    assert.equal(first.status, 200);
+    assert.deepEqual(await first.json(), { received: true, duplicatePaymentDetected: true });
+
+    const repeated = await sendWebhook();
+    assert.equal(repeated.status, 200);
+    assert.deepEqual(await repeated.json(), { received: true, duplicatePaymentDetected: true });
+
+    assert.equal(gatewayReads, 2, 'each signed event is checked against the canonical Cashfree order');
+    assert.equal(duplicateAuditWrites, 1, 'the same secondary payment ID is audited only once');
+    assert.deepEqual(paymentMetadata.cashfreeDuplicatePaymentIds, ['cf-payment-secondary']);
+    assert.equal(paymentMetadata.cashfreePaymentId, 'cf-payment-primary',
+      'the original successful payment ID remains the primary transaction reference');
+    assert.equal(invoiceUpdates, 0, 'the invoice is not settled a second time');
+    assert.equal(primaryPaymentSettlements, 0, 'the primary payment reference is not overwritten');
+    assert.equal(released, true);
+    assert.equal(transaction.filter(sql => sql === 'COMMIT').length, 2);
+    assert.equal(transaction.some(sql => sql.includes('SELECT COALESCE(SUM(amount),0) AS paid')), false);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     globalThis.fetch = originalFetch;
