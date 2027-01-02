@@ -33,6 +33,7 @@ export const ProviderPortal: React.FC = () => {
     openAuthModal,
     updateBookingStatus,
     proposeBookingSiteVisit,
+    uploadBookingSiteVisitPhoto,
     addQuotation,
     setSelectedQuotation,
     quotations,
@@ -164,6 +165,12 @@ export const ProviderPortal: React.FC = () => {
   const [siteVisitSaveError, setSiteVisitSaveError] = useState('');
   const [siteVisitSaving, setSiteVisitSaving] = useState(false);
   const siteVisitSubmissionInFlightRef = useRef(false);
+  const [photoBooking, setPhotoBooking] = useState<Booking | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoCaption, setPhotoCaption] = useState('');
+  const [photoUploadError, setPhotoUploadError] = useState('');
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const photoUploadInFlightRef = useRef(false);
 
   // Quote builder form
   // Start every quotation with an empty line item; never prefill unapproved sample prices.
@@ -359,6 +366,51 @@ export const ProviderPortal: React.FC = () => {
     } finally {
       siteVisitSubmissionInFlightRef.current = false;
       setSiteVisitSaving(false);
+    }
+  };
+
+  const openPhotoUpload = (booking: Booking) => {
+    setPhotoBooking(booking);
+    setPhotoFile(null);
+    setPhotoCaption('');
+    setPhotoUploadError('');
+  };
+
+  const handlePhotoFileSelected = (file?: File) => {
+    setPhotoUploadError('');
+    if (!file) {
+      setPhotoFile(null);
+      return;
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setPhotoFile(null);
+      setPhotoUploadError('Choose a JPG, PNG, or WebP photo.');
+      return;
+    }
+    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      setPhotoFile(null);
+      setPhotoUploadError('Site visit photos must be 5 MB or smaller.');
+      return;
+    }
+    setPhotoFile(file);
+  };
+
+  const handleUploadSitePhoto = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!photoBooking || !photoFile || photoUploadInFlightRef.current || photoUploading) return;
+    photoUploadInFlightRef.current = true;
+    setPhotoUploading(true);
+    setPhotoUploadError('');
+    try {
+      await uploadBookingSiteVisitPhoto(photoBooking.id, photoFile, photoCaption.trim());
+      setPhotoBooking(null);
+      setPhotoFile(null);
+      setPhotoCaption('');
+    } catch (error) {
+      setPhotoUploadError(error instanceof Error ? error.message : 'Unable to upload site visit photo.');
+    } finally {
+      photoUploadInFlightRef.current = false;
+      setPhotoUploading(false);
     }
   };
 
@@ -573,6 +625,15 @@ export const ProviderPortal: React.FC = () => {
                       Propose Site Visit
                     </button>
                   )}
+                  {!['Cancelled', 'Rejected'].includes(b.status) && (b.siteVisitPhotos?.length || 0) < 12 && (
+                    <button
+                      type="button"
+                      onClick={() => openPhotoUpload(b)}
+                      className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      Upload Site Photo ({b.siteVisitPhotos?.length || 0}/12)
+                    </button>
+                  )}
 
                   {!['Completed', 'Cancelled', 'Rejected'].includes(b.status) && (
                     <button
@@ -624,6 +685,30 @@ export const ProviderPortal: React.FC = () => {
                   )}
                 </div>
               </div>
+              {b.siteVisitPhotos && b.siteVisitPhotos.length > 0 && (
+                <section className="mt-4 border-t border-slate-100 pt-4">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wide text-slate-700">Site Visit Photo Evidence</h4>
+                    <span className="text-[10px] font-semibold text-slate-500">{b.siteVisitPhotos.length}/12 photos</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {b.siteVisitPhotos.map((photo) => (
+                      <figure key={photo.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                        <a href={'/api/workflows/bookings/' + encodeURIComponent(b.id) + '/site-visit-photos/' + encodeURIComponent(photo.id)} target="_blank" rel="noreferrer" className="block">
+                          <img
+                            src={'/api/workflows/bookings/' + encodeURIComponent(b.id) + '/site-visit-photos/' + encodeURIComponent(photo.id)}
+                            alt={photo.caption || 'Site visit evidence'}
+                            loading="lazy"
+                            className="h-32 w-full bg-slate-100 object-cover"
+                          />
+                        </a>
+                        {photo.caption && <figcaption className="p-2 text-[11px] text-slate-700">{photo.caption}</figcaption>}
+                        <p className="px-2 pb-2 text-[10px] text-slate-400">{new Date(photo.uploadedAt).toLocaleString('en-IN')}</p>
+                      </figure>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
           ))
         )}
@@ -682,6 +767,52 @@ export const ProviderPortal: React.FC = () => {
                 <button type="button" disabled={siteVisitSaving} onClick={() => setSiteVisitBooking(null)} className="rounded-xl px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50">Cancel</button>
                 <button type="submit" disabled={siteVisitSaving || !siteVisitDate} className="rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50">
                   {siteVisitSaving ? 'Submitting…' : 'Submit Proposal'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Upload Site Visit Photo */}
+      {photoBooking && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-slate-900">Upload Site Visit Photo</h3>
+            <p className="mt-1 text-xs text-slate-500">{photoBooking.bookingNumber} · {photoBooking.serviceName}</p>
+            <p className="mt-3 rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-900">
+              Photos are stored privately. Only this booking's assigned Partner, Admin and customer can view them.
+            </p>
+            <form onSubmit={handleUploadSitePhoto} className="mt-4 space-y-3">
+              {photoUploadError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{photoUploadError}</p>}
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase text-slate-700">Photo (JPG, PNG or WebP · up to 5 MB)</label>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  required
+                  disabled={photoUploading}
+                  onChange={(e) => handlePhotoFileSelected(e.target.files?.[0])}
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs"
+                />
+                {photoFile && <p className="mt-1 text-[11px] text-slate-500">{photoFile.name} · {(photoFile.size / 1024 / 1024).toFixed(2)} MB</p>}
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase text-slate-700">Caption / Work Note (Optional)</label>
+                <textarea
+                  rows={2}
+                  maxLength={240}
+                  value={photoCaption}
+                  disabled={photoUploading}
+                  onChange={(e) => setPhotoCaption(e.target.value)}
+                  placeholder="e.g. Site measurement, material delivery or completed work area."
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <button type="button" disabled={photoUploading} onClick={() => setPhotoBooking(null)} className="rounded-xl px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50">Cancel</button>
+                <button type="submit" disabled={photoUploading || !photoFile} className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50">
+                  {photoUploading ? 'Uploading…' : 'Upload Photo'}
                 </button>
               </div>
             </form>
