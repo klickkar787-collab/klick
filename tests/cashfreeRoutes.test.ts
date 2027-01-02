@@ -52,6 +52,7 @@ test('Cashfree payment-by-ID verification requires matching order, ID, INR curre
     cf_payment_id: '123456789012',
     order_id: 'kk_1766000000000_abcdef0123456789',
     payment_status: 'SUCCESS',
+    is_captured: true,
     payment_currency: 'INR',
     order_currency: 'INR',
     order_amount: 125.5,
@@ -65,7 +66,11 @@ test('Cashfree payment-by-ID verification requires matching order, ID, INR curre
   assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, payment_currency: 'USD' }, orderId, '123456789012', 125.5), false);
   assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, order_currency: 'USD' }, orderId, '123456789012', 125.5), false);
   assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, order_amount: 125.49 }, orderId, '123456789012', 125.5), false);
-  assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, payment_amount: 125.49 }, orderId, '123456789012', 125.5), false);
+  assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, payment_amount: 0 }, orderId, '123456789012', 125.5), false);
+  assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, payment_amount: 130.5 }, orderId, '123456789012', 125.5), true,
+    'a separate Cashfree service fee may make payment_amount differ from order_amount');
+  assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, is_captured: false }, orderId, '123456789012', 125.5), false);
+  assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, is_captured: undefined }, orderId, '123456789012', 125.5), false);
   assert.equal(isVerifiedCashfreePaymentForOrder(payment, orderId, 'not-numeric', 125.5), false);
   assert.equal(isVerifiedCashfreePaymentForOrder(payment, orderId, '123456789012', Number.NaN), false);
 });
@@ -1122,7 +1127,7 @@ test('Cashfree webhook verifies a signed success event and settles only after ga
       return {
         ok: true,
         json: async () => ({
-          cf_payment_id: '123456789012', order_id: orderId, payment_status: 'SUCCESS',
+          cf_payment_id: '123456789012', order_id: orderId, payment_status: 'SUCCESS', is_captured: true,
           payment_currency: 'INR', order_currency: 'INR', order_amount: 125.5, payment_amount: 125.5,
         }),
       } as Response;
@@ -1264,7 +1269,7 @@ test('Cashfree webhook records a distinct successful payment ID without settling
       return {
         ok: true,
         json: async () => ({
-          cf_payment_id: '222222222222', order_id: orderId, payment_status: 'SUCCESS',
+          cf_payment_id: '222222222222', order_id: orderId, payment_status: 'SUCCESS', is_captured: true,
           payment_currency: 'INR', order_currency: 'INR', order_amount: 125.5, payment_amount: 125.5,
         }),
       } as Response;
@@ -1393,7 +1398,7 @@ test('Cashfree webhook does not overwrite a failed payment record when the order
       return {
         ok: true,
         json: async () => ({
-          cf_payment_id: '333333333333', order_id: orderId, payment_status: 'SUCCESS',
+          cf_payment_id: '333333333333', order_id: orderId, payment_status: 'SUCCESS', is_captured: true,
           payment_currency: 'INR', order_currency: 'INR', order_amount: 125.5, payment_amount: 125.5,
         }),
       } as Response;
