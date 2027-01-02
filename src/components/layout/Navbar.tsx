@@ -88,7 +88,11 @@ export const Navbar: React.FC = () => {
         const focusWasInSidebar = Boolean(sidebarRef.current?.contains(activeElement));
         const focusWasOnDesktopCollapseControl = activeElement instanceof HTMLElement
           && activeElement.matches('[aria-label="Collapse sidebar navigation"], [aria-label="Expand sidebar navigation"]');
-        if (focusWasInSidebar || focusWasOnDesktopCollapseControl) {
+        // When crossing from desktop to mobile, focus can be lost if the desktop
+        // collapse control was replaced during its state update. Restore focus to
+        // the hamburger on every desktop -> mobile transition, not only when the
+        // previous active element is still attached to the document.
+        if (event && (focusWasInSidebar || focusWasOnDesktopCollapseControl || !desktop)) {
           mobileMenuToggleRef.current?.focus({ preventScroll: true });
         }
       }
