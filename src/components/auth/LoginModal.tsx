@@ -167,7 +167,7 @@ export const LoginModal: React.FC = () => {
             {activeTab === 'admin'
               ? 'Admin Control Center Login'
               : activeTab === 'provider'
-              ? 'Vendor & Field Technician Login'
+              ? 'KlickKar Partner Login'
               : activeTab === 'register'
               ? 'New Customer Registration'
               : 'Customer Account Login'}
@@ -210,7 +210,7 @@ export const LoginModal: React.FC = () => {
             }`}
           >
             <Wrench className="w-3.5 h-3.5" />
-            <span>Vendor</span>
+            <span>KlickKar Partner</span>
           </button>
 
           <button
@@ -277,7 +277,7 @@ export const LoginModal: React.FC = () => {
                       activeTab === 'admin'
                         ? 'admin@example.com'
                         : activeTab === 'provider'
-                        ? 'vendor@example.com'
+                        ? 'partner@example.com'
                         : 'customer@example.com'
                     }
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
@@ -336,7 +336,7 @@ export const LoginModal: React.FC = () => {
                     : 'bg-blue-600 hover:bg-blue-700'
                 }`}
               >
-                <span>{isSubmitting ? 'Signing in...' : `Log In to ${activeTab === 'admin' ? 'Admin Center' : activeTab === 'provider' ? 'Vendor Desk' : 'Customer Account'}`}</span>
+                <span>{isSubmitting ? 'Signing in...' : `Log In to ${activeTab === 'admin' ? 'Admin Center' : activeTab === 'provider' ? 'KlickKar Partner Portal' : 'Customer Account'}`}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
