@@ -1,6 +1,8 @@
 import { createHash, createHmac } from 'node:crypto';
 
 export const PROFILE_AVATAR_MAX_BYTES = 5 * 1024 * 1024;
+export const SITE_VISIT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+export const SITE_VISIT_PHOTO_MAX_COUNT = 12;
 export const PROFILE_AVATAR_CONTENT_TYPES = new Set([
   'image/jpeg',
   'image/png',
@@ -15,6 +17,17 @@ export interface StoredProfileAvatar {
 export interface ProfileAvatarStorage {
   put(userId: string, contentType: string, bytes: Buffer): Promise<void>;
   get(userId: string): Promise<StoredProfileAvatar | null>;
+}
+
+export interface StoredSiteVisitPhoto {
+  contentType: string;
+  bytes: Buffer;
+}
+
+export interface SiteVisitPhotoStorage {
+  put(bookingId: string, photoId: string, contentType: string, bytes: Buffer): Promise<void>;
+  get(bookingId: string, photoId: string): Promise<StoredSiteVisitPhoto | null>;
+  delete(bookingId: string, photoId: string): Promise<void>;
 }
 
 type StorageConfig = {
@@ -56,17 +69,29 @@ function awsEncodeSegment(value: string): string {
   );
 }
 
+function isStorageUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
 function getObjectPath(config: StorageConfig, userId: string): string {
-  if (!/^[0-9a-f-]{36}$/i.test(userId)) {
+  if (!isStorageUuid(userId)) {
     throw new Error('Profile avatar account identifier is invalid.');
   }
   const prefix = config.endpoint.pathname.replace(/\/+$/, '');
   return `${prefix}/${awsEncodeSegment(config.bucket)}/profile-avatars/${awsEncodeSegment(userId)}/profile`;
 }
 
+function getSiteVisitPhotoObjectPath(config: StorageConfig, bookingId: string, photoId: string): string {
+  if (!isStorageUuid(bookingId) || !isStorageUuid(photoId)) {
+    throw new Error('Site visit photo identifier is invalid.');
+  }
+  const prefix = config.endpoint.pathname.replace(/\\/+$/, '');
+  return `${prefix}/${awsEncodeSegment(config.bucket)}/site-visit-photos/${awsEncodeSegment(bookingId)}/${awsEncodeSegment(photoId)}`;
+}
+
 function signRequest(
   config: StorageConfig,
-  method: 'GET' | 'PUT',
+  method: 'GET' | 'PUT' | 'DELETE',
   objectPath: string,
   payloadHash: string,
   contentType?: string,
@@ -121,6 +146,24 @@ function signRequest(
   };
 }
 
+async function sendSignedStorageRequest(
+  config: StorageConfig,
+  method: 'GET' | 'PUT' | 'DELETE',
+  objectPath: string,
+  body?: Buffer,
+  contentType?: string,
+): Promise<Response> {
+  const payloadHash = method === 'GET' ? 'UNSIGNED-PAYLOAD' : sha256(body || Buffer.alloc(0));
+  const signed = signRequest(config, method, objectPath, payloadHash, method === 'PUT' ? contentType : undefined);
+  return fetch(signed.url, {
+    method,
+    headers: signed.headers,
+    ...(method === 'PUT' ? { body: new Uint8Array(body || Buffer.alloc(0)) } : {}),
+    redirect: 'error',
+    signal: AbortSignal.timeout(15_000),
+  });
+}
+
 async function sendStorageRequest(
   method: 'GET' | 'PUT',
   userId: string,
@@ -132,18 +175,23 @@ async function sendStorageRequest(
     if (method === 'GET') return null;
     throw new Error('Profile avatar storage is not configured.');
   }
+  return sendSignedStorageRequest(config, method, getObjectPath(config, userId), body, contentType);
+}
 
-  const payloadHash = method === 'GET' ? 'UNSIGNED-PAYLOAD' : sha256(body || Buffer.alloc(0));
-  const objectPath = getObjectPath(config, userId);
-  const signed = signRequest(config, method, objectPath, payloadHash, contentType);
-
-  return fetch(signed.url, {
-    method,
-    headers: signed.headers,
-    ...(method === 'PUT' ? { body: new Uint8Array(body || Buffer.alloc(0)) } : {}),
-    redirect: 'error',
-    signal: AbortSignal.timeout(15_000),
-  });
+async function sendSiteVisitPhotoRequest(
+  method: 'GET' | 'PUT' | 'DELETE',
+  bookingId: string,
+  photoId: string,
+  body?: Buffer,
+  contentType?: string,
+): Promise<Response | null> {
+  const config = getStorageConfig();
+  if (!config) {
+    if (method === 'GET') return null;
+    throw new Error('Private site visit photo storage is not configured.');
+  }
+  const objectPath = getSiteVisitPhotoObjectPath(config, bookingId, photoId);
+  return sendSignedStorageRequest(config, method, objectPath, body, contentType);
 }
 
 export const profileAvatarStorage: ProfileAvatarStorage = {
@@ -169,5 +217,41 @@ export const profileAvatarStorage: ProfileAvatarStorage = {
     const bytes = Buffer.from(await response.arrayBuffer());
     if (!bytes.length || bytes.length > PROFILE_AVATAR_MAX_BYTES) return null;
     return { contentType, bytes };
+  },
+};
+
+
+export const siteVisitPhotoStorage: SiteVisitPhotoStorage = {
+  async put(bookingId, photoId, contentType, bytes) {
+    if (!PROFILE_AVATAR_CONTENT_TYPES.has(contentType)) {
+      throw new Error('Site visit photos must be JPG, PNG, or WebP images.');
+    }
+    if (!bytes.length || bytes.length > SITE_VISIT_PHOTO_MAX_BYTES) {
+      throw new Error('Site visit photos must be between 1 byte and 5 MB.');
+    }
+    const response = await sendSiteVisitPhotoRequest('PUT', bookingId, photoId, bytes, contentType);
+    if (!response?.ok) {
+      throw new Error(`Private site visit photo storage rejected the upload (HTTP ${response?.status ?? 'unavailable'}).`);
+    }
+  },
+
+  async get(bookingId, photoId) {
+    const response = await sendSiteVisitPhotoRequest('GET', bookingId, photoId);
+    if (!response || response.status === 404) return null;
+    if (!response.ok) {
+      throw new Error(`Private site visit photo storage could not read the image (HTTP ${response.status}).`);
+    }
+    const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() || '';
+    if (!PROFILE_AVATAR_CONTENT_TYPES.has(contentType)) return null;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (!bytes.length || bytes.length > SITE_VISIT_PHOTO_MAX_BYTES) return null;
+    return { contentType, bytes };
+  },
+
+  async delete(bookingId, photoId) {
+    const response = await sendSiteVisitPhotoRequest('DELETE', bookingId, photoId);
+    if (!response?.ok && response?.status !== 404) {
+      throw new Error(`Private site visit photo storage could not remove the object (HTTP ${response?.status ?? 'unavailable'}).`);
+    }
   },
 };
