@@ -438,6 +438,8 @@ export const AdminDashboard: React.FC = () => {
 
   // Lead chat reply state
   const [activeLeadForReply, setActiveLeadForReply] = useState<TelegramLead | null>(null);
+  const [pendingLeadAssignments, setPendingLeadAssignments] = useState<Record<string, string>>({});
+  const [savingLeadAssignmentId, setSavingLeadAssignmentId] = useState<string | null>(null);
   const activeLeadForReplyIdRef = useRef<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [savingPropertyNote, setSavingPropertyNote] = useState(false);
@@ -2654,19 +2656,10 @@ export const AdminDashboard: React.FC = () => {
                       <select
                         id={`lead-assignee-${l.id}`}
                         aria-label={`Assign lead for ${l.name}`}
-                        value={l.assignedTo || ''}
-                        onChange={async (event) => {
-                          const providerId = event.target.value || null;
-                          try {
-                            await assignLeadToProvider(l.id, providerId);
-                            setActiveLeadForReply((current) => current?.id === l.id
-                              ? { ...current, assignedTo: providerId || undefined, assignedToName: users.find((user) => user.id === providerId)?.name }
-                              : current);
-                          } catch (error) {
-                            window.alert(error instanceof Error ? error.message : 'Lead assignment failed.');
-                          }
-                        }}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-[11px] font-medium text-slate-700"
+                        value={pendingLeadAssignments[l.id] ?? l.assignedTo ?? ''}
+                        disabled={savingLeadAssignmentId === l.id}
+                        onChange={(event) => setPendingLeadAssignments((current) => ({ ...current, [l.id]: event.target.value }))}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-[11px] font-medium text-slate-700 disabled:opacity-60"
                       >
                         <option value="">Unassigned</option>
                         {!users.some((user) => user.role === 'provider' && user.status === 'Active') && (
@@ -2679,6 +2672,46 @@ export const AdminDashboard: React.FC = () => {
                           <option key={user.id} value={user.id}>{user.name}{user.companyName ? ` · ${user.companyName}` : ''}</option>
                         ))}
                       </select>
+                      {pendingLeadAssignments[l.id] !== undefined && pendingLeadAssignments[l.id] !== (l.assignedTo || '') && (
+                        <button
+                          type="button"
+                          disabled={savingLeadAssignmentId === l.id || pendingLeadAssignments[l.id] === '__no_active_providers'}
+                          onClick={async () => {
+                            const selectedProviderId = pendingLeadAssignments[l.id] || null;
+                            const selectedProvider = users.find((user) => user.id === selectedProviderId && user.role === 'provider' && user.status === 'Active');
+                            if (selectedProviderId && !selectedProvider) {
+                              window.alert('Please select an active provider before submitting this assignment.');
+                              return;
+                            }
+                            const confirmation = selectedProvider
+                              ? `Confirm assigning this lead to ${selectedProvider.name}${selectedProvider.companyName ? ` · ${selectedProvider.companyName}` : ''}?`
+                              : 'Confirm removing the current provider assignment?';
+                            if (!window.confirm(confirmation)) return;
+                            setSavingLeadAssignmentId(l.id);
+                            try {
+                              await assignLeadToProvider(l.id, selectedProviderId);
+                              setActiveLeadForReply((current) => current?.id === l.id
+                                ? { ...current, assignedTo: selectedProviderId || undefined, assignedToName: selectedProvider?.name }
+                                : current);
+                              setPendingLeadAssignments((current) => {
+                                const next = { ...current };
+                                delete next[l.id];
+                                return next;
+                              });
+                              window.alert(selectedProvider
+                                ? `Lead successfully assigned to ${selectedProvider.name}.`
+                                : 'Lead assignment successfully removed.');
+                            } catch (error) {
+                              window.alert(error instanceof Error ? error.message : 'Lead assignment failed. Please retry.');
+                            } finally {
+                              setSavingLeadAssignmentId((current) => current === l.id ? null : current);
+                            }
+                          }}
+                          className="mt-2 w-full rounded-lg bg-sky-700 px-3 py-2 text-[11px] font-bold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {savingLeadAssignmentId === l.id ? 'Submitting assignment…' : 'Submit Assignment'}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
