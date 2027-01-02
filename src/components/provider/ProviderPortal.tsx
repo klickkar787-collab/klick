@@ -363,6 +363,9 @@ export const ProviderPortal: React.FC = () => {
               {currentUser.name}
             </h1>
             <p className="text-xs text-slate-400">
+              Partner Type: {matchedProvider?.partnerType === 'field_sales' ? 'Field Sales' : matchedProvider?.partnerType === 'technician' ? 'Technician' : 'Vendor'}
+            </p>
+            <p className="text-xs text-slate-400">
               Specialization: {matchedProvider?.specialization?.join(' • ') || 'Not available'}
             </p>
           </div>
