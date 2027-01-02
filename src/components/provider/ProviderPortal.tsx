@@ -104,6 +104,8 @@ export const ProviderPortal: React.FC = () => {
     source: string;
     created_at: string;
     updated_at: string;
+    assigned_at?: string;
+    assigned_by_name?: string | null;
   };
   const [assignedLeads, setAssignedLeads] = useState<AssignedLead[]>([]);
   const [assignedLeadsLoading, setAssignedLeadsLoading] = useState(false);
@@ -431,6 +433,8 @@ export const ProviderPortal: React.FC = () => {
                     <p className="flex items-start gap-2"><User className="h-4 w-4 shrink-0 text-amber-700" />{lead.phone}</p>
                     <p><strong>Budget:</strong> {lead.budget || 'Not provided'}</p>
                     <p><strong>Received:</strong> {lead.created_at ? new Date(lead.created_at).toLocaleString('en-IN') : 'Not available'}</p>
+                    <p><strong>Assigned by:</strong> {lead.assigned_by_name || 'Not available'}</p>
+                    <p><strong>Assigned at:</strong> {lead.assigned_at ? new Date(lead.assigned_at).toLocaleString('en-IN') : 'Not available'}</p>
                   </div>
                 </article>
               ))}
