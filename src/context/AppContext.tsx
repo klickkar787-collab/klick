@@ -1780,7 +1780,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       credentials: 'same-origin',
       headers: {
         'Content-Type': file.type,
-        'X-Photo-Caption': caption,
+        'X-Photo-Caption': encodeURIComponent(caption),
       },
       body: file,
     });
