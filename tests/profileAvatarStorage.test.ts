@@ -132,7 +132,7 @@ test('private site visit photo upload uses a scoped booking object path and SigV
     const headers = requestInit?.headers as Record<string, string>;
     assert.equal(headers['content-type'], 'image/png');
     assert.equal(headers['x-amz-content-sha256'], createHash('sha256').update(samplePng).digest('hex'));
-    assert.match(headers.Authorization, /^AWS4-HMAC-SHA256 Credential=staging-access-key\\//);
+    assert.match(headers.Authorization, /^AWS4-HMAC-SHA256 Credential=staging-access-key\//);
     assert.match(headers.Authorization, /Signature=[a-f0-9]{64}$/);
     assert.equal(Buffer.from(requestInit?.body as Uint8Array).compare(samplePng), 0);
   } finally {
