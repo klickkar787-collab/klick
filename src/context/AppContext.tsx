@@ -7,6 +7,7 @@ import {
   Booking,
   BookingStatus,
   BookingSiteVisitProposal,
+  BookingSiteVisitPhoto,
   BookingType,
   Quotation,
   GSTInvoice,
@@ -208,6 +209,7 @@ interface AppContextType {
   ) => Booking;
   updateBookingStatus: (id: string, status: BookingStatus, notes?: string, progress?: number) => Promise<void>;
   proposeBookingSiteVisit: (bookingId: string, proposal: { visitDate: string; timeSlot: string; notes?: string }) => Promise<void>;
+  uploadBookingSiteVisitPhoto: (bookingId: string, file: File, caption?: string) => Promise<void>;
   reviewBookingSiteVisitProposal: (bookingId: string, decision: 'confirmed' | 'declined', notes?: string) => Promise<void>;
   assignProviderToBooking: (bookingId: string, providerId: string) => Promise<void>;
 
@@ -629,6 +631,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               && !Array.isArray(metadata.partnerSiteVisitProposal)
               ? { siteVisitProposal: metadata.partnerSiteVisitProposal as BookingSiteVisitProposal }
               : {}),
+            ...(Array.isArray(metadata.siteVisitPhotos) ? {
+              siteVisitPhotos: metadata.siteVisitPhotos.filter((photo: any) =>
+                photo && typeof photo === 'object' && /^[0-9a-f-]{36}$/i.test(String(photo.id || ''))
+                && ['image/jpeg', 'image/png', 'image/webp'].includes(String(photo.contentType))
+                && Number.isInteger(Number(photo.size)) && Number(photo.size) > 0 && Number(photo.size) <= 5 * 1024 * 1024
+                && typeof photo.uploadedAt === 'string' && typeof photo.uploadedBy === 'string'
+              ).map((photo: any) => ({
+                id: String(photo.id),
+                contentType: photo.contentType as BookingSiteVisitPhoto['contentType'],
+                size: Number(photo.size),
+                caption: typeof photo.caption === 'string' ? photo.caption : '',
+                uploadedAt: String(photo.uploadedAt),
+                uploadedBy: String(photo.uploadedBy),
+              })),
+            } : {}),
             paymentStatus: mapPaymentStatus(row.payment_status),
             paidAmount: Number(row.paid_amount || 0), termsAccepted: false,
           };
@@ -1739,6 +1756,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       : booking));
   };
 
+  const uploadBookingSiteVisitPhoto = async (
+    bookingId: string,
+    file: File,
+    caption = '',
+  ): Promise<void> => {
+    if (!bookings.some((booking) => booking.id === bookingId)) {
+      throw new Error('The assigned work order could not be found. Refresh and try again.');
+    }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bookingId)) {
+      throw new Error('Photo evidence uploads are available for saved bookings only.');
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      throw new Error('Choose a JPG, PNG, or WebP photo.');
+    }
+    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      throw new Error('Site visit photos must be 5 MB or smaller.');
+    }
+    if (caption.length > 240) throw new Error('Photo captions must be 240 characters or fewer.');
+
+    const response = await fetch(`/api/workflows/bookings/${encodeURIComponent(bookingId)}/site-visit-photos`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': file.type,
+        'X-Photo-Caption': caption,
+      },
+      body: file,
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.success || !payload?.photo) {
+      throw new Error(payload?.error || 'Unable to upload the site visit photo.');
+    }
+    const uploadedPhoto = payload.photo as BookingSiteVisitPhoto;
+    setBookings((previous) => previous.map((booking) => booking.id === bookingId
+      ? { ...booking, siteVisitPhotos: [...(booking.siteVisitPhotos || []), uploadedPhoto] }
+      : booking));
+  };
+
   const reviewBookingSiteVisitProposal = async (
     bookingId: string,
     decision: 'confirmed' | 'declined',
@@ -2623,6 +2678,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addBooking,
         updateBookingStatus,
         proposeBookingSiteVisit,
+        uploadBookingSiteVisitPhoto,
         reviewBookingSiteVisitProposal,
         assignProviderToBooking,
         addQuotation,
