@@ -416,6 +416,7 @@ export const AdminDashboard: React.FC = () => {
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserPass, setNewUserPass] = useState('');
   const [newUserRole, setNewUserRole] = useState<UserRole>('provider');
+  const [newUserPartnerType, setNewUserPartnerType] = useState<NonNullable<UserAccount['partnerType']>>('vendor');
   const [newUserPhone, setNewUserPhone] = useState('+91 ');
   const [newUserCompany, setNewUserCompany] = useState('');
   const [resetPassModalUser, setResetPassModalUser] = useState<UserAccount | null>(null);
@@ -955,6 +956,7 @@ export const AdminDashboard: React.FC = () => {
     setNewUserEmail('');
     setNewUserPass('');
     setNewUserRole('provider');
+    setNewUserPartnerType('vendor');
     setNewUserPhone('+91 ');
     setNewUserCompany('');
   };
@@ -971,6 +973,7 @@ export const AdminDashboard: React.FC = () => {
         email: newUserEmail.toLowerCase().trim(),
         password: newUserPass,
         role: newUserRole,
+        ...(newUserRole === 'provider' ? { partnerType: newUserPartnerType } : {}),
         phone: newUserPhone,
         companyName: newUserCompany,
         status: 'Active',
@@ -2930,6 +2933,7 @@ export const AdminDashboard: React.FC = () => {
                         }`}
                       >
                         {u.role === 'provider' ? 'KlickKar Partner' : u.role}
+                        {u.role === 'provider' && <span className="ml-1 text-[10px] font-semibold normal-case text-slate-500">· {u.partnerType === 'field_sales' ? 'Field Sales' : u.partnerType === 'technician' ? 'Technician' : 'Vendor'}</span>}
                       </span>
                     </td>
                     <td className="p-3">
@@ -3456,6 +3460,22 @@ export const AdminDashboard: React.FC = () => {
                   <option value="customer">Customer</option>
                 </select>
               </div>
+
+              {newUserRole === 'provider' && (
+                <div>
+                  <label className="block font-bold text-slate-700 uppercase mb-1">Partner Type *</label>
+                  <select
+                    value={newUserPartnerType}
+                    onChange={(e) => setNewUserPartnerType(e.target.value as NonNullable<UserAccount['partnerType']>)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold"
+                  >
+                    <option value="vendor">Vendor</option>
+                    <option value="technician">Technician</option>
+                    <option value="field_sales">Field Sales</option>
+                  </select>
+                  <p className="mt-1 text-[11px] text-slate-500">All three use the same KlickKar Partner login. This type identifies the partner's work function.</p>
+                </div>
+              )}
 
               <div>
                 <label className="block font-bold text-slate-700 uppercase mb-1">Full Name *</label>
