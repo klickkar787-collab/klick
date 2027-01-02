@@ -64,7 +64,7 @@ test('customer and provider portals expose the shared authenticated profile edit
   assert.ok(profile.includes('updateOwnProfile({'));
   assert.ok(profile.includes('avatarPreset'));
   assert.ok(profile.includes('Choose an avatar style'));
-  assert.ok(profile.includes('max-h-[min(62dvh,26rem)]'));
+  assert.ok(profile.includes('max-h-[min(74dvh,38rem)]'));
   assert.ok(profile.includes('max-w-sm'));
   assert.ok(profile.includes('space-y-2 overflow-y-auto overscroll-contain'));
   assert.ok(profile.includes('h-9 w-9 rounded-full object-cover'));
