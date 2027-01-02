@@ -163,6 +163,27 @@ export async function cashfreeFetch(config: { appId: string; secretKey: string; 
   return payload;
 }
 
+
+export function isVerifiedCashfreePaymentForOrder(
+  payment: Record<string, unknown>,
+  orderId: string,
+  cfPaymentId: string,
+  expectedAmount: unknown,
+): boolean {
+  const paymentAmount = Number(payment.payment_amount);
+  const orderAmount = Number(payment.order_amount);
+  const expected = Number(expectedAmount);
+  return /^\\d{1,20}$/.test(cfPaymentId)
+    && payment.cf_payment_id === cfPaymentId
+    && payment.order_id === orderId
+    && payment.payment_status === 'SUCCESS'
+    && payment.payment_currency === 'INR'
+    && payment.order_currency === 'INR'
+    && Number.isFinite(expected) && expected > 0
+    && Number.isFinite(paymentAmount) && Math.round(paymentAmount * 100) === Math.round(expected * 100)
+    && Number.isFinite(orderAmount) && Math.round(orderAmount * 100) === Math.round(expected * 100);
+}
+
 async function settleVerifiedCashfreePayment(pool: Pool, orderId: string, verifiedOrder: Record<string, unknown>, cfPaymentId?: string, existingClient?: PoolClient) {
   if (verifiedOrder.order_id !== orderId || verifiedOrder.order_status !== 'PAID'
     || verifiedOrder.order_currency !== 'INR') return { kind: 'not_paid' as const };
@@ -612,10 +633,21 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     const cfPaymentId = payload?.data?.payment?.cf_payment_id;
     if (typeof orderId !== 'string' || !/^kk_\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).end();
     if (paymentStatus !== 'SUCCESS') return res.status(200).json({ received: true });
+    if (typeof cfPaymentId !== 'string' || !/^\\d{1,20}$/.test(cfPaymentId)) {
+      return res.status(409).json({ received: false });
+    }
     try {
       const verifiedOrder = await cashfreeFetch(config, `/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
-      const result = await settleVerifiedCashfreePayment(pool, orderId, verifiedOrder,
-        typeof cfPaymentId === 'string' ? cfPaymentId : undefined);
+      const verifiedPayment = await cashfreeFetch(
+        config,
+        `/orders/${encodeURIComponent(orderId)}/payments/${encodeURIComponent(cfPaymentId)}`,
+        { method: 'GET' },
+      );
+      if (!isVerifiedCashfreePaymentForOrder(verifiedPayment, orderId, cfPaymentId, verifiedOrder.order_amount)) {
+        console.error('Cashfree webhook payment ID did not match verified order details.');
+        return res.status(409).json({ received: false });
+      }
+      const result = await settleVerifiedCashfreePayment(pool, orderId, verifiedOrder, cfPaymentId);
       if (cashfreeWebhookShouldRetrySettlement(result.kind)) {
         console.error('Cashfree webhook could not settle verified order:', result.kind);
         return res.status(409).json({ received: false });
