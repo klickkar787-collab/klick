@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Booking, BookingStatus, QuotationItem } from '../../types';
 import { GST_STATE_CODES } from '../../data/companyDetails';
@@ -92,6 +92,55 @@ export const ProviderPortal: React.FC = () => {
   const vendorId = currentUser?.role === 'provider' ? currentUser.id : demoProviderId;
   const matchedProvider = providers.find((p) => p.id === vendorId || p.email === currentUser?.email)
     || (import.meta.env.DEV && currentUser?.role === 'admin' ? providers[0] : undefined);
+
+  type AssignedLead = {
+    id: string;
+    name: string;
+    phone: string;
+    service_required: string;
+    location: string;
+    budget: string | null;
+    status: string;
+    source: string;
+    created_at: string;
+    updated_at: string;
+  };
+  const [assignedLeads, setAssignedLeads] = useState<AssignedLead[]>([]);
+  const [assignedLeadsLoading, setAssignedLeadsLoading] = useState(false);
+  const [assignedLeadsError, setAssignedLeadsError] = useState('');
+
+  useEffect(() => {
+    if (currentUser?.role !== 'provider') {
+      setAssignedLeads([]);
+      setAssignedLeadsError('');
+      setAssignedLeadsLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setAssignedLeadsLoading(true);
+    setAssignedLeadsError('');
+    fetch('/api/properties/enquiries/assigned', {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || 'Unable to load assigned leads.');
+        return payload as { leads?: AssignedLead[] };
+      })
+      .then((payload) => setAssignedLeads(Array.isArray(payload.leads) ? payload.leads : []))
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name === 'AbortError') return;
+        setAssignedLeadsError(error instanceof Error ? error.message : 'Unable to load assigned leads.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAssignedLeadsLoading(false);
+      });
+    return () => controller.abort();
+  }, [currentUser?.id, currentUser?.role]);
 
   const [activeJobFilter, setActiveJobFilter] = useState<'all' | 'assigned' | 'completed'>('assigned');
   const [selectedBookingForQuote, setSelectedBookingForQuote] = useState<Booking | null>(null);
@@ -347,6 +396,45 @@ export const ProviderPortal: React.FC = () => {
       <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
         <strong>Partner earnings & payouts:</strong> The figure above is the sum of booking budget estimates for completed jobs; it is not verified project revenue, commission or payable earnings. Commission rates and payout balances will appear only after the verified partner payout workflow is enabled.
       </div>
+
+      {/* Leads assigned by Admin are separate from converted booking work orders. */}
+      {currentUser.role === 'provider' && (
+        <section className="mb-8 rounded-2xl border border-amber-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-lg font-black text-slate-900">My Assigned Leads</h2>
+              <p className="mt-1 text-xs text-slate-500">New customer enquiries assigned to your KlickKar Partner account. These are not bookings until Admin converts them.</p>
+            </div>
+            <span className="w-fit rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">{assignedLeads.length} Leads</span>
+          </div>
+
+          {assignedLeadsLoading ? (
+            <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600" role="status">Loading your assigned leads…</p>
+          ) : assignedLeadsError ? (
+            <p className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">{assignedLeadsError}</p>
+          ) : assignedLeads.length === 0 ? (
+            <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Abhi aapko koi new lead assign nahi hui hai. Admin ke assign karte hi yahan dikh jayegi.</p>
+          ) : (
+            <div className="mt-4 grid gap-3 lg:grid-cols-2">
+              {assignedLeads.map((lead) => (
+                <article key={lead.id} className="rounded-xl border border-slate-200 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <h3 className="font-bold text-slate-900">{lead.name}</h3>
+                    <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-800">{lead.status || 'New'}</span>
+                  </div>
+                  <p className="mt-2 text-sm font-semibold text-slate-800">{lead.service_required}</p>
+                  <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
+                    <p className="flex items-start gap-2"><MapPin className="h-4 w-4 shrink-0 text-amber-700" />{lead.location}</p>
+                    <p className="flex items-start gap-2"><User className="h-4 w-4 shrink-0 text-amber-700" />{lead.phone}</p>
+                    <p><strong>Budget:</strong> {lead.budget || 'Not provided'}</p>
+                    <p><strong>Received:</strong> {lead.created_at ? new Date(lead.created_at).toLocaleString('en-IN') : 'Not available'}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Navigation Filter */}
       <div className="flex items-center gap-2 mb-6 bg-slate-100 p-1.5 rounded-xl border border-slate-200 w-fit">
