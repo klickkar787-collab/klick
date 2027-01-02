@@ -411,8 +411,21 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
       // Never accept a provider/user ID from query parameters for this endpoint.
       const result = await pool.query(
         `SELECT l.id, l.name, l.phone, l.service_required, l.location, l.budget,
-                l.status, l.source, l.created_at, l.updated_at
+                l.status, l.source, l.created_at, l.updated_at,
+                COALESCE(assignment.created_at, l.updated_at) AS assigned_at,
+                assigner.full_name AS assigned_by_name
          FROM leads l
+         LEFT JOIN LATERAL (
+           SELECT al.actor_user_id, al.created_at
+           FROM audit_log al
+           WHERE al.entity_type = 'lead'
+             AND al.entity_id = l.id::text
+             AND al.action = 'property_lead.assigned'
+             AND al.metadata->>'assignedTo' = $1
+           ORDER BY al.created_at DESC
+           LIMIT 1
+         ) assignment ON true
+         LEFT JOIN user_accounts assigner ON assigner.id = assignment.actor_user_id
          WHERE l.assigned_to = $1
            AND l.source IN ('property_marketplace', 'ai_chat', 'contact_form')
          ORDER BY l.created_at DESC, l.id DESC
