@@ -1,0 +1,173 @@
+import { createHash, createHmac } from 'node:crypto';
+
+export const PROFILE_AVATAR_MAX_BYTES = 5 * 1024 * 1024;
+export const PROFILE_AVATAR_CONTENT_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
+export interface StoredProfileAvatar {
+  contentType: string;
+  bytes: Buffer;
+}
+
+export interface ProfileAvatarStorage {
+  put(userId: string, contentType: string, bytes: Buffer): Promise<void>;
+  get(userId: string): Promise<StoredProfileAvatar | null>;
+}
+
+type StorageConfig = {
+  accessKey: string;
+  secretKey: string;
+  endpoint: URL;
+  region: string;
+  bucket: string;
+};
+
+function getStorageConfig(): StorageConfig | null {
+  const accessKey = process.env.AWS_ACCESS_KEY_ID?.trim();
+  const secretKey = process.env.AWS_SECRET_ACCESS_KEY?.trim();
+  const endpointValue = process.env.AWS_ENDPOINT_URL_S3?.trim();
+  const region = process.env.AWS_REGION?.trim();
+  const bucket = process.env.NEON_STORAGE_BUCKET?.trim();
+
+  if (!accessKey || !secretKey || !endpointValue || !region || !bucket) return null;
+
+  const endpoint = new URL(endpointValue);
+  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new Error('Profile avatar storage endpoint is invalid.');
+  }
+
+  return { accessKey, secretKey, endpoint, region, bucket };
+}
+
+function sha256(value: Buffer | string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function hmac(key: Buffer | string, value: string): Buffer {
+  return createHmac('sha256', key).update(value).digest();
+}
+
+function awsEncodeSegment(value: string): string {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (character) =>
+    `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+function getObjectPath(config: StorageConfig, userId: string): string {
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) {
+    throw new Error('Profile avatar account identifier is invalid.');
+  }
+  const prefix = config.endpoint.pathname.replace(/\/+$/, '');
+  return `${prefix}/${awsEncodeSegment(config.bucket)}/profile-avatars/${awsEncodeSegment(userId)}/profile`;
+}
+
+function signRequest(
+  config: StorageConfig,
+  method: 'GET' | 'PUT',
+  objectPath: string,
+  payloadHash: string,
+  contentType?: string,
+): { url: string; headers: Record<string, string> } {
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const scope = `${dateStamp}/${config.region}/s3/aws4_request`;
+
+  const headerValues: Record<string, string> = {
+    host: config.endpoint.host,
+    'x-amz-content-sha256': payloadHash,
+    'x-amz-date': amzDate,
+  };
+  if (contentType) headerValues['content-type'] = contentType;
+
+  const headerNames = Object.keys(headerValues).sort();
+  const signedHeaders = headerNames.join(';');
+  const canonicalHeaders = headerNames
+    .map((name) => `${name}:${headerValues[name].trim().replace(/\s+/g, ' ')}\n`)
+    .join('');
+  const canonicalRequest = [
+    method,
+    objectPath,
+    '',
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join('\n');
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    scope,
+    sha256(canonicalRequest),
+  ].join('\n');
+
+  const dateKey = hmac(`AWS4${config.secretKey}`, dateStamp);
+  const regionKey = hmac(dateKey, config.region);
+  const serviceKey = hmac(regionKey, 's3');
+  const signingKey = hmac(serviceKey, 'aws4_request');
+  const signature = createHmac('sha256', signingKey).update(stringToSign).digest('hex');
+  const authorization = `AWS4-HMAC-SHA256 Credential=${config.accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+  return {
+    url: `${config.endpoint.origin}${objectPath}`,
+    headers: {
+      ...(contentType ? { 'content-type': contentType } : {}),
+      'x-amz-content-sha256': payloadHash,
+      'x-amz-date': amzDate,
+      Authorization: authorization,
+    },
+  };
+}
+
+async function sendStorageRequest(
+  method: 'GET' | 'PUT',
+  userId: string,
+  body?: Buffer,
+  contentType?: string,
+): Promise<Response | null> {
+  const config = getStorageConfig();
+  if (!config) {
+    if (method === 'GET') return null;
+    throw new Error('Profile avatar storage is not configured.');
+  }
+
+  const payloadHash = method === 'GET' ? 'UNSIGNED-PAYLOAD' : sha256(body || Buffer.alloc(0));
+  const objectPath = getObjectPath(config, userId);
+  const signed = signRequest(config, method, objectPath, payloadHash, contentType);
+
+  return fetch(signed.url, {
+    method,
+    headers: signed.headers,
+    ...(method === 'PUT' ? { body: body || Buffer.alloc(0) } : {}),
+    redirect: 'error',
+    signal: AbortSignal.timeout(15_000),
+  });
+}
+
+export const profileAvatarStorage: ProfileAvatarStorage = {
+  async put(userId, contentType, bytes) {
+    if (!PROFILE_AVATAR_CONTENT_TYPES.has(contentType)) {
+      throw new Error('Profile photos must be JPG, PNG, or WebP images.');
+    }
+    const response = await sendStorageRequest('PUT', userId, bytes, contentType);
+    if (!response?.ok) {
+      throw new Error(`Profile avatar storage rejected the upload (HTTP ${response?.status ?? 'unavailable'}).`);
+    }
+  },
+
+  async get(userId) {
+    const response = await sendStorageRequest('GET', userId);
+    if (!response || response.status === 404) return null;
+    if (!response.ok) {
+      throw new Error(`Profile avatar storage could not read the image (HTTP ${response.status}).`);
+    }
+
+    const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() || '';
+    if (!PROFILE_AVATAR_CONTENT_TYPES.has(contentType)) return null;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (!bytes.length || bytes.length > PROFILE_AVATAR_MAX_BYTES) return null;
+    return { contentType, bytes };
+  },
+};
