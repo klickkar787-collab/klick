@@ -56,8 +56,8 @@ test('compact site search is capped in width on desktop and mobile', async () =>
   assert.ok(searchLayout.includes('h-4 w-4 shrink-0'));
   assert.ok(!searchLayout.includes('md:flex-1'));
   assert.ok(!searchLayout.includes('lg:min-w-[420px]'));
-  assert.ok(source.includes('flex min-h-14 flex-wrap items-center justify-between gap-1.5 py-1'));
-  assert.ok(source.includes('className="h-[38px] w-auto max-w-[176px] object-contain object-left"'));
+  assert.ok(source.includes('flex min-h-[54px] flex-wrap items-center justify-between gap-1.5 py-1 sm:min-h-[78px]'));
+  assert.ok(source.includes('h-[45px] w-[160px] max-w-[160px] object-contain object-left sm:h-[70px] sm:w-[250px] sm:max-w-[250px]'));
 });
 
 test('mobile drawer manages keyboard focus and removes closed navigation from the tab order', async () => {
