@@ -486,3 +486,25 @@
 .kk-booking-dialog form input:-webkit-autofill:focus {
   -webkit-text-fill-color: #0f172a;
 }
+
+
+/* Profile Settings: make saved account details clearly readable on the white dialog. */
+.kk-profile-settings-dialog label,
+.kk-profile-settings-dialog legend {
+  color: #1e293b !important;
+}
+.kk-profile-settings-dialog input {
+  color: #0f172a !important;
+  background-color: #fff;
+  font-weight: 500;
+}
+.kk-profile-settings-dialog input::placeholder {
+  color: #475569 !important;
+  opacity: 1;
+}
+.kk-profile-settings-dialog input[readonly],
+.kk-profile-settings-dialog input[aria-readonly="true"] {
+  color: #1e293b !important;
+  background-color: #f1f5f9 !important;
+  -webkit-text-fill-color: #1e293b;
+}
