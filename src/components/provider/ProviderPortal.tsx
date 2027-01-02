@@ -564,7 +564,7 @@ export const ProviderPortal: React.FC = () => {
                   >
                     <span>Update Status & Progress</span>
                   </button>
-                  {!['Completed', 'Cancelled', 'Rejected'].includes(b.status) && (
+                  {!['Completed', 'Cancelled', 'Rejected'].includes(b.status) && b.siteVisitProposal?.status !== 'confirmed' && (
                     <button
                       type="button"
                       onClick={() => openSiteVisitProposal(b)}
