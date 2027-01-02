@@ -1410,6 +1410,7 @@ test('admin user list serializes only allowlisted public account fields', async 
     status: 'active',
     created_at: new Date('2026-12-17T00:00:00.000Z'),
     last_login_at: new Date('2026-12-19T10:30:00.000Z'),
+    partner_type: 'field_sales',
     password_hash: 'list-password-hash-must-not-leak',
     passwordHash: 'camel-password-hash-must-not-leak',
     session_token: 'session-token-must-not-leak',
@@ -1447,6 +1448,7 @@ test('admin user list serializes only allowlisted public account fields', async 
         phone: '+919876543210',
         companyName: 'Example Services',
         role: 'provider',
+        partnerType: 'field_sales',
         status: 'Active',
         createdAt: '2026-12-17',
         lastLogin: '2026-12-19T10:30:00.000Z',
@@ -1460,7 +1462,7 @@ test('admin user list serializes only allowlisted public account fields', async 
       'camel-session-token-must-not-leak',
     ]) assert.equal(body.includes(secret), false, `Admin user list must not expose ${secret}`);
     assert.match(statements.find((sql) => sql.includes('FROM user_accounts')) || '',
-      /SELECT id, email, full_name, phone, company_name, role, status, created_at, last_login_at/i);
+      /SELECT u\\.id, u\\.email, u\\.full_name, u\\.phone, u\\.company_name, u\\.role, u\\.status, u\\.created_at, u\\.last_login_at/i);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
