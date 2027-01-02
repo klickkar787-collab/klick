@@ -334,6 +334,7 @@ export interface UserAccount {
   phone: string;
   companyName?: string;
   avatarPreset?: ProfileAvatarPreset;
+  avatarUrl?: string;
   gstin?: string;
   address?: string;
   status: 'Active' | 'Suspended' | 'Pending' | 'Disabled';
