@@ -6,6 +6,7 @@ import {
   UserRole,
   Booking,
   BookingStatus,
+  BookingSiteVisitProposal,
   BookingType,
   Quotation,
   GSTInvoice,
@@ -206,6 +207,8 @@ interface AppContextType {
     }
   ) => Booking;
   updateBookingStatus: (id: string, status: BookingStatus, notes?: string, progress?: number) => Promise<void>;
+  proposeBookingSiteVisit: (bookingId: string, proposal: { visitDate: string; timeSlot: string; notes?: string }) => Promise<void>;
+  reviewBookingSiteVisitProposal: (bookingId: string, decision: 'confirmed' | 'declined', notes?: string) => Promise<void>;
   assignProviderToBooking: (bookingId: string, providerId: string) => Promise<void>;
 
   addQuotation: (quotation: Omit<Quotation, 'id' | 'quotationNumber' | 'date'>) => Promise<Quotation>;
@@ -621,7 +624,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             assignedProviderId: row.assigned_provider_id || undefined,
             assignedProviderName: row.assigned_provider_name || undefined,
             statusNotes: String(metadata.statusNotes || ''),
-            progressPercentage: Number(metadata.progressPercentage || 0), paymentStatus: mapPaymentStatus(row.payment_status),
+            progressPercentage: Number(metadata.progressPercentage || 0),
+            ...(metadata.partnerSiteVisitProposal && typeof metadata.partnerSiteVisitProposal === 'object'
+              && !Array.isArray(metadata.partnerSiteVisitProposal)
+              ? { siteVisitProposal: metadata.partnerSiteVisitProposal as BookingSiteVisitProposal }
+              : {}),
+            paymentStatus: mapPaymentStatus(row.payment_status),
             paidAmount: Number(row.paid_amount || 0), termsAccepted: false,
           };
         });
@@ -1697,6 +1705,77 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } : booking));
   };
 
+  const proposeBookingSiteVisit = async (
+    bookingId: string,
+    proposalInput: { visitDate: string; timeSlot: string; notes?: string },
+  ): Promise<void> => {
+    if (!bookings.some((booking) => booking.id === bookingId)) {
+      throw new Error('The assigned work order could not be found. Refresh and try again.');
+    }
+    let proposal: BookingSiteVisitProposal;
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bookingId)) {
+      const response = await fetch(`/api/workflows/bookings/${encodeURIComponent(bookingId)}/site-visit-proposal`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(proposalInput),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.success || !payload?.proposal) {
+        throw new Error(payload?.error || 'Unable to submit the site visit proposal.');
+      }
+      proposal = payload.proposal as BookingSiteVisitProposal;
+    } else {
+      proposal = {
+        ...proposalInput,
+        notes: proposalInput.notes?.trim() || '',
+        status: 'pending',
+        requestedAt: new Date().toISOString(),
+        requestedBy: currentUser?.id || '',
+      };
+    }
+    setBookings((previous) => previous.map((booking) => booking.id === bookingId
+      ? { ...booking, siteVisitProposal: proposal }
+      : booking));
+  };
+
+  const reviewBookingSiteVisitProposal = async (
+    bookingId: string,
+    decision: 'confirmed' | 'declined',
+    notes = '',
+  ): Promise<void> => {
+    if (!bookings.some((booking) => booking.id === bookingId)) {
+      throw new Error('The booking could not be found. Refresh and try again.');
+    }
+    let proposal: BookingSiteVisitProposal;
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(bookingId)) {
+      const response = await fetch(`/api/workflows/bookings/${encodeURIComponent(bookingId)}/site-visit-proposal/review`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision, notes }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.success || !payload?.proposal) {
+        throw new Error(payload?.error || 'Unable to review the site visit proposal.');
+      }
+      proposal = payload.proposal as BookingSiteVisitProposal;
+    } else {
+      const current = bookings.find((booking) => booking.id === bookingId)?.siteVisitProposal;
+      if (!current || current.status !== 'pending') throw new Error('There is no pending site visit proposal to review.');
+      proposal = {
+        ...current,
+        status: decision,
+        reviewedAt: new Date().toISOString(),
+        reviewedBy: currentUser?.id || '',
+        reviewNotes: notes,
+      };
+    }
+    setBookings((previous) => previous.map((booking) => booking.id === bookingId
+      ? { ...booking, siteVisitProposal: proposal }
+      : booking));
+  };
+
   const assignProviderToBooking = async (bookingId: string, providerId: string): Promise<void> => {
     if (!bookingId.trim()) throw new Error('Select a valid booking before changing its provider assignment.');
     const provider = providerId ? resolveAssignableProvider(providerId, providers, users) : undefined;
@@ -2543,6 +2622,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         openLegalModal,
         addBooking,
         updateBookingStatus,
+        proposeBookingSiteVisit,
+        reviewBookingSiteVisitProposal,
         assignProviderToBooking,
         addQuotation,
         approveQuotation,
