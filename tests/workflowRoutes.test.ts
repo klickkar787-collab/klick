@@ -2420,3 +2420,249 @@ test('Admin and customer roles cannot submit a Partner site visit proposal', asy
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test('only the assigned Partner can upload validated private site visit evidence', async () => {
+  const providerUserId = '523e4567-e89b-42d3-a456-426614174014';
+  const providerProfileId = '823e4567-e89b-42d3-a456-426614174015';
+  const bookingId = '723e4567-e89b-42d3-a456-426614174016';
+  const photoBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+  const providerRow = {
+    id: providerUserId, email: 'provider@example.test', full_name: 'Test Partner',
+    phone: '+919876543210', company_name: null, role: 'provider', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const statements: Array<{ sql: string; values?: unknown[] }> = [];
+  const bookingRow = {
+    id: bookingId, status: 'In Progress', assigned_provider_id: providerProfileId,
+    metadata: { existingFlag: 'preserve-this' },
+  };
+  let stored: { bookingId: string; photoId: string; contentType: string; bytes: Buffer } | null = null;
+  let deleted = false;
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('SELECT id, status, assigned_provider_id, metadata')) return { rows: [bookingRow], rowCount: 1 };
+      if (sql.includes('SELECT user_id FROM service_providers')) return { rows: [{ user_id: providerUserId }], rowCount: 1 };
+      if (sql.includes('SELECT id FROM user_accounts')) return { rows: [{ id: providerUserId }], rowCount: 1 };
+      if (sql.includes('SELECT id,display_name,user_id FROM service_providers')) {
+        return { rows: [{ id: providerProfileId, display_name: 'Test Partner', user_id: providerUserId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [providerRow], rowCount: 1 };
+      if (sql.includes('INSERT INTO rate_limit_counters')) return { rows: [{ hit_count: 1 }], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    },
+    connect: async () => client,
+  } as unknown as Pool;
+  const photoStorage = {
+    put: async (targetBookingId: string, photoId: string, contentType: string, bytes: Buffer) => {
+      stored = { bookingId: targetBookingId, photoId, contentType, bytes };
+    },
+    get: async () => null,
+    delete: async () => { deleted = true; },
+  };
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool, photoStorage));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/bookings/${bookingId}/site-visit-photos`, {
+      method: 'POST',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'image/png',
+        'X-Photo-Caption': 'Site measurement',
+      },
+      body: new Uint8Array(photoBytes),
+    });
+    assert.equal(response.status, 201);
+    const payload = await response.json();
+    assert.equal(payload.photo.contentType, 'image/png');
+    assert.equal(payload.photo.caption, 'Site measurement');
+    assert.equal(payload.photo.uploadedBy, providerUserId);
+    assert.equal(payload.photo.size, photoBytes.length);
+    assert.ok(stored);
+    assert.equal(stored?.bookingId, bookingId);
+    assert.equal(stored?.contentType, 'image/png');
+    assert.deepEqual(stored?.bytes, photoBytes);
+    assert.equal(deleted, false);
+    const update = statements.find((item) => item.sql.includes('UPDATE bookings SET metadata'));
+    assert.ok(update);
+    const metadata = JSON.parse(String(update.values?.[1]));
+    assert.equal(metadata.existingFlag, 'preserve-this');
+    assert.equal(metadata.siteVisitPhotos.length, 1);
+    assert.equal(metadata.siteVisitPhotos[0].id, payload.photo.id);
+    assert.ok(statements.some((item) => item.sql.includes("'booking.site_visit_photo_uploaded'")));
+    assert.ok(statements.some((item) => item.sql === 'COMMIT'));
+    assert.equal(statements.some((item) => item.sql.includes('UPDATE bookings SET status=')), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('photo upload blocks an unassigned Partner before writing to private storage', async () => {
+  const providerUserId = '523e4567-e89b-42d3-a456-426614174024';
+  const providerRow = {
+    id: providerUserId, email: 'provider@example.test', full_name: 'Other Partner',
+    phone: null, company_name: null, role: 'provider', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  let storageWrites = 0;
+  let connectCalls = 0;
+  const client = {
+    query: async (sql: string) => sql.includes('SELECT id, status, assigned_provider_id, metadata')
+      ? { rows: [{ id: '723e4567-e89b-42d3-a456-426614174016', status: 'In Progress', assigned_provider_id: '823e4567-e89b-42d3-a456-426614174015', metadata: {} }], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [providerRow], rowCount: 1 };
+      if (sql.includes('INSERT INTO rate_limit_counters')) return { rows: [{ hit_count: 1 }], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    },
+    connect: async () => { connectCalls += 1; return client; },
+  } as unknown as Pool;
+  const photoStorage = {
+    put: async () => { storageWrites += 1; },
+    get: async () => null,
+    delete: async () => undefined,
+  };
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool, photoStorage));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/bookings/723e4567-e89b-42d3-a456-426614174016/site-visit-photos`, {
+      method: 'POST',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'image/png',
+      },
+      body: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
+    });
+    assert.equal(response.status, 403);
+    assert.equal(storageWrites, 0);
+    assert.equal(connectCalls, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('customer can read only site visit photos for their own booking through a private no-store route', async () => {
+  const customerId = '523e4567-e89b-42d3-a456-426614174034';
+  const bookingId = '723e4567-e89b-42d3-a456-426614174036';
+  const photoId = '923e4567-e89b-42d3-a456-426614174038';
+  const imageBytes = Buffer.from([0xff, 0xd8, 0xff, 0x00]);
+  const customerRow = {
+    id: customerId, email: 'customer@example.test', full_name: 'Test Customer',
+    phone: null, company_name: null, role: 'customer', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const metadata = {
+    siteVisitPhotos: [{
+      id: photoId, contentType: 'image/jpeg', size: imageBytes.length,
+      caption: 'Installed frame', uploadedAt: '2027-01-02T10:00:00.000Z', uploadedBy: '523e4567-e89b-42d3-a456-426614174044',
+    }],
+  };
+  let reads = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [customerRow], rowCount: 1 };
+      if (sql.includes('FROM bookings b')) return {
+        rows: [{ id: bookingId, customer_user_id: customerId, assigned_provider_id: null, metadata, provider_owns_booking: false }],
+        rowCount: 1,
+      };
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const photoStorage = {
+    put: async () => undefined,
+    get: async (targetBookingId: string, targetPhotoId: string) => {
+      reads += 1;
+      assert.equal(targetBookingId, bookingId);
+      assert.equal(targetPhotoId, photoId);
+      return { contentType: 'image/jpeg', bytes: imageBytes };
+    },
+    delete: async () => undefined,
+  };
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool, photoStorage));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/workflows/bookings/${bookingId}/site-visit-photos/${photoId}`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store, max-age=0');
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(response.headers.get('content-type'), 'image/jpeg');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), imageBytes);
+    assert.equal(reads, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('site visit photo reads return not found to users who do not own the booking', async () => {
+  const providerId = '523e4567-e89b-42d3-a456-426614174054';
+  const providerRow = {
+    id: providerId, email: 'other@example.test', full_name: 'Other Partner',
+    phone: null, company_name: null, role: 'provider', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  let reads = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [providerRow], rowCount: 1 };
+      if (sql.includes('FROM bookings b')) return {
+        rows: [{
+          id: '723e4567-e89b-42d3-a456-426614174056',
+          customer_user_id: '523e4567-e89b-42d3-a456-426614174064',
+          assigned_provider_id: '823e4567-e89b-42d3-a456-426614174065',
+          metadata: { siteVisitPhotos: [{ id: '923e4567-e89b-42d3-a456-426614174066', contentType: 'image/png', size: 10 }] },
+          provider_owns_booking: false,
+        }],
+        rowCount: 1,
+      };
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const photoStorage = {
+    put: async () => undefined,
+    get: async () => { reads += 1; return null; },
+    delete: async () => undefined,
+  };
+  const app = express();
+  app.use('/api/workflows', createWorkflowRouter(pool, photoStorage));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/workflows/bookings/723e4567-e89b-42d3-a456-426614174056/site-visit-photos/923e4567-e89b-42d3-a456-426614174066`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 404);
+    assert.equal(reads, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
