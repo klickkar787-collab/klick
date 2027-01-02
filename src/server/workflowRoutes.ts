@@ -671,7 +671,13 @@ export function createWorkflowRouter(
       if (!PROFILE_AVATAR_CONTENT_TYPES.has(contentType)) {
         return res.status(415).json({ error: 'Choose a JPG, PNG, or WebP image.' });
       }
-      const caption = req.get('x-photo-caption') || '';
+      const encodedCaption = req.get('x-photo-caption') || '';
+      let caption = '';
+      try {
+        caption = decodeURIComponent(encodedCaption);
+      } catch {
+        return res.status(400).json({ error: 'Photo caption encoding is invalid.' });
+      }
       if (caption.length > SITE_VISIT_PHOTO_MAX_CAPTION) {
         return res.status(400).json({ error: 'Photo captions must be 240 characters or fewer.' });
       }
