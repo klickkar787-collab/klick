@@ -290,8 +290,13 @@ test('pending Cashfree checkout metadata never silently starts a duplicate order
   assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'ACTIVE', 'order-1', 'INR', 125.51, 125.50), 'reconcile');
   assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'ACTIVE'), 'reconcile');
   assert.equal(resolvePendingCashfreeOrderAction('order-1', '', 'ACTIVE', 'order-1', 'INR', 125.50, 125.50), 'reconcile');
-  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'EXPIRED'), 'expired');
-  assert.equal(resolvePendingCashfreeOrderAction('order-1', null, 'FAILED'), 'expired');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'EXPIRED'), 'reconcile',
+    'an expired order can still settle during the payment-attempt TTL');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'TERMINATION_REQUESTED'), 'reconcile',
+    'a termination request is not a confirmed terminal state');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', 'session-1', 'TERMINATED'), 'expired');
+  assert.equal(resolvePendingCashfreeOrderAction('order-1', null, 'UNKNOWN_STATUS'), 'reconcile',
+    'unknown gateway states must not unlock another payment attempt');
 });
 
 test('Cashfree checkout is only reported complete after verified settlement', () => {
