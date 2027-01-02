@@ -456,3 +456,33 @@
 @media (min-width: 1280px) {
   .kk-admin-nav-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+
+/* Improve readability of the public quotation form without changing its layout or behavior. */
+.kk-booking-dialog form label {
+  color: #1e293b;
+}
+.kk-booking-dialog form input,
+.kk-booking-dialog form select,
+.kk-booking-dialog form textarea {
+  color: #0f172a;
+  background-color: #fff;
+  font-weight: 500;
+}
+.kk-booking-dialog form input::placeholder,
+.kk-booking-dialog form textarea::placeholder {
+  color: #475569;
+  opacity: 1;
+}
+.kk-booking-dialog form select option {
+  color: #0f172a;
+  background-color: #fff;
+}
+.kk-booking-dialog form .relative > svg {
+  color: #475569;
+}
+.kk-booking-dialog form input:-webkit-autofill,
+.kk-booking-dialog form input:-webkit-autofill:hover,
+.kk-booking-dialog form input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #0f172a;
+}
