@@ -242,6 +242,60 @@ export function createAdminRouter(pool: Pool | null): Router {
     }
   });
 
+  router.patch('/users/:id/partner-type', async (req: Request, res: Response) => {
+    if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+    if (!isSameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    const id = req.params.id;
+    const partnerType = req.body?.partnerType;
+    const allowedPartnerTypes = new Set(['vendor', 'technician', 'field_sales']);
+    if (!validId(id) || !allowedPartnerTypes.has(partnerType)) {
+      return res.status(400).json({ error: 'Choose a valid KlickKar Partner type.' });
+    }
+
+    const client = await pool.connect().catch((error) => {
+      console.error('Partner type update connection failed:', error instanceof Error ? error.name : 'UnknownError');
+      return null;
+    });
+    if (!client) return res.status(503).json({ error: 'Unable to update Partner type.' });
+    try {
+      await client.query('BEGIN');
+      const updated = await client.query(
+        `UPDATE service_providers sp
+         SET profile = COALESCE(sp.profile, '{}'::jsonb) || jsonb_build_object('partnerType', $2),
+             updated_at = now()
+         WHERE sp.user_id = $1
+           AND EXISTS (SELECT 1 FROM user_accounts u WHERE u.id = $1 AND u.role = 'provider')
+         RETURNING sp.user_id`,
+        [id, partnerType],
+      );
+      if (!updated.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'KlickKar Partner account or profile not found.' });
+      }
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'partner.type_changed', 'user', $2, $3::jsonb)`,
+        [res.locals.authUser.id, id, JSON.stringify({ partnerType })],
+      );
+      const result = await client.query<DbUser>(
+        `SELECT u.id, u.email, u.full_name, u.phone, u.company_name, u.role, u.status, u.created_at, u.last_login_at,
+                $2::text AS partner_type
+         FROM user_accounts u
+         WHERE u.id = $1 AND u.role = 'provider'
+         LIMIT 1`,
+        [id, partnerType],
+      );
+      await client.query('COMMIT');
+      return res.json({ user: toPublicUser(result.rows[0]) });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Partner type update failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to update KlickKar Partner type.' });
+    } finally {
+      client.release();
+    }
+  });
+
   router.patch('/users/:id/status', async (req: Request, res: Response) => {
     if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
     if (!isSameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
