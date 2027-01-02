@@ -1,9 +1,15 @@
 import { randomBytes } from 'node:crypto';
-import { Router, Request, Response, NextFunction } from 'express';
+import express, { Router, Request, Response, NextFunction } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { createSessionToken, hashPassword, hashSessionToken, verifyPassword } from './authCrypto.ts';
 import { clearSharedRateLimit, isSharedRateLimited } from './sharedRateLimit.ts';
 import { normalizeIndianMobile } from '../utils/indianMobile.ts';
+import {
+  PROFILE_AVATAR_CONTENT_TYPES,
+  PROFILE_AVATAR_MAX_BYTES,
+  profileAvatarStorage,
+  type ProfileAvatarStorage,
+} from './profileAvatarStorage.ts';
 
 export const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production'
   ? '__Host-klickkar_session'
@@ -33,6 +39,7 @@ type PublicUser = {
   phone: string;
   companyName?: string;
   avatarPreset: 'male' | 'female' | 'neutral';
+  avatarUrl?: string;
   role: UserRow['role'];
   status: 'Active' | 'Suspended' | 'Pending' | 'Disabled';
   createdAt: string;
@@ -53,6 +60,7 @@ function toPublicUser(row: SessionUserRow): PublicUser {
     phone: row.phone || '',
     ...(row.company_name ? { companyName: row.company_name } : {}),
     avatarPreset: VALID_AVATAR_PRESETS.has(row.avatar_preset || '') ? row.avatar_preset as PublicUser['avatarPreset'] : 'neutral',
+    ...(row.role !== 'admin' ? { avatarUrl: '/api/auth/profile/avatar' } : {}),
     role: row.role,
     status,
     createdAt: new Date(row.created_at).toISOString().slice(0, 10),
@@ -118,11 +126,95 @@ function requireDatabase(res: Response, pool: Pool | null): pool is Pool {
   return true;
 }
 
-export function createAuthRouter(pool: Pool | null): Router {
+export function createAuthRouter(
+  pool: Pool | null,
+  avatarStorage: ProfileAvatarStorage = profileAvatarStorage,
+): Router {
   const router = Router();
   router.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
+  });
+
+  router.get('/profile/avatar', (req: Request, res: Response, next: NextFunction) => {
+    if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+    return requireAuthenticated(pool)(req, res, next);
+  }, async (_req: Request, res: Response) => {
+    const user = res.locals.authUser as PublicUser | undefined;
+    if (!user || (user.role !== 'customer' && user.role !== 'provider')) {
+      return res.status(403).json({ error: 'Profile photos are available for customer and provider accounts only.' });
+    }
+    try {
+      const image = await avatarStorage.get(user.id);
+      if (!image) {
+        return res.redirect(302, `/assets/avatars/${user.avatarPreset}.svg`);
+      }
+      res.setHeader('Content-Type', image.contentType);
+      res.setHeader('Content-Length', String(image.bytes.length));
+      res.setHeader('Content-Disposition', 'inline; filename="profile-photo"');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+      return res.status(200).send(image.bytes);
+    } catch (error) {
+      console.error('Profile avatar read failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Profile photo is temporarily unavailable.' });
+    }
+  });
+
+  router.put('/profile/avatar', (req: Request, res: Response, next: NextFunction) => {
+    if (!isSameOrigin(req)) {
+      return res.status(403).json({ error: 'Request origin could not be verified.' });
+    }
+    if (!pool) return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+    return requireAuthenticated(pool)(req, res, next);
+  }, (req: Request, res: Response, next: NextFunction) => {
+    const user = res.locals.authUser as PublicUser | undefined;
+    if (!user || (user.role !== 'customer' && user.role !== 'provider')) {
+      return res.status(403).json({ error: 'Profile photo uploads are available for customer and provider accounts only.' });
+    }
+    const contentType = (req.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!PROFILE_AVATAR_CONTENT_TYPES.has(contentType)) {
+      return res.status(415).json({ error: 'Choose a JPG, PNG, or WebP image.' });
+    }
+    const parser = express.raw({ type: () => true, limit: PROFILE_AVATAR_MAX_BYTES });
+    return parser(req, res, next);
+  }, async (req: Request, res: Response) => {
+    const user = res.locals.authUser as PublicUser;
+    const contentType = (req.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+
+    if (bytes.length === 0) {
+      return res.status(400).json({ error: 'Choose an image file to upload.' });
+    }
+    if (bytes.length > PROFILE_AVATAR_MAX_BYTES) {
+      return res.status(413).json({ error: 'Profile photos must be 5 MB or smaller.' });
+    }
+
+    const isJpeg = contentType === 'image/jpeg'
+      && bytes.length >= 3
+      && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isPng = contentType === 'image/png'
+      && bytes.length >= 8
+      && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const isWebp = contentType === 'image/webp'
+      && bytes.length >= 12
+      && bytes.toString('ascii', 0, 4) === 'RIFF'
+      && bytes.toString('ascii', 8, 12) === 'WEBP';
+    if (!isJpeg && !isPng && !isWebp) {
+      return res.status(400).json({ error: 'The selected file does not match a supported image format.' });
+    }
+
+    if (await isSharedRateLimited(pool!, req, 'auth:profile-avatar', 60 * 60 * 1000, 8)) {
+      return res.status(429).json({ error: 'Too many profile photo uploads. Please try again later.' });
+    }
+
+    try {
+      await avatarStorage.put(user.id, contentType, bytes);
+      return res.status(200).json({ success: true });
+    } catch (error) {
+      console.error('Profile avatar upload failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Profile photo upload is temporarily unavailable. Please try again later.' });
+    }
   });
 
   router.post('/login', async (req: Request, res: Response) => {
