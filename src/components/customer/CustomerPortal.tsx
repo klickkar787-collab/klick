@@ -415,6 +415,31 @@ export const CustomerPortal: React.FC = () => {
                   </div>
                 </div>
 
+                {b.siteVisitPhotos && b.siteVisitPhotos.length > 0 && (
+                  <section className="mt-4 border-t border-slate-100 pt-4">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Site Visit Photo Evidence</h4>
+                      <span className="text-[10px] font-semibold text-emerald-800">{b.siteVisitPhotos.length} photos</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      {b.siteVisitPhotos.map((photo) => (
+                        <figure key={photo.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                          <a href={'/api/workflows/bookings/' + encodeURIComponent(b.id) + '/site-visit-photos/' + encodeURIComponent(photo.id)} target="_blank" rel="noreferrer" className="block">
+                            <img
+                              src={'/api/workflows/bookings/' + encodeURIComponent(b.id) + '/site-visit-photos/' + encodeURIComponent(photo.id)}
+                              alt={photo.caption || 'Site visit evidence'}
+                              loading="lazy"
+                              className="h-32 w-full bg-slate-100 object-cover"
+                            />
+                          </a>
+                          {photo.caption && <figcaption className="p-2 text-[11px] text-slate-700">{photo.caption}</figcaption>}
+                          <p className="px-2 pb-2 text-[10px] text-slate-400">{new Date(photo.uploadedAt).toLocaleString('en-IN')}</p>
+                        </figure>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
                 {/* Booking tracking is derived from the actual saved booking status. */}
                 <div className="mt-4 pt-4 border-t border-slate-100">
                   <div className="flex items-center justify-between gap-3 mb-3">
