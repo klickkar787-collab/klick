@@ -2241,3 +2241,182 @@ test('authenticated provider snapshots expose only their profile and assigned bo
     ...snapshot, payments: [{ id: 'payment-1' }],
   }, 'provider', providerUserId), /must not expose payment collections/);
 });
+
+
+test('assigned Partner can submit a future site visit proposal without changing booking status or appointment', async () => {
+  const providerUserId = '523e4567-e89b-42d3-a456-426614174004';
+  const providerProfileId = '823e4567-e89b-42d3-a456-426614174007';
+  const bookingId = '723e4567-e89b-42d3-a456-426614174006';
+  const providerRow = {
+    id: providerUserId, email: 'provider@example.test', full_name: 'Test Partner',
+    phone: '+919876543210', company_name: null, role: 'provider', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const statements: Array<{ sql: string; values?: unknown[] }> = [];
+  const bookingRow = {
+    id: bookingId, status: 'Scheduled', assigned_provider_id: providerProfileId,
+    metadata: { existingFlag: 'keep-me' },
+  };
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('SELECT id, status, assigned_provider_id, metadata')) return { rows: [bookingRow], rowCount: 1 };
+      if (sql.includes('SELECT user_id FROM service_providers')) return { rows: [{ user_id: providerUserId }], rowCount: 1 };
+      if (sql.includes('SELECT id FROM user_accounts')) return { rows: [{ id: providerUserId }], rowCount: 1 };
+      if (sql.includes('SELECT id,display_name,user_id FROM service_providers')) {
+        return { rows: [{ id: providerProfileId, display_name: 'Test Partner', user_id: providerUserId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [providerRow], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/bookings/${bookingId}/site-visit-proposal`, {
+      method: 'PATCH',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        visitDate: '2099-04-19',
+        timeSlot: '09:00-12:00',
+        notes: 'Bring measuring equipment.',
+      }),
+    });
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.proposal.status, 'pending');
+    assert.equal(payload.proposal.requestedBy, providerUserId);
+    assert.ok(statements.some((item) => item.sql.includes('booking.site_visit_proposed')));
+    const update = statements.find((item) => item.sql.includes('UPDATE bookings SET metadata'));
+    assert.ok(update);
+    const metadata = JSON.parse(String(update.values?.[1]));
+    assert.equal(metadata.existingFlag, 'keep-me');
+    assert.equal(metadata.partnerSiteVisitProposal.visitDate, '2099-04-19');
+    assert.equal(metadata.partnerSiteVisitProposal.status, 'pending');
+    assert.ok(statements.some((item) => item.sql === 'COMMIT'));
+    assert.equal(statements.some((item) => item.sql.includes('UPDATE bookings SET status=')), false);
+    assert.equal(statements.some((item) => item.sql.includes('scheduled_at =')), false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('Admin can confirm a pending Partner site visit proposal and the decision is audited', async () => {
+  const adminId = '123e4567-e89b-42d3-a456-426614174001';
+  const bookingId = '723e4567-e89b-42d3-a456-426614174006';
+  const adminRow = {
+    id: adminId, email: 'admin@example.test', full_name: 'Test Admin',
+    phone: null, company_name: null, role: 'admin', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  const statements: Array<{ sql: string; values?: unknown[] }> = [];
+  const pendingProposal = {
+    visitDate: '2099-04-19', timeSlot: '09:00-12:00', notes: 'Bring measuring equipment.',
+    status: 'pending', requestedAt: '2027-01-02T10:00:00.000Z', requestedBy: '523e4567-e89b-42d3-a456-426614174004',
+  };
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      statements.push({ sql, values });
+      if (sql.includes('SELECT id, status, metadata FROM bookings')) {
+        return { rows: [{ id: bookingId, status: 'Scheduled', metadata: { partnerSiteVisitProposal: pendingProposal } }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s')
+      ? { rows: [adminRow], rowCount: 1 }
+      : { rows: [], rowCount: 0 },
+    connect: async () => client,
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/bookings/${bookingId}/site-visit-proposal/review`, {
+      method: 'PATCH',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ decision: 'confirmed', notes: 'Confirmed after customer coordination.' }),
+    });
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.proposal.status, 'confirmed');
+    assert.equal(payload.proposal.reviewedBy, adminId);
+    const update = statements.find((item) => item.sql.includes('UPDATE bookings SET metadata'));
+    assert.ok(update);
+    const metadata = JSON.parse(String(update.values?.[1]));
+    assert.equal(metadata.partnerSiteVisitProposal.status, 'confirmed');
+    assert.equal(metadata.partnerSiteVisitProposal.reviewNotes, 'Confirmed after customer coordination.');
+    assert.ok(statements.some((item) => item.sql.includes('booking.site_visit_proposal_reviewed')));
+    assert.ok(statements.some((item) => item.sql === 'COMMIT'));
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('Admin and customer roles cannot submit a Partner site visit proposal', async () => {
+  const adminRow = {
+    id: '123e4567-e89b-42d3-a456-426614174001', email: 'admin@example.test', full_name: 'Test Admin',
+    phone: null, company_name: null, role: 'admin', status: 'active',
+    password_hash: 'not-used', created_at: new Date('2026-12-18T00:00:00.000Z'), last_login_at: null,
+  };
+  let connectCalls = 0;
+  const pool = {
+    query: async (sql: string) => sql.includes('FROM user_sessions s') ? { rows: [adminRow], rowCount: 1 } : { rows: [], rowCount: 0 },
+    connect: async () => {
+      connectCalls += 1;
+      throw new Error('Non-provider role must not reach booking proposal mutation.');
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/workflows', createWorkflowRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start workflow test server');
+  try {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${origin}/api/workflows/bookings/723e4567-e89b-42d3-a456-426614174006/site-visit-proposal`, {
+      method: 'PATCH',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=test-session`,
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ visitDate: '2099-04-19', timeSlot: '09:00-12:00' }),
+    });
+    assert.equal(response.status, 403);
+    assert.equal(connectCalls, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
