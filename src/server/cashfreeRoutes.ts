@@ -297,6 +297,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     if (!config) return res.status(503).json({ error: 'Online checkout is not enabled for this environment yet.' });
 
     let checkoutLock: { client: PoolClient; release: () => Promise<void> } | null = null;
+    let transactionOpen = false;
     try {
       checkoutLock = await acquireInvoiceCheckoutLock(pool, invoiceId);
       if (!checkoutLock) {
@@ -304,7 +305,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       }
       const db = checkoutLock.client;
       await db.query('BEGIN');
-      let transactionOpen = true;
+      transactionOpen = true;
       const respond = async (status: number, body: Record<string, unknown>, commit = false) => {
         if (transactionOpen) {
           await db.query(commit ? 'COMMIT' : 'ROLLBACK');

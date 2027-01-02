@@ -1344,7 +1344,7 @@ test('Cashfree checkout recovers a gateway timeout with the same persisted order
     created_at: new Date(), last_login_at: null,
   };
   const transaction: string[] = [];
-  let pendingPayment: Record<string, any> | null = null;
+  const pendingPayments: Array<Record<string, any>> = [];
   let insertCount = 0;
   let simulatedRemoteOrderCreated = false;
   const gatewayAttempts: Array<{ body: string; key: string }> = [];
@@ -1366,23 +1366,24 @@ test('Cashfree checkout recovers a gateway timeout with the same persisted order
         }], rowCount: 1 };
       }
       if (sql.includes('SELECT id,amount,idempotency_key,metadata FROM payment_records')) {
-        return { rows: pendingPayment ? [pendingPayment] : [], rowCount: pendingPayment ? 1 : 0 };
+        return { rows: pendingPayments.length ? [pendingPayments[0]] : [], rowCount: pendingPayments.length ? 1 : 0 };
       }
       if (sql.includes('SELECT COALESCE(SUM(amount),0) AS paid')) {
         return { rows: [{ paid: '0.00' }], rowCount: 1 };
       }
       if (sql.includes('INSERT INTO payment_records')) {
         insertCount += 1;
-        pendingPayment = {
+        pendingPayments.push({
           id: values?.[0], amount: values?.[5], idempotency_key: values?.[6],
           metadata: JSON.parse(String(values?.[7])),
-        };
+        });
         return { rows: [], rowCount: 1 };
       }
       if (sql.includes('UPDATE payment_records') && sql.includes("metadata->>'cashfreeOrderId'")) {
-        assert.ok(pendingPayment);
+        const storedPayment = pendingPayments[0];
+        assert.ok(storedPayment);
         const patch = JSON.parse(String(values?.[1])) as Record<string, unknown>;
-        pendingPayment.metadata = { ...pendingPayment.metadata, ...patch };
+        storedPayment.metadata = { ...storedPayment.metadata, ...patch };
         return { rows: [], rowCount: 1 };
       }
       if (sql.includes('pg_advisory_unlock')) {
@@ -1450,14 +1451,15 @@ test('Cashfree checkout recovers a gateway timeout with the same persisted order
     const firstResponse = await request();
     assert.equal(firstResponse.status, 502);
     assert.ok(simulatedRemoteOrderCreated);
-    assert.ok(pendingPayment, 'the precommitted Pending payment must survive the gateway timeout');
+    const storedPayment = pendingPayments[0];
+    assert.ok(storedPayment, 'the precommitted Pending payment must survive the gateway timeout');
     assert.equal(insertCount, 1);
-    assert.equal(Object.hasOwn(pendingPayment.metadata, 'cashfreePaymentSessionId'), false);
+    assert.equal(Object.hasOwn(storedPayment.metadata, 'cashfreePaymentSessionId'), false);
 
     const secondResponse = await request();
     assert.equal(secondResponse.status, 200);
     assert.deepEqual(await secondResponse.json(), {
-      orderId: pendingPayment.metadata.cashfreeOrderId,
+      orderId: storedPayment.metadata.cashfreeOrderId,
       paymentSessionId: 'sandbox-recovered-session',
       environment: 'sandbox',
       reused: true,
@@ -1468,7 +1470,7 @@ test('Cashfree checkout recovers a gateway timeout with the same persisted order
     assert.equal(gatewayAttempts[1].key, gatewayAttempts[0].key,
       'retry must reuse the original persisted idempotency UUID');
     assert.equal(insertCount, 1, 'retry must not create another payment row');
-    assert.equal(pendingPayment.metadata.cashfreePaymentSessionId, 'sandbox-recovered-session');
+    assert.equal(storedPayment.metadata.cashfreePaymentSessionId, 'sandbox-recovered-session');
     assert.equal(transaction.filter((sql) => sql.includes('INSERT INTO payment_records')).length, 1);
     assert.equal(released, true, 'invoice advisory lock connections are released');
   } finally {
