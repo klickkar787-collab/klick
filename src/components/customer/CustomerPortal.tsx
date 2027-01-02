@@ -350,8 +350,23 @@ export const CustomerPortal: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-1.5 text-slate-700">
                       <Clock className="w-3.5 h-3.5 text-slate-400" />
-                      <span>Scheduled: {formatDateIN(b.preferredDate)} ({b.preferredTimeSlot})</span>
+                      <span>Requested: {formatDateIN(b.preferredDate)} ({b.preferredTimeSlot})</span>
                     </div>
+                    {b.siteVisitProposal && (
+                      <div className={`mt-2 rounded-lg border p-2.5 text-[11px] ${b.siteVisitProposal.status === 'confirmed' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : b.siteVisitProposal.status === 'declined' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+                        <div className="font-bold">
+                          {b.siteVisitProposal.status === 'confirmed'
+                            ? 'Confirmed Site Visit'
+                            : b.siteVisitProposal.status === 'declined'
+                              ? 'Site Visit Proposal Declined'
+                              : 'Partner Proposed a Site Visit — Awaiting Confirmation'}
+                        </div>
+                        <div className="mt-1">
+                          {formatDateIN(b.siteVisitProposal.visitDate)} · {b.siteVisitProposal.timeSlot.replace('-', '–')}
+                        </div>
+                        {b.siteVisitProposal.reviewNotes && <div className="mt-1">{b.siteVisitProposal.reviewNotes}</div>}
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-1">
