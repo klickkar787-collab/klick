@@ -65,6 +65,38 @@ function amount(value: unknown): number | null {
 function dateOnly(value: unknown): string | null {
   return isValidDateOnly(value) ? value : null;
 }
+const SITE_VISIT_TIME_SLOTS = ['09:00-12:00', '12:00-15:00', '15:00-18:00', '18:00-20:00'] as const;
+
+function currentIndiaDateOnly(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value || '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+export function parseBookingSiteVisitProposalInput(value: unknown): {
+  visitDate: string; timeSlot: string; notes: string;
+} | null {
+  if (!record(value)) return null;
+  const visitDate = dateOnly(value.visitDate);
+  const timeSlot = typeof value.timeSlot === 'string' ? value.timeSlot : '';
+  const notes = value.notes === undefined ? '' : value.notes;
+  if (!visitDate || visitDate < currentIndiaDateOnly()
+    || !SITE_VISIT_TIME_SLOTS.includes(timeSlot as typeof SITE_VISIT_TIME_SLOTS[number])
+    || typeof notes !== 'string' || notes.length > 800) return null;
+  return { visitDate, timeSlot, notes: notes.trim() };
+}
+
+export function parseBookingSiteVisitReviewInput(value: unknown): {
+  decision: 'confirmed' | 'declined'; notes: string;
+} | null {
+  if (!record(value) || (value.decision !== 'confirmed' && value.decision !== 'declined')) return null;
+  const notes = value.notes === undefined ? '' : value.notes;
+  if (typeof notes !== 'string' || notes.length > 500) return null;
+  return { decision: value.decision, notes: notes.trim() };
+}
+
 export function parseBookingStatusInput(value: unknown): { status: string; notes?: string; progress?: number } | null {
   if (!record(value)) return null;
   const allowed = ['Requested','Pending','Under Review','Quote Sent','Accepted','Scheduled','In Progress','Completed','Cancelled','Rejected','Awaiting Information'];
@@ -613,6 +645,125 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       console.error('Provider assignment failed:',error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({error:'Unable to assign provider.'});
     }finally{client?.release();}
+  });
+
+  router.patch('/bookings/:id/site-visit-proposal', requireAuthenticated(pool), async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (!UUID.test(req.params.id)) return res.status(400).json({ error: 'Invalid booking ID.' });
+    if (res.locals.authUser.role !== 'provider') {
+      return res.status(403).json({ error: 'Only the assigned KlickKar Partner can propose a site visit.' });
+    }
+    const input = parseBookingSiteVisitProposalInput(req.body);
+    if (!input) return res.status(400).json({ error: 'Choose a valid future date, available time window and notes up to 800 characters.' });
+
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const result = await client.query(
+        `SELECT id, status, assigned_provider_id, metadata
+         FROM bookings WHERE id = $1 FOR UPDATE`,
+        [req.params.id],
+      );
+      const booking = result.rows[0];
+      if (!booking) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Booking not found.' });
+      }
+      if (['Completed', 'Cancelled', 'Rejected'].includes(String(booking.status))) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Closed bookings cannot receive a new site visit proposal.' });
+      }
+      const assigned = booking.assigned_provider_id
+        ? await lockActiveProviderForAssignment(client, booking.assigned_provider_id)
+        : null;
+      if (!assigned || assigned.user_id !== res.locals.authUser.id) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({ error: 'This booking is not assigned to your active Partner account.' });
+      }
+
+      const metadata = record(booking.metadata) ? booking.metadata : {};
+      const previousProposal = record(metadata.partnerSiteVisitProposal) ? metadata.partnerSiteVisitProposal : {};
+      if (previousProposal.status === 'confirmed') {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'A site visit is already confirmed. Ask Admin to review any change.' });
+      }
+      const proposal = {
+        ...input,
+        status: 'pending',
+        requestedAt: new Date().toISOString(),
+        requestedBy: res.locals.authUser.id,
+      };
+      await client.query(
+        `UPDATE bookings SET metadata = $2::jsonb, updated_at = now() WHERE id = $1`,
+        [req.params.id, JSON.stringify({ ...metadata, partnerSiteVisitProposal: proposal })],
+      );
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'booking.site_visit_proposed', 'booking', $2, $3::jsonb)`,
+        [res.locals.authUser.id, req.params.id, JSON.stringify(input)],
+      );
+      await client.query('COMMIT');
+      return res.status(200).json({ success: true, bookingId: req.params.id, proposal });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Site visit proposal failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to submit the site visit proposal.' });
+    } finally {
+      client?.release();
+    }
+  });
+
+  router.patch('/bookings/:id/site-visit-proposal/review', admin, async (req: Request, res: Response) => {
+    if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+    if (!UUID.test(req.params.id)) return res.status(400).json({ error: 'Invalid booking ID.' });
+    const input = parseBookingSiteVisitReviewInput(req.body);
+    if (!input) return res.status(400).json({ error: 'Choose Confirm or Decline and provide notes up to 500 characters.' });
+
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const result = await client.query(
+        `SELECT id, status, metadata FROM bookings WHERE id = $1 FOR UPDATE`,
+        [req.params.id],
+      );
+      const booking = result.rows[0];
+      if (!booking) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Booking not found.' });
+      }
+      const metadata = record(booking.metadata) ? booking.metadata : {};
+      const currentProposal = record(metadata.partnerSiteVisitProposal) ? metadata.partnerSiteVisitProposal : null;
+      if (!currentProposal || currentProposal.status !== 'pending') {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'There is no pending Partner site visit proposal to review.' });
+      }
+      const proposal = {
+        ...currentProposal,
+        status: input.decision,
+        reviewedAt: new Date().toISOString(),
+        reviewedBy: res.locals.authUser.id,
+        reviewNotes: input.notes,
+      };
+      await client.query(
+        `UPDATE bookings SET metadata = $2::jsonb, updated_at = now() WHERE id = $1`,
+        [req.params.id, JSON.stringify({ ...metadata, partnerSiteVisitProposal: proposal })],
+      );
+      await client.query(
+        `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'booking.site_visit_proposal_reviewed', 'booking', $2, $3::jsonb)`,
+        [res.locals.authUser.id, req.params.id, JSON.stringify(input)],
+      );
+      await client.query('COMMIT');
+      return res.json({ success: true, bookingId: req.params.id, proposal });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Site visit proposal review failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to review the site visit proposal.' });
+    } finally {
+      client?.release();
+    }
   });
 
   router.patch('/bookings/:id/status', requireAuthenticated(pool), async (req: Request, res: Response) => {
