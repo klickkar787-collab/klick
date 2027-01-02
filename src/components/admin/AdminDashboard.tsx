@@ -2679,7 +2679,7 @@ export const AdminDashboard: React.FC = () => {
                   </button>
                   {!l.telegramChatId && (
                     <div className="mt-2">
-                      <label htmlFor={`lead-assignee-${l.id}`} className="mb-1 block text-[10px] font-semibold text-slate-500">Assigned provider</label>
+                      <label htmlFor={`lead-assignee-${l.id}`} className="mb-1 block text-[10px] font-semibold text-slate-500">Assigned KlickKar Partner</label>
                       <select
                         id={`lead-assignee-${l.id}`}
                         aria-label={`Assign lead for ${l.name}`}
@@ -2696,7 +2696,7 @@ export const AdminDashboard: React.FC = () => {
                           <option value={l.assignedTo}>{l.assignedToName || 'Previously assigned provider'} (inactive)</option>
                         )}
                         {users.filter((user) => user.role === 'provider' && user.status === 'Active').map((user) => (
-                          <option key={user.id} value={user.id}>{user.name}{user.companyName ? ` · ${user.companyName}` : ''}</option>
+                          <option key={user.id} value={user.id}>{user.name} · {user.partnerType === 'field_sales' ? 'Field Sales' : user.partnerType === 'technician' ? 'Technician' : user.partnerType === 'vendor' ? 'Vendor' : 'Type not set'}{user.companyName ? ` · ${user.companyName}` : ''}</option>
                         ))}
                       </select>
                       {pendingLeadAssignments[l.id] !== undefined && pendingLeadAssignments[l.id] !== (l.assignedTo || '') && (
@@ -2707,12 +2707,12 @@ export const AdminDashboard: React.FC = () => {
                             const selectedProviderId = pendingLeadAssignments[l.id] || null;
                             const selectedProvider = users.find((user) => user.id === selectedProviderId && user.role === 'provider' && user.status === 'Active');
                             if (selectedProviderId && !selectedProvider) {
-                              window.alert('Please select an active provider before submitting this assignment.');
+                              window.alert('Please select an active KlickKar Partner before submitting this assignment.');
                               return;
                             }
                             const confirmation = selectedProvider
                               ? `Confirm assigning this lead to ${selectedProvider.name}${selectedProvider.companyName ? ` · ${selectedProvider.companyName}` : ''}?`
-                              : 'Confirm removing the current provider assignment?';
+                              : 'Confirm removing the current Partner assignment?';
                             if (!window.confirm(confirmation)) return;
                             setSavingLeadAssignmentId(l.id);
                             try {
@@ -2727,9 +2727,9 @@ export const AdminDashboard: React.FC = () => {
                               });
                               window.alert(selectedProvider
                                 ? `Lead successfully assigned to ${selectedProvider.name}.`
-                                : 'Lead assignment successfully removed.');
+                                : 'Partner assignment successfully removed.');
                             } catch (error) {
-                              window.alert(error instanceof Error ? error.message : 'Lead assignment failed. Please retry.');
+                              window.alert(error instanceof Error ? error.message : 'Partner assignment failed. Please retry.');
                             } finally {
                               setSavingLeadAssignmentId((current) => current === l.id ? null : current);
                             }
