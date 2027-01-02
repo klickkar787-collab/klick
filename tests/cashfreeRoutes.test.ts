@@ -2070,3 +2070,69 @@ test('Cashfree checkout recovers a gateway timeout with the same persisted order
     }
   }
 });
+test('Cashfree webhook ignores signed non-success event types before gateway or database access', async () => {
+  const envKeys = ['CASHFREE_ENABLED', 'CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY', 'CASHFREE_ENV', 'PUBLIC_APP_URL'] as const;
+  const previous = new Map(envKeys.map((key) => [key, process.env[key]]));
+  const secret = 'sandbox-webhook-test-secret';
+  process.env.CASHFREE_ENABLED = 'true';
+  process.env.CASHFREE_APP_ID = 'sandbox-app-id';
+  process.env.CASHFREE_SECRET_KEY = secret;
+  process.env.CASHFREE_ENV = 'sandbox';
+  process.env.PUBLIC_APP_URL = 'https://klickkar-security-staging.onrender.com';
+
+  const originalFetch = globalThis.fetch;
+  let gatewayRequests = 0;
+  let databaseCalls = 0;
+  const pool = {
+    query: async () => { databaseCalls += 1; return { rows: [] }; },
+    connect: async () => { databaseCalls += 1; throw new Error('Non-success event must not open settlement transaction.'); },
+  } as any;
+  globalThis.fetch = (async () => {
+    gatewayRequests += 1;
+    throw new Error('Non-success event must not contact Cashfree APIs.');
+  }) as typeof fetch;
+
+  const app = express();
+  app.use(express.json({
+    verify: (req, _res, buffer) => { (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer); },
+  }));
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cashfree webhook event-type test server');
+
+  try {
+    const timestamp = String(Date.now());
+    const webhookBody = Buffer.from(JSON.stringify({
+      type: 'PAYMENT_FAILED_WEBHOOK',
+      data: {
+        order: { order_id: 'kk_1766000000000_abcdef0123456789' },
+        payment: { payment_status: 'SUCCESS', cf_payment_id: '123456789012' },
+      },
+    }));
+    const signature = createHmac('sha256', secret).update(timestamp).update(webhookBody).digest('base64');
+    const response = await originalFetch(`http://127.0.0.1:${address.port}/api/cashfree/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-webhook-timestamp': timestamp,
+        'x-webhook-signature': signature,
+      },
+      body: webhookBody,
+    });
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { received: true });
+    assert.equal(gatewayRequests, 0, 'a non-success event type must not reach gateway verification');
+    assert.equal(databaseCalls, 0, 'a non-success event type must not reach payment settlement');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    globalThis.fetch = originalFetch;
+    for (const key of envKeys) {
+      const value = previous.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
