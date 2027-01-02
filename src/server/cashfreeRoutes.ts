@@ -177,10 +177,12 @@ export function isVerifiedCashfreePaymentForOrder(
     && payment.cf_payment_id === cfPaymentId
     && payment.order_id === orderId
     && payment.payment_status === 'SUCCESS'
+    && payment.is_captured === true
     && payment.payment_currency === 'INR'
     && payment.order_currency === 'INR'
     && Number.isFinite(expected) && expected > 0
-    && Number.isFinite(paymentAmount) && Math.round(paymentAmount * 100) === Math.round(expected * 100)
+    // Invoice settlement follows the Cashfree order amount. Payment amount may include a separately collected service fee.
+    && Number.isFinite(paymentAmount) && paymentAmount > 0
     && Number.isFinite(orderAmount) && Math.round(orderAmount * 100) === Math.round(expected * 100);
 }
 
