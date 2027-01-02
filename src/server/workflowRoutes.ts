@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Router, Request, Response } from 'express';
+import express, { Router, Request, Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { requireAuthenticated } from './authRoutes.ts';
 import { isValidDateOnly } from '../utils/dateOnly.ts';
@@ -10,8 +10,17 @@ import { exceedsOutstandingBalance, isFullyPaid } from '../utils/money.ts';
 import { createLeadBudgetMetadata } from '../utils/leadConversion.ts';
 import { isValidProviderQuotationAmount, MAX_PROVIDER_QUOTATION_AMOUNT } from '../utils/quotationLimits.ts';
 import { canManuallySetInvoiceStatus } from '../utils/invoicePaymentStatus.ts';
+import { isSharedRateLimited } from './sharedRateLimit.ts';
+import {
+  PROFILE_AVATAR_CONTENT_TYPES,
+  SITE_VISIT_PHOTO_MAX_BYTES,
+  SITE_VISIT_PHOTO_MAX_COUNT,
+  siteVisitPhotoStorage,
+  type SiteVisitPhotoStorage,
+} from './profileAvatarStorage.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SITE_VISIT_PHOTO_MAX_CAPTION = 240;
 const PAYMENT_MODES = ['UPI', 'NEFT', 'RTGS', 'IMPS', 'Bank Transfer', 'Demand Draft (DD)', 'Cash on Site', 'Bank Transfer (NEFT/RTGS)'];
 
 /** Serialize booking-level paid/billed totals across payments on different invoices. */
@@ -465,7 +474,10 @@ export async function hasPendingCashfreeCheckout(client: PoolClient, invoiceId: 
   return Boolean(result.rows[0]);
 }
 
-export function createWorkflowRouter(pool: Pool | null): Router {
+export function createWorkflowRouter(
+  pool: Pool | null,
+  photoStorage: SiteVisitPhotoStorage = siteVisitPhotoStorage,
+): Router {
   const router = Router();
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   if (!pool) {
@@ -645,6 +657,179 @@ export function createWorkflowRouter(pool: Pool | null): Router {
       console.error('Provider assignment failed:',error instanceof Error ? error.name : 'UnknownError');
       return res.status(503).json({error:'Unable to assign provider.'});
     }finally{client?.release();}
+  });
+
+  router.post('/bookings/:id/site-visit-photos',
+    (req: Request, res: Response, next) => {
+      if (!sameOrigin(req)) return res.status(403).json({ error: 'Request origin could not be verified.' });
+      if (!UUID.test(req.params.id)) return res.status(400).json({ error: 'Invalid booking ID.' });
+      return next();
+    },
+    requireAuthenticated(pool, 'provider'),
+    async (req: Request, res: Response, next) => {
+      const contentType = (req.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!PROFILE_AVATAR_CONTENT_TYPES.has(contentType)) {
+        return res.status(415).json({ error: 'Choose a JPG, PNG, or WebP image.' });
+      }
+      const caption = req.get('x-photo-caption') || '';
+      if (caption.length > SITE_VISIT_PHOTO_MAX_CAPTION) {
+        return res.status(400).json({ error: 'Photo captions must be 240 characters or fewer.' });
+      }
+      if (await isSharedRateLimited(pool, req, 'workflows:site-visit-photo-upload', 60 * 60 * 1000, 20)) {
+        return res.status(429).json({ error: 'Too many site photos uploaded. Please try again later.' });
+      }
+      res.locals.siteVisitPhotoContentType = contentType;
+      res.locals.siteVisitPhotoCaption = caption.trim();
+      return express.raw({ type: () => true, limit: SITE_VISIT_PHOTO_MAX_BYTES })(req, res, next);
+    },
+    async (req: Request, res: Response) => {
+      const user = res.locals.authUser;
+      const contentType = String(res.locals.siteVisitPhotoContentType || '');
+      const caption = String(res.locals.siteVisitPhotoCaption || '');
+      const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (!bytes.length) return res.status(400).json({ error: 'Choose a photo to upload.' });
+      if (bytes.length > SITE_VISIT_PHOTO_MAX_BYTES) {
+        return res.status(413).json({ error: 'Site visit photos must be 5 MB or smaller.' });
+      }
+      const isJpeg = contentType === 'image/jpeg'
+        && bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      const isPng = contentType === 'image/png'
+        && bytes.length >= 8
+        && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      const isWebp = contentType === 'image/webp'
+        && bytes.length >= 12
+        && bytes.toString('ascii', 0, 4) === 'RIFF'
+        && bytes.toString('ascii', 8, 12) === 'WEBP';
+      if (!isJpeg && !isPng && !isWebp) {
+        return res.status(400).json({ error: 'The selected file does not match a supported image format.' });
+      }
+
+      const bookingId = req.params.id;
+      const photoId = randomUUID();
+      let client: PoolClient | undefined;
+      let storedObject = false;
+      let transactionOpen = false;
+      try {
+        client = await pool.connect();
+        await client.query('BEGIN');
+        transactionOpen = true;
+        const result = await client.query(
+          `SELECT id, status, assigned_provider_id, metadata
+           FROM bookings WHERE id = $1 FOR UPDATE`,
+          [bookingId],
+        );
+        const booking = result.rows[0];
+        if (!booking) {
+          await client.query('ROLLBACK');
+          transactionOpen = false;
+          return res.status(404).json({ error: 'Booking not found.' });
+        }
+        if (['Cancelled', 'Rejected'].includes(String(booking.status))) {
+          await client.query('ROLLBACK');
+          transactionOpen = false;
+          return res.status(409).json({ error: 'Photos cannot be added to a cancelled or rejected booking.' });
+        }
+        const assigned = booking.assigned_provider_id
+          ? await lockActiveProviderForAssignment(client, booking.assigned_provider_id)
+          : null;
+        if (!assigned || assigned.user_id !== user.id) {
+          await client.query('ROLLBACK');
+          transactionOpen = false;
+          return res.status(403).json({ error: 'This booking is not assigned to your active Partner account.' });
+        }
+        const metadata = record(booking.metadata) ? booking.metadata : {};
+        const existingPhotos = Array.isArray(metadata.siteVisitPhotos)
+          ? metadata.siteVisitPhotos.filter((item: unknown) => record(item) && UUID.test(String(item.id || '')))
+          : [];
+        if (existingPhotos.length >= SITE_VISIT_PHOTO_MAX_COUNT) {
+          await client.query('ROLLBACK');
+          transactionOpen = false;
+          return res.status(409).json({ error: `A booking can have at most ${SITE_VISIT_PHOTO_MAX_COUNT} site visit photos.` });
+        }
+
+        const photo = {
+          id: photoId,
+          contentType,
+          size: bytes.length,
+          caption,
+          uploadedAt: new Date().toISOString(),
+          uploadedBy: user.id,
+        };
+        await photoStorage.put(bookingId, photoId, contentType, bytes);
+        storedObject = true;
+        await client.query(
+          `UPDATE bookings SET metadata = $2::jsonb, updated_at = now() WHERE id = $1`,
+          [bookingId, JSON.stringify({ ...metadata, siteVisitPhotos: [...existingPhotos, photo] })],
+        );
+        await client.query(
+          `INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+           VALUES ($1, 'booking.site_visit_photo_uploaded', 'booking', $2, $3::jsonb)`,
+          [user.id, bookingId, JSON.stringify({ photoId, contentType, size: bytes.length })],
+        );
+        await client.query('COMMIT');
+        transactionOpen = false;
+        return res.status(201).json({ success: true, bookingId, photo });
+      } catch (error) {
+        if (transactionOpen && client) await client.query('ROLLBACK').catch(() => undefined);
+        if (storedObject) {
+          await photoStorage.delete(bookingId, photoId).catch((cleanupError) => {
+            console.error('Site visit photo cleanup failed:', cleanupError instanceof Error ? cleanupError.name : 'UnknownError');
+          });
+        }
+        console.error('Site visit photo upload failed:', error instanceof Error ? error.name : 'UnknownError');
+        return res.status(503).json({ error: 'Unable to save the site visit photo.' });
+      } finally {
+        client?.release();
+      }
+    },
+  );
+
+  router.get('/bookings/:id/site-visit-photos/:photoId', requireAuthenticated(pool), async (req: Request, res: Response) => {
+    if (!UUID.test(req.params.id) || !UUID.test(req.params.photoId)) {
+      return res.status(400).json({ error: 'Invalid booking or photo ID.' });
+    }
+    try {
+      const user = res.locals.authUser;
+      const result = await pool.query(
+        `SELECT b.id, b.customer_user_id, b.assigned_provider_id, b.metadata,
+           EXISTS (
+             SELECT 1 FROM service_providers sp
+             WHERE sp.id = b.assigned_provider_id
+               AND sp.user_id = $2
+               AND sp.status = 'active'
+           ) AS provider_owns_booking
+         FROM bookings b
+         WHERE b.id = $1
+         LIMIT 1`,
+        [req.params.id, user.id],
+      );
+      const booking = result.rows[0];
+      if (!booking) return res.status(404).json({ error: 'Site photo not found.' });
+      const allowed = user.role === 'admin'
+        || (user.role === 'provider' && booking.provider_owns_booking === true)
+        || (user.role === 'customer' && booking.customer_user_id === user.id);
+      if (!allowed) return res.status(404).json({ error: 'Site photo not found.' });
+
+      const metadata = record(booking.metadata) ? booking.metadata : {};
+      const photos = Array.isArray(metadata.siteVisitPhotos) ? metadata.siteVisitPhotos : [];
+      const photo = photos.find((item: unknown) => record(item) && item.id === req.params.photoId);
+      if (!record(photo) || !PROFILE_AVATAR_CONTENT_TYPES.has(String(photo.contentType))) {
+        return res.status(404).json({ error: 'Site photo not found.' });
+      }
+      const stored = await photoStorage.get(req.params.id, req.params.photoId);
+      if (!stored || stored.contentType !== photo.contentType || stored.bytes.length > SITE_VISIT_PHOTO_MAX_BYTES) {
+        return res.status(404).json({ error: 'Site photo not found.' });
+      }
+      res.setHeader('Content-Type', stored.contentType);
+      res.setHeader('Content-Length', String(stored.bytes.length));
+      res.setHeader('Content-Disposition', 'inline; filename="site-visit-photo"');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+      return res.status(200).send(stored.bytes);
+    } catch (error) {
+      console.error('Site visit photo read failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Site visit photo is temporarily unavailable.' });
+    }
   });
 
   router.patch('/bookings/:id/site-visit-proposal', requireAuthenticated(pool), async (req: Request, res: Response) => {
