@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import test from 'node:test';
+
+import {
+  profileAvatarStorage,
+  PROFILE_AVATAR_MAX_BYTES,
+} from '../src/server/profileAvatarStorage.ts';
+
+const ENV_KEYS = [
+  'AWS_ACCESS_KEY_ID',
+  'AWS_SECRET_ACCESS_KEY',
+  'AWS_ENDPOINT_URL_S3',
+  'AWS_REGION',
+  'NEON_STORAGE_BUCKET',
+] as const;
+
+const samplePng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+
+function setStorageEnv() {
+  const previous = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+  process.env.AWS_ACCESS_KEY_ID = 'staging-access-key';
+  process.env.AWS_SECRET_ACCESS_KEY = 'staging-secret-key-not-real';
+  process.env.AWS_ENDPOINT_URL_S3 = 'https://branch-storage.example.test';
+  process.env.AWS_REGION = 'ap-southeast-1';
+  process.env.NEON_STORAGE_BUCKET = 'klickkar-profile-images';
+  return () => {
+    for (const key of ENV_KEYS) {
+      const value = previous[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  };
+}
+
+test('private avatar upload uses a path-style S3 request with a scoped SigV4 signature', async () => {
+  const restoreEnv = setStorageEnv();
+  const originalFetch = globalThis.fetch;
+  let requestUrl = '';
+  let requestInit: RequestInit | undefined;
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    requestUrl = String(input);
+    requestInit = init;
+    return new Response(null, { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const userId = 'b23e4567-e89b-42d3-a456-426614174010';
+    await profileAvatarStorage.put(userId, 'image/png', samplePng);
+
+    assert.equal(requestInit?.method, 'PUT');
+    assert.equal(
+      requestUrl,
+      `https://branch-storage.example.test/klickkar-profile-images/profile-avatars/${userId}/profile`,
+    );
+    const headers = requestInit?.headers as Record<string, string>;
+    assert.equal(headers['content-type'], 'image/png');
+    assert.equal(headers['x-amz-content-sha256'], createHash('sha256').update(samplePng).digest('hex'));
+    assert.match(headers['x-amz-date'], /^\\d{8}T\\d{6}Z$/);
+    assert.match(headers.Authorization, /^AWS4-HMAC-SHA256 Credential=staging-access-key\\//);
+    assert.match(headers.Authorization, /ap-southeast-1\\/s3\\/aws4_request/);
+    assert.match(headers.Authorization, /Signature=[a-f0-9]{64}$/);
+    assert.equal(Buffer.from(requestInit?.body as Uint8Array).compare(samplePng), 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreEnv();
+  }
+});
+
+test('private avatar read returns only supported image content', async () => {
+  const restoreEnv = setStorageEnv();
+  const originalFetch = globalThis.fetch;
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0x00]);
+
+  globalThis.fetch = (async () =>
+    new Response(new Uint8Array(jpeg), {
+      status: 200,
+      headers: { 'content-type': 'image/jpeg' },
+    })) as typeof fetch;
+
+  try {
+    const image = await profileAvatarStorage.get('b23e4567-e89b-42d3-a456-426614174010');
+    assert.deepEqual(image, { contentType: 'image/jpeg', bytes: jpeg });
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreEnv();
+  }
+});
+
+test('avatar reads fall back when storage is not configured, while uploads fail closed', async () => {
+  const restore = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+  for (const key of ENV_KEYS) delete process.env[key];
+  try {
+    assert.equal(await profileAvatarStorage.get('b23e4567-e89b-42d3-a456-426614174010'), null);
+    await assert.rejects(
+      () => profileAvatarStorage.put('b23e4567-e89b-42d3-a456-426614174010', 'image/png', samplePng),
+      /not configured/,
+    );
+    assert.equal(samplePng.length < PROFILE_AVATAR_MAX_BYTES, true);
+  } finally {
+    for (const key of ENV_KEYS) {
+      const value = restore[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
