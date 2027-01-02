@@ -630,6 +630,10 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       return res.status(401).json({ error: 'Invalid webhook signature.' });
     }
     const payload = req.body as Record<string, any>;
+    // Only the explicit success event may enter the payment-verification path.
+    if (payload?.type !== 'PAYMENT_SUCCESS_WEBHOOK') {
+      return res.status(200).json({ received: true });
+    }
     const orderId = payload?.data?.order?.order_id;
     const paymentStatus = payload?.data?.payment?.payment_status;
     const cfPaymentId = payload?.data?.payment?.cf_payment_id;
