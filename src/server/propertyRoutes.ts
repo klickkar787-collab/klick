@@ -421,7 +421,7 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
            WHERE al.entity_type = 'lead'
              AND al.entity_id = l.id::text
              AND al.action = 'property_lead.assigned'
-             AND al.metadata->>'assignedTo' = $1
+             AND al.metadata->>'assignedTo' = $2
            ORDER BY al.created_at DESC
            LIMIT 1
          ) assignment ON true
@@ -430,7 +430,7 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
            AND l.source IN ('property_marketplace', 'ai_chat', 'contact_form')
          ORDER BY l.created_at DESC, l.id DESC
          LIMIT 200`,
-        [res.locals.authUser.id],
+        [res.locals.authUser.id, res.locals.authUser.id],
       );
       return res.json({ leads: result.rows });
     } catch (error) {
