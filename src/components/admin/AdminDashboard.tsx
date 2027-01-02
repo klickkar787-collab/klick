@@ -475,7 +475,7 @@ export const AdminDashboard: React.FC = () => {
             Admin Authentication & Password Required
           </h2>
           <p className="text-slate-600 text-sm max-w-lg mx-auto mt-2 mb-8">
-            This control center provides administrative control over service pricing, CMS website content, vendor assignments, customer data, and GST invoicing.
+            This control center provides administrative control over service pricing, CMS website content, partner assignments, customer data, and GST invoicing.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -1184,7 +1184,7 @@ export const AdminDashboard: React.FC = () => {
             <div className="text-xl sm:text-2xl font-black font-mono text-sky-400 mt-1">
               {activeBookingsCount}
             </div>
-            <div className="text-[10px] text-slate-400 mt-0.5">Assigned to Technicians</div>
+            <div className="text-[10px] text-slate-400 mt-0.5">Assigned to Partners</div>
           </div>
 
           <div className="bg-slate-800/80 p-4 rounded-2xl border border-slate-700/80">
@@ -1302,7 +1302,7 @@ export const AdminDashboard: React.FC = () => {
           }`}
         >
           <FileText className="w-4 h-4" />
-          <span>Bookings & Vendors ({bookings.length})</span>
+          <span>Bookings & Partners ({bookings.length})</span>
         </button>
 
         <button
@@ -1430,7 +1430,7 @@ export const AdminDashboard: React.FC = () => {
             <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
               <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <Users className="w-4 h-4 text-amber-600" />
-                <span>Field Technicians & Capacity</span>
+                <span>Partner Management & Capacity</span>
               </h2>
 
               <div className="space-y-3">
@@ -2201,9 +2201,9 @@ export const AdminDashboard: React.FC = () => {
         <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Project Bookings & Vendor Delegation</h2>
+              <h2 className="text-lg font-bold text-slate-900">Project Bookings & Partner Assignment</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Assign jobs to field technicians, update milestones, and prepare official quotations.
+                Assign jobs to KlickKar Partners, update milestones, and prepare official quotations.
               </p>
             </div>
 
@@ -2287,7 +2287,7 @@ export const AdminDashboard: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100 text-xs">
                     <div>
                       <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-                        Assigned Vendor / Technician
+                        Assigned KlickKar Partner
                       </label>
                       <select
                         value={b.assignedProviderId || ''}
@@ -2879,7 +2879,7 @@ export const AdminDashboard: React.FC = () => {
                 <span>Role-Based Access Control (RBAC) & Accounts</span>
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Manage all three separate login levels: Administrators, Field Vendors, and Customers.
+                Manage role-based access for Administrators, KlickKar Partners, and Customers.
               </p>
             </div>
             <button
@@ -2929,7 +2929,7 @@ export const AdminDashboard: React.FC = () => {
                             : 'bg-blue-50 text-blue-700 border-blue-200'
                         }`}
                       >
-                        {u.role === 'provider' ? 'Vendor' : u.role}
+                        {u.role === 'provider' ? 'KlickKar Partner' : u.role}
                       </span>
                     </td>
                     <td className="p-3">
@@ -3452,7 +3452,7 @@ export const AdminDashboard: React.FC = () => {
                   onChange={(e) => setNewUserRole(e.target.value as UserRole)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold"
                 >
-                  <option value="provider">Vendor / Field Technician</option>
+                  <option value="provider">KlickKar Partner</option>
                   <option value="customer">Customer</option>
                 </select>
               </div>
