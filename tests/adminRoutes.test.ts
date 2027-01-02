@@ -1462,7 +1462,7 @@ test('admin user list serializes only allowlisted public account fields', async 
       'camel-session-token-must-not-leak',
     ]) assert.equal(body.includes(secret), false, `Admin user list must not expose ${secret}`);
     assert.match(statements.find((sql) => sql.includes('FROM user_accounts')) || '',
-      /SELECT u\\.id, u\\.email, u\\.full_name, u\\.phone, u\\.company_name, u\\.role, u\\.status, u\\.created_at, u\\.last_login_at/i);
+      /SELECT u\.id, u\.email, u\.full_name, u\.phone, u\.company_name, u\.role, u\.status, u\.created_at, u\.last_login_at/i);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
