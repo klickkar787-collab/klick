@@ -85,7 +85,7 @@ function getSiteVisitPhotoObjectPath(config: StorageConfig, bookingId: string, p
   if (!isStorageUuid(bookingId) || !isStorageUuid(photoId)) {
     throw new Error('Site visit photo identifier is invalid.');
   }
-  const prefix = config.endpoint.pathname.replace(/\\/+$/, '');
+  const prefix = config.endpoint.pathname.replace(/\/+$/, '');
   return `${prefix}/${awsEncodeSegment(config.bucket)}/site-visit-photos/${awsEncodeSegment(bookingId)}/${awsEncodeSegment(photoId)}`;
 }
 
