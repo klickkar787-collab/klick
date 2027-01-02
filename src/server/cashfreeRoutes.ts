@@ -95,7 +95,10 @@ export function resolvePendingCashfreeOrderAction(
     if (typeof paymentSessionId !== 'string' || !paymentSessionId.trim() || !gatewayMatches) return 'reconcile';
     return 'reuse';
   }
-  return 'expired';
+  // Cashfree can move an EXPIRED order to PAID during an in-flight payment TTL.
+  // TERMINATION_REQUESTED is also transitional; only confirmed TERMINATED unlocks a new order.
+  if (orderStatus === 'TERMINATED') return 'expired';
+  return 'reconcile';
 }
 
 export function isCashfreeWebhookTimestampFresh(timestamp: string, nowMs = Date.now(), toleranceMs = 5 * 60 * 1000): boolean {
