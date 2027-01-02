@@ -62,7 +62,7 @@ export function isCashfreeINROrderAmountSupported(amount: unknown): boolean {
 }
 
 export function cashfreeWebhookShouldRetrySettlement(kind: string): boolean {
-  return kind !== 'paid' && kind !== 'already_paid';
+  return kind !== 'paid' && kind !== 'already_paid' && kind !== 'duplicate_payment';
 }
 
 export function isCashfreeSettlementConfirmed(kind: string): boolean {
@@ -183,8 +183,56 @@ async function settleVerifiedCashfreePayment(pool: Pool, orderId: string, verifi
       await client.query('ROLLBACK'); return { kind: 'amount_mismatch' as const };
     }
     if (payment.status === 'Paid') {
+      const currentMetadata = payment.metadata && typeof payment.metadata === 'object' && !Array.isArray(payment.metadata)
+        ? payment.metadata as Record<string, unknown> : {};
+      const primaryPaymentId = typeof currentMetadata.cashfreePaymentId === 'string'
+        ? currentMetadata.cashfreePaymentId.trim() : '';
+      const duplicatePaymentIds = Array.isArray(currentMetadata.cashfreeDuplicatePaymentIds)
+        ? currentMetadata.cashfreeDuplicatePaymentIds.filter((value): value is string => typeof value === 'string')
+        : [];
+      const incomingPaymentId = typeof cfPaymentId === 'string' ? cfPaymentId.trim() : '';
+
+      // A verification request may settle the order before its SUCCESS webhook supplies
+      // the provider payment ID. Attach that first ID without counting the invoice twice.
+      if (!incomingPaymentId || !primaryPaymentId || primaryPaymentId === incomingPaymentId) {
+        if (incomingPaymentId && !primaryPaymentId) {
+          const metadata = { ...currentMetadata, cashfreePaymentId: incomingPaymentId };
+          await client.query(
+            `UPDATE payment_records SET transaction_reference=COALESCE($2,transaction_reference),
+             metadata=$3::jsonb,updated_at=now() WHERE id=$1`,
+            [payment.id, incomingPaymentId, JSON.stringify(metadata)],
+          );
+        }
+        await client.query('COMMIT');
+        return { kind: 'already_paid' as const, invoiceId: payment.invoice_id };
+      }
+
+      // Distinct SUCCESS payment IDs for an already-paid order are separate payment
+      // attempts. Persist each once for manual duplicate-payment/refund reconciliation;
+      // never add the amount to the invoice or overwrite its primary transaction reference.
+      if (!duplicatePaymentIds.includes(incomingPaymentId)) {
+        const metadata = {
+          ...currentMetadata,
+          cashfreeDuplicatePaymentIds: [...duplicatePaymentIds, incomingPaymentId],
+        };
+        await client.query(
+          `UPDATE payment_records SET metadata=$2::jsonb,updated_at=now() WHERE id=$1`,
+          [payment.id, JSON.stringify(metadata)],
+        );
+        await client.query(
+          `INSERT INTO audit_log (actor_user_id,action,entity_type,entity_id,metadata)
+           VALUES (NULL,'payment.cashfree_duplicate_success_detected','payment_record',$1,$2::jsonb)`,
+          [payment.id, JSON.stringify({
+            invoiceId: payment.invoice_id,
+            orderId,
+            primaryCfPaymentId: primaryPaymentId,
+            duplicateCfPaymentId: incomingPaymentId,
+            amount: verifiedAmount,
+          })],
+        );
+      }
       await client.query('COMMIT');
-      return { kind: 'already_paid' as const, invoiceId: payment.invoice_id };
+      return { kind: 'duplicate_payment' as const, invoiceId: payment.invoice_id };
     }
     const paidResult = await client.query(
       `SELECT COALESCE(SUM(amount),0) AS paid FROM payment_records
@@ -564,7 +612,10 @@ export function createCashfreeRouter(pool: Pool | null): Router {
         console.error('Cashfree webhook could not settle verified order:', result.kind);
         return res.status(409).json({ received: false });
       }
-      return res.status(200).json({ received: true });
+      return res.status(200).json({
+        received: true,
+        ...(result.kind === 'duplicate_payment' ? { duplicatePaymentDetected: true } : {}),
+      });
     } catch (error) {
       console.error('Cashfree webhook processing failed:', error instanceof Error ? error.name : 'UnknownError');
       return res.status(500).json({ received: false });
