@@ -193,6 +193,20 @@ export interface GSTInvoice {
   paidAmount?: number;
 }
 
+export type SiteVisitProposalStatus = 'pending' | 'confirmed' | 'declined';
+
+export interface BookingSiteVisitProposal {
+  visitDate: string;
+  timeSlot: string;
+  notes: string;
+  status: SiteVisitProposalStatus;
+  requestedAt: string;
+  requestedBy: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  reviewNotes?: string;
+}
+
 export interface Booking {
   id: string;
   bookingNumber: string;
@@ -219,6 +233,7 @@ export interface Booking {
   statusNotes?: string;
   progressPercentage?: number;
   images?: string[];
+  siteVisitProposal?: BookingSiteVisitProposal;
   // Payment tracking & Terms
   paymentStatus: PaymentStatus;
   paidAmount: number;
