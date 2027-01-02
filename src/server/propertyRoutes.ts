@@ -402,6 +402,30 @@ export function createPropertyRouter(pool: Pool | null, maxRateLimitEntries = 10
     }
   });
 
+  router.get('/enquiries/assigned', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  }, requireAuthenticated(pool, 'provider'), async (_req: Request, res: Response) => {
+    try {
+      // The authenticated session is the only source of the assignee ID.
+      // Never accept a provider/user ID from query parameters for this endpoint.
+      const result = await pool.query(
+        `SELECT l.id, l.name, l.phone, l.service_required, l.location, l.budget,
+                l.status, l.source, l.created_at, l.updated_at
+         FROM leads l
+         WHERE l.assigned_to = $1
+           AND l.source IN ('property_marketplace', 'ai_chat', 'contact_form')
+         ORDER BY l.created_at DESC, l.id DESC
+         LIMIT 200`,
+        [res.locals.authUser.id],
+      );
+      return res.json({ leads: result.rows });
+    } catch (error) {
+      console.error('Assigned partner leads read failed:', error instanceof Error ? error.name : 'UnknownError');
+      return res.status(503).json({ error: 'Unable to load assigned leads.' });
+    }
+  });
+
   router.get('/enquiries/admin', (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
