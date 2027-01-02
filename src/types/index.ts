@@ -1,5 +1,7 @@
 export type UserRole = 'customer' | 'provider' | 'admin';
 
+export type PartnerType = 'vendor' | 'technician' | 'field_sales';
+
 export type BookingStatus =
   | 'Requested'
   | 'Under Review'
@@ -261,6 +263,7 @@ export interface ServiceProvider {
   experienceYears: number;
   status: 'Active' | 'Busy' | 'Offline';
   panNumber: string;
+  partnerType?: PartnerType;
 }
 
 export interface AIChatMessage {
@@ -341,6 +344,7 @@ export interface UserAccount {
   createdAt: string;
   lastLogin?: string;
   providerSpecialization?: string[];
+  partnerType?: PartnerType;
 }
 
 export interface OfferItem {
