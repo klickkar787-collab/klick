@@ -179,3 +179,43 @@ test('profile avatar read falls back to the selected illustrated avatar when no 
     assert.equal(response.headers.get('location'), '/assets/avatars/female.svg');
   }, pool, storage);
 });
+test('profile avatar storage failures return generic unavailable responses without exposing backend details', async () => {
+  const pool = makePool();
+  const privateBackendDetail = 'S3 authorization failed for secret-key-value';
+  const storage: ProfileAvatarStorage = {
+    put: async () => {
+      throw new Error(privateBackendDetail);
+    },
+    get: async () => {
+      throw new Error(privateBackendDetail);
+    },
+  };
+
+  await withAvatarServer(async (baseUrl) => {
+    const read = await fetch(`${baseUrl}/api/auth/profile/avatar`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=customer-session` },
+    });
+    assert.equal(read.status, 503);
+    assert.match(read.headers.get('cache-control') || '', /no-store/);
+    const readBody = await read.text();
+    assert.deepEqual(JSON.parse(readBody), { error: 'Profile photo is temporarily unavailable.' });
+    assert.equal(readBody.includes(privateBackendDetail), false);
+
+    const upload = await fetch(`${baseUrl}/api/auth/profile/avatar`, {
+      method: 'PUT',
+      headers: {
+        Origin: baseUrl,
+        Cookie: `${SESSION_COOKIE_NAME}=customer-session`,
+        'Content-Type': 'image/jpeg',
+      },
+      body: jpeg,
+    });
+    assert.equal(upload.status, 503);
+    assert.match(upload.headers.get('cache-control') || '', /no-store/);
+    const uploadBody = await upload.text();
+    assert.deepEqual(JSON.parse(uploadBody), {
+      error: 'Profile photo upload is temporarily unavailable. Please try again later.',
+    });
+    assert.equal(uploadBody.includes(privateBackendDetail), false);
+  }, pool, storage);
+});
