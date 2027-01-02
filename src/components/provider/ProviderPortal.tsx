@@ -46,10 +46,10 @@ export const ProviderPortal: React.FC = () => {
             <Lock className="w-8 h-8" />
           </div>
           <span className="text-xs font-mono font-bold text-amber-700 bg-amber-50 px-3 py-1 rounded-full uppercase tracking-wider border border-amber-200">
-            Password Protected Vendor Desk
+            KlickKar Partner Portal
           </span>
           <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mt-3">
-            Vendor & Technician Authentication Required
+            KlickKar Partner Authentication Required
           </h2>
           <p className="text-slate-600 text-sm max-w-lg mx-auto mt-2 mb-8">
             Partner portal access for job assignments, technical specifications and milestone updates. Payout features will appear when the verified payout workflow is enabled.
@@ -61,13 +61,13 @@ export const ProviderPortal: React.FC = () => {
               className="w-full sm:w-auto bg-amber-600 hover:bg-amber-700 text-white font-bold px-6 py-3 rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <Wrench className="w-4 h-4" />
-              <span>Log In as Vendor</span>
+              <span>Log In as KlickKar Partner</span>
             </button>
           </div>
 
           {import.meta.env.DEV && (
             <div className="mt-8 pt-6 border-t border-slate-100 max-w-md mx-auto">
-              <p className="text-xs text-slate-500 mb-2 font-medium">Demo Vendor Account:</p>
+              <p className="text-xs text-slate-500 mb-2 font-medium">Demo KlickKar Partner Account:</p>
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 flex items-center justify-between">
                 <div>
                   <span className="font-bold text-slate-900">Rajesh Sharma</span> (Fabrication Lead)
@@ -128,7 +128,7 @@ export const ProviderPortal: React.FC = () => {
 
   if (!currentUser || (currentUser.role !== 'provider' && currentUser.role !== 'admin')) return unauthorizedPortal;
 
-  // Strict vendor data isolation: only jobs assigned to this specific vendor
+  // Strict partner data isolation: only jobs assigned to this specific partner
   const myAssignedJobs = bookings.filter((b) => {
     if (currentUser.role === 'admin') return true;
     return b.assignedProviderId === vendorId || (!!matchedProvider && b.assignedProviderId === matchedProvider.id);
@@ -306,7 +306,7 @@ export const ProviderPortal: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-mono font-bold text-amber-400 uppercase tracking-wider bg-amber-950 px-2 py-0.5 rounded border border-amber-800">
-                KlickKar Service Partner
+                KlickKar Partner
               </span>
               <span className="text-xs text-slate-400">Account: {currentUser.email}</span>
             </div>
