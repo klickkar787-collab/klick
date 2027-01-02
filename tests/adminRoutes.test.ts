@@ -989,6 +989,7 @@ test('admin provider creation rolls back the account when provider profile creat
 
 test('admin provider creation commits the account, provider profile, and audit record together', async () => {
   const statements: string[] = [];
+  const statementValues: Array<{ sql: string; values?: unknown[] }> = [];
   let releaseCalls = 0;
   const adminRow = {
     id: actorId,
@@ -1016,8 +1017,9 @@ test('admin provider creation commits the account, provider profile, and audit r
   const pool = {
     query: async () => ({ rows: [adminRow] }),
     connect: async () => ({
-      query: async (sql: string) => {
+      query: async (sql: string, values?: unknown[]) => {
         statements.push(sql);
+        statementValues.push({ sql, values });
         if (sql.includes('INSERT INTO user_accounts')) return { rows: [createdProvider], rowCount: 1 };
         return { rows: [], rowCount: 1 };
       },
@@ -1047,6 +1049,7 @@ test('admin provider creation commits the account, provider profile, and audit r
         password: 'a-long-provider-password',
         phone: '+91 99999 99999',
         role: 'provider',
+        partnerType: 'field_sales',
       }),
     });
     assert.equal(response.status, 201);
@@ -1054,6 +1057,10 @@ test('admin provider creation commits the account, provider profile, and audit r
     const payload = await response.json();
     assert.equal(payload.user.id, adminId);
     assert.equal(payload.user.role, 'provider');
+    assert.equal(payload.user.partnerType, 'field_sales');
+    const providerProfileValues = statementValues.find((item) => item.sql.includes('INSERT INTO service_providers'))?.values;
+    assert.ok(providerProfileValues);
+    assert.equal(JSON.parse(String(providerProfileValues[4])).partnerType, 'field_sales');
     const begin = statements.indexOf('BEGIN');
     const accountInsert = statements.findIndex((sql) => sql.includes('INSERT INTO user_accounts'));
     const profileInsert = statements.findIndex((sql) => sql.includes('INSERT INTO service_providers'));
@@ -1177,6 +1184,14 @@ test('admin account creation rejects privileged or invalid roles before opening 
         name: 'Attempted Privileged User', email: 'attempt@example.test',
         password: 'a-long-test-password', role,
       })),
+      {
+        name: 'Invalid Partner Type', email: 'bad-partner-type@example.test',
+        password: 'a-long-test-password', role: 'provider', partnerType: 'finance',
+      },
+      {
+        name: 'Customer With Partner Type', email: 'bad-customer-type@example.test',
+        password: 'a-long-test-password', role: 'customer', partnerType: 'field_sales',
+      },
       {
         name: 'Oversized Phone', email: 'phone@example.test',
         password: 'a-long-test-password', role: 'customer', phone: '9'.repeat(41),
