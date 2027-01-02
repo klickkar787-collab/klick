@@ -1748,7 +1748,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('The booking could not be found. Refresh and try again.');
     }
     let proposal: BookingSiteVisitProposal;
-    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(bookingId)) {
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bookingId)) {
       const response = await fetch(`/api/workflows/bookings/${encodeURIComponent(bookingId)}/site-visit-proposal/review`, {
         method: 'PATCH',
         credentials: 'same-origin',
