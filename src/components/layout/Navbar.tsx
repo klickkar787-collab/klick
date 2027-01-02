@@ -392,7 +392,7 @@ export const Navbar: React.FC = () => {
                   {currentUser.role === 'customer' && <User className="w-3 h-3 text-blue-400" />}
                   <span className="max-w-[120px] truncate">{currentUser.name}</span>
                   <span className="text-[10px] opacity-75 uppercase">
-                    ({currentUser.role === 'provider' ? 'Vendor' : currentUser.role})
+                    ({currentUser.role === 'provider' ? 'KlickKar Partner' : currentUser.role})
                   </span>
                 </button>
 
@@ -444,7 +444,7 @@ export const Navbar: React.FC = () => {
                       className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-amber-50 hover:text-amber-700 flex items-center gap-2 cursor-pointer font-bold"
                     >
                       <Wrench className="w-3.5 h-3.5 text-amber-600" />
-                      <span>Vendor / Tech Desk</span>
+                      <span>KlickKar Partner Portal</span>
                     </button>
                     <button
                       onClick={() => {
@@ -671,7 +671,7 @@ export const Navbar: React.FC = () => {
                 }}
                 className="min-h-10 bg-amber-50 text-amber-800 text-[11px] sm:text-xs font-bold px-2 py-2 rounded-lg text-center"
               >
-                Vendor Login
+                KlickKar Partner Login
               </button>
               <button
                 type="button"
