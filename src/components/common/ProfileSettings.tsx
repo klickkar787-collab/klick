@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import type { ProfileAvatarPreset } from '../../types';
 import { UserRound, X, Save, Camera } from 'lucide-react';
@@ -26,6 +26,13 @@ export const ProfileSettings: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoRevision, setPhotoRevision] = useState(0);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const avatarImageUrl = currentUser?.avatarUrl
+    ? `${currentUser.avatarUrl}?v=${photoRevision}`
+    : avatarAsset(currentUser?.avatarPreset);
 
   useEffect(() => {
     if (!open || !currentUser) return;
@@ -35,9 +42,51 @@ export const ProfileSettings: React.FC = () => {
     setAvatarPreset(currentUser.avatarPreset || 'neutral');
     setError('');
     setSuccess('');
+    setPhotoRevision((revision) => revision + 1);
   }, [open, currentUser?.id]);
 
   if (!currentUser || (currentUser.role !== 'customer' && currentUser.role !== 'provider')) return null;
+
+  const handlePhotoSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    const supportedTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    if (!supportedTypes.has(file.type)) {
+      setError('Choose a JPG, PNG, or WebP image.');
+      input.value = '';
+      return;
+    }
+    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      setError('Profile photos must be 5 MB or smaller.');
+      input.value = '';
+      return;
+    }
+
+    setUploadingPhoto(true);
+    setError('');
+    setSuccess('');
+    try {
+      const response = await fetch('/api/auth/profile/avatar', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': file.type },
+        body: file,
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.success !== true) {
+        throw new Error(payload?.error || 'Profile photo upload failed. Please try again.');
+      }
+      setPhotoRevision(Date.now());
+      setSuccess('Profile photo updated successfully.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to upload profile photo.');
+    } finally {
+      setUploadingPhoto(false);
+      input.value = '';
+    }
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -68,7 +117,7 @@ export const ProfileSettings: React.FC = () => {
         className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20"
       >
         <span className="h-8 w-8 overflow-hidden rounded-full border border-white/40 bg-white/90">
-          <img src={avatarAsset(currentUser.avatarPreset)} alt="" className="h-full w-full object-cover" />
+          <img src={avatarImageUrl} alt="" className="h-full w-full object-cover" />
         </span>
         <UserRound className="h-4 w-4" />
         Edit Profile
@@ -81,7 +130,7 @@ export const ProfileSettings: React.FC = () => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="kk-profile-title"
-            className="my-auto flex translate-y-[0.5in] max-h-[min(62dvh,26rem)] w-full max-w-sm flex-col overflow-hidden rounded-xl bg-white p-3 shadow-2xl"
+            className="kk-profile-settings-dialog my-auto flex translate-y-[0.5in] max-h-[min(74dvh,38rem)] w-full max-w-sm flex-col overflow-hidden rounded-xl bg-white p-3 shadow-2xl"
           >
             <div className="mb-2 flex shrink-0 items-start justify-between gap-2">
               <div>
@@ -134,12 +183,35 @@ export const ProfileSettings: React.FC = () => {
                 </div>
               </fieldset>
 
-              <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                  <Camera className="h-4 w-4" />
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
+                  <Camera className="h-4 w-4 text-slate-700" />
                   Use your own photo
                 </div>
-                <p className="mt-0.5 text-[10px] leading-snug text-slate-500">Photo upload is not enabled yet because secure persistent profile-image storage is not configured. Your selected avatar works without uploading a photo.</p>
+                <div className="mt-2 flex items-center gap-3">
+                  <img src={avatarImageUrl} alt="Current profile photo" className="h-14 w-14 shrink-0 rounded-full border border-slate-300 bg-white object-cover" />
+                  <div className="min-w-0">
+                    <input
+                      ref={photoInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      aria-label="Choose a profile photo"
+                      className="sr-only"
+                      onChange={handlePhotoSelected}
+                      disabled={saving || uploadingPhoto}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => photoInputRef.current?.click()}
+                      disabled={saving || uploadingPhoto}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {uploadingPhoto ? 'Uploading…' : 'Choose photo'}
+                    </button>
+                    <p className="mt-1 text-[11px] leading-snug text-slate-600">JPG, PNG or WebP · Maximum 5 MB</p>
+                  </div>
+                </div>
+                <p className="mt-2 text-[11px] leading-snug text-slate-600">Your photo is stored privately and shown only when you are signed in.</p>
               </div>
 
               {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
@@ -147,7 +219,7 @@ export const ProfileSettings: React.FC = () => {
               </div>
               <div className="flex shrink-0 flex-row justify-end gap-2 border-t border-slate-100 bg-white pt-2">
                 <button type="button" disabled={saving} onClick={() => setOpen(false)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Close</button>
-                <button type="submit" disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">
+                <button type="submit" disabled={saving || uploadingPhoto} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">
                   <Save className="h-4 w-4" /> {saving ? 'Saving…' : 'Save Profile'}
                 </button>
               </div>
