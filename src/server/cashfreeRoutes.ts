@@ -173,7 +173,7 @@ export function isVerifiedCashfreePaymentForOrder(
   const paymentAmount = Number(payment.payment_amount);
   const orderAmount = Number(payment.order_amount);
   const expected = Number(expectedAmount);
-  return /^\\d{1,20}$/.test(cfPaymentId)
+  return /^\d{1,20}$/.test(cfPaymentId)
     && payment.cf_payment_id === cfPaymentId
     && payment.order_id === orderId
     && payment.payment_status === 'SUCCESS'
@@ -633,7 +633,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
     const cfPaymentId = payload?.data?.payment?.cf_payment_id;
     if (typeof orderId !== 'string' || !/^kk_\d{10,16}_[a-f0-9]{16}$/.test(orderId)) return res.status(400).end();
     if (paymentStatus !== 'SUCCESS') return res.status(200).json({ received: true });
-    if (typeof cfPaymentId !== 'string' || !/^\\d{1,20}$/.test(cfPaymentId)) {
+    if (typeof cfPaymentId !== 'string' || !/^\d{1,20}$/.test(cfPaymentId)) {
       return res.status(409).json({ received: false });
     }
     try {
