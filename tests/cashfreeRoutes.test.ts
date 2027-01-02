@@ -1053,6 +1053,120 @@ test('Cashfree verification refuses a gateway-paid amount that exceeds the remai
   }
 });
 
+test('Cashfree webhook retries uncaptured or mismatched payment details without touching the database', async () => {
+  const envKeys = ['CASHFREE_ENABLED', 'CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY', 'CASHFREE_ENV', 'PUBLIC_APP_URL'] as const;
+  const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
+  const secret = 'sandbox-webhook-test-secret';
+  process.env.CASHFREE_ENABLED = 'true';
+  process.env.CASHFREE_APP_ID = 'sandbox-app-id';
+  process.env.CASHFREE_SECRET_KEY = secret;
+  process.env.CASHFREE_ENV = 'sandbox';
+  process.env.PUBLIC_APP_URL = 'https://klickkar-security-staging.onrender.com';
+
+  const originalFetch = globalThis.fetch;
+  const orderId = 'kk_1766000000000_abcdef0123456789';
+  const gatewayOrder = {
+    order_id: orderId, order_status: 'PAID', order_currency: 'INR', order_amount: 125.5,
+  };
+  const invalidPayments: Record<string, Record<string, unknown> | 'gateway_error'> = {
+    '444444444444': {
+      cf_payment_id: '444444444444', order_id: orderId, payment_status: 'SUCCESS',
+      is_captured: false, payment_currency: 'INR', order_currency: 'INR',
+      order_amount: 125.5, payment_amount: 125.5,
+    },
+    '555555555555': {
+      cf_payment_id: '555555555555', order_id: 'another-order', payment_status: 'SUCCESS',
+      is_captured: true, payment_currency: 'INR', order_currency: 'INR',
+      order_amount: 125.5, payment_amount: 125.5,
+    },
+    '666666666666': {
+      cf_payment_id: '666666666666', order_id: orderId, payment_status: 'SUCCESS',
+      is_captured: true, payment_currency: 'INR', order_currency: 'INR',
+      order_amount: 125.51, payment_amount: 125.5,
+    },
+    '777777777777': 'gateway_error',
+  };
+  let paymentLookups = 0;
+  let databaseTouches = 0;
+  const pool = {
+    connect: async () => { databaseTouches += 1; throw new Error('Invalid provider payment details must not open a settlement transaction.'); },
+    query: async () => { databaseTouches += 1; throw new Error('Invalid provider payment details must not query the database.'); },
+  } as any;
+
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    assert.equal(init?.method, 'GET');
+    assert.equal(init?.redirect, 'error');
+    if (url === 'https://sandbox.cashfree.com/pg/orders/' + orderId) {
+      return { ok: true, json: async () => gatewayOrder } as Response;
+    }
+    const prefix = 'https://sandbox.cashfree.com/pg/orders/' + orderId + '/payments/';
+    if (url.startsWith(prefix)) {
+      paymentLookups += 1;
+      const id = url.slice(prefix.length);
+      const payload = invalidPayments[id];
+      if (payload === 'gateway_error') {
+        return { ok: false, json: async () => ({ message: 'sandbox unavailable' }) } as Response;
+      }
+      if (!payload) throw new Error('Unexpected payment ID lookup: ' + id);
+      return { ok: true, json: async () => payload } as Response;
+    }
+    throw new Error('Unexpected Cashfree URL: ' + url);
+  }) as typeof fetch;
+
+  const app = express();
+  app.use(express.json({
+    verify: (req, _res, buffer) => { (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer); },
+  }));
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cashfree payment verification rejection server');
+
+  const sendWebhook = async (paymentId: string) => {
+    const timestamp = String(Date.now());
+    const webhookBody = Buffer.from(JSON.stringify({
+      type: 'PAYMENT_SUCCESS_WEBHOOK',
+      data: {
+        order: { order_id: orderId },
+        payment: { payment_status: 'SUCCESS', cf_payment_id: paymentId },
+      },
+    }));
+    const signature = createHmac('sha256', secret).update(timestamp).update(webhookBody).digest('base64');
+    return originalFetch('http://127.0.0.1:' + address.port + '/api/cashfree/webhook', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-webhook-timestamp': timestamp,
+        'x-webhook-signature': signature,
+      },
+      body: webhookBody,
+    });
+  };
+
+  try {
+    for (const paymentId of ['444444444444', '555555555555', '666666666666']) {
+      const response = await sendWebhook(paymentId);
+      assert.equal(response.status, 409, 'uncaptured, wrong-order and wrong-order-amount responses remain retryable');
+      assert.deepEqual(await response.json(), { received: false });
+    }
+    const unavailable = await sendWebhook('777777777777');
+    assert.equal(unavailable.status, 500, 'Cashfree API errors must not be acknowledged as processed');
+    assert.deepEqual(await unavailable.json(), { received: false });
+    assert.equal(paymentLookups, 4);
+    assert.equal(databaseTouches, 0, 'no provider detail mismatch or gateway API failure can reach settlement');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    globalThis.fetch = originalFetch;
+    for (const key of envKeys) {
+      const value = previousEnv.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 test('Cashfree webhook verifies a signed success event and settles only after gateway order verification', async () => {
   const envKeys = ['CASHFREE_ENABLED', 'CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY', 'CASHFREE_ENV', 'PUBLIC_APP_URL'] as const;
   const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
