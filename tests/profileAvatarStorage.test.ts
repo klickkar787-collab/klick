@@ -57,9 +57,9 @@ test('private avatar upload uses a path-style S3 request with a scoped SigV4 sig
     const headers = requestInit?.headers as Record<string, string>;
     assert.equal(headers['content-type'], 'image/png');
     assert.equal(headers['x-amz-content-sha256'], createHash('sha256').update(samplePng).digest('hex'));
-    assert.match(headers['x-amz-date'], /^\\d{8}T\\d{6}Z$/);
-    assert.match(headers.Authorization, /^AWS4-HMAC-SHA256 Credential=staging-access-key\\//);
-    assert.match(headers.Authorization, /ap-southeast-1\\/s3\\/aws4_request/);
+    assert.match(headers['x-amz-date'], /^\d{8}T\d{6}Z$/);
+    assert.match(headers.Authorization, /^AWS4-HMAC-SHA256 Credential=staging-access-key\//);
+    assert.match(headers.Authorization, /ap-southeast-1\/s3\/aws4_request/);
     assert.match(headers.Authorization, /Signature=[a-f0-9]{64}$/);
     assert.equal(Buffer.from(requestInit?.body as Uint8Array).compare(samplePng), 0);
   } finally {
