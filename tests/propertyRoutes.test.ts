@@ -1943,3 +1943,91 @@ test('public property marketplace only queries published listings that are avail
   }
 });
 
+
+
+test('provider assigned leads endpoint returns only leads assigned to the authenticated provider', async () => {
+  const providerId = '123e4567-e89b-42d3-a456-426614174099';
+  const leadRows = [{
+    id: '123e4567-e89b-42d3-a456-426614174001',
+    name: 'Test Customer',
+    phone: '9876543210',
+    service_required: '6x6 Guard Cabin',
+    location: 'Noida Sector 64',
+    budget: '50000',
+    status: 'New',
+    source: 'contact_form',
+    created_at: new Date('2027-01-02T10:00:00.000Z'),
+    updated_at: new Date('2027-01-02T10:00:00.000Z'),
+  }];
+  let leadQuery: { sql: string; values?: unknown[] } | null = null;
+  const providerUser = {
+    id: providerId,
+    email: 'partner@example.test',
+    full_name: 'Test Partner',
+    phone: null,
+    company_name: null,
+    avatar_preset: null,
+    role: 'provider',
+    status: 'active',
+    created_at: new Date('2026-12-18T00:00:00.000Z'),
+    last_login_at: null,
+  };
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [providerUser], rowCount: 1 };
+      leadQuery = { sql, values };
+      return { rows: leadRows, rowCount: leadRows.length };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/assigned?providerId=123e4567-e89b-42d3-a456-426614174000`, {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=test-session` },
+    });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+    const body = await response.json() as { leads: Array<{ id: string; name: string }> };
+    assert.deepEqual(body.leads.map((lead) => lead.id), [leadRows[0].id]);
+    assert.equal(body.leads[0].name, 'Test Customer');
+    assert.ok(leadQuery);
+    assert.match(leadQuery.sql, /WHERE l\.assigned_to = \$1/);
+    assert.match(leadQuery.sql, /l\.source IN \('property_marketplace', 'ai_chat', 'contact_form'\)/);
+    assert.deepEqual(leadQuery.values, [providerId]);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('provider assigned leads endpoint rejects unauthenticated access before querying leads', async () => {
+  let leadQueries = 0;
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM user_sessions')) return { rows: [], rowCount: 0 };
+      leadQueries += 1;
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/properties', createPropertyRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start property test server');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  try {
+    const response = await fetch(`${baseUrl}/api/properties/enquiries/assigned`);
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get('cache-control') || '', /no-store/);
+    assert.equal(leadQueries, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
