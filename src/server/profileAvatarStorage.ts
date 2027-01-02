@@ -140,7 +140,7 @@ async function sendStorageRequest(
   return fetch(signed.url, {
     method,
     headers: signed.headers,
-    ...(method === 'PUT' ? { body: body || Buffer.alloc(0) } : {}),
+    ...(method === 'PUT' ? { body: new Uint8Array(body || Buffer.alloc(0)) } : {}),
     redirect: 'error',
     signal: AbortSignal.timeout(15_000),
   });
