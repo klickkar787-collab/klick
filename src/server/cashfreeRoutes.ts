@@ -113,6 +113,27 @@ export function verifyCashfreeWebhookSignature(signature: string, timestamp: str
   } catch { return false; }
 }
 
+function readPersistedCashfreeOrderRequest(
+  metadata: unknown,
+  orderId: string,
+  expectedAmount: unknown,
+): Record<string, unknown> | null {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return null;
+  const payload = (metadata as Record<string, unknown>).cashfreeCreateOrderPayload;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  const request = payload as Record<string, unknown>;
+  const amount = Number(request.order_amount);
+  const expected = Number(expectedAmount);
+  if (request.order_id !== orderId || request.order_currency !== 'INR'
+    || !Number.isFinite(amount) || !Number.isFinite(expected)
+    || Math.round(amount * 100) !== Math.round(expected * 100)) return null;
+  const customer = request.customer_details;
+  const orderMeta = request.order_meta;
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)
+    || !orderMeta || typeof orderMeta !== 'object' || Array.isArray(orderMeta)) return null;
+  return request;
+}
+
 export async function cashfreeFetch(config: { appId: string; secretKey: string; environment: string; publicUrl: string; baseUrl: string }, path: string, init?: RequestInit) {
   const headers = new Headers(init?.headers);
   // Caller-supplied headers may add metadata, but cannot replace gateway credentials or API defaults.
@@ -291,6 +312,25 @@ export function createCashfreeRouter(pool: Pool | null): Router {
         }
         return res.status(status).json(body);
       };
+      const persistPaymentSession = async (paymentId: string, orderId: string, sessionId: string) => {
+        await db.query('BEGIN');
+        transactionOpen = true;
+        try {
+          const update = await db.query(
+            `UPDATE payment_records
+             SET metadata=COALESCE(metadata,'{}'::jsonb) || $2::jsonb,updated_at=now()
+             WHERE id=$1 AND metadata->>'cashfreeOrderId'=$3`,
+            [paymentId, JSON.stringify({ cashfreePaymentSessionId: sessionId }), orderId],
+          );
+          if (update.rowCount !== 1) throw new Error('Cashfree payment record could not be updated.');
+          await db.query('COMMIT');
+          transactionOpen = false;
+        } catch (error) {
+          await db.query('ROLLBACK').catch(() => undefined);
+          transactionOpen = false;
+          throw error;
+        }
+      };
       const invoiceResult = await db.query(
         `SELECT i.id,i.invoice_number,i.booking_id,i.total,i.customer_user_id,i.status,i.payment_status,
           COALESCE(i.metadata->>'customerPhone',b.customer_phone,u.phone,'') AS customer_phone
@@ -304,7 +344,7 @@ export function createCashfreeRouter(pool: Pool | null): Router {
         return await respond(409, { error: 'Only an issued invoice with an outstanding balance can be paid online.' });
       }
       const pendingResult = await db.query(
-        `SELECT id,amount,metadata FROM payment_records
+        `SELECT id,amount,idempotency_key,metadata FROM payment_records
          WHERE invoice_id=$1 AND payment_mode='Cashfree' AND status='Pending'
          ORDER BY created_at DESC LIMIT 1`, [invoiceId]);
       const pendingPayment = pendingResult.rows[0];
@@ -317,9 +357,42 @@ export function createCashfreeRouter(pool: Pool | null): Router {
             error: 'An earlier payment attempt needs verification before another checkout can start. Please contact support.',
           });
         }
+
+        // A gateway order may exist even if the previous HTTP response timed out.
+        // Replay only with the original committed UUID and exact original request body.
+        const savedRequest = readPersistedCashfreeOrderRequest(
+          pendingPayment.metadata, pendingOrderId, pendingPayment.amount,
+        );
+        const savedIdempotencyKey = typeof pendingPayment.idempotency_key === 'string'
+          ? pendingPayment.idempotency_key : '';
+        if (!pendingSessionId && UUID.test(savedIdempotencyKey) && savedRequest) {
+          // Finish the invoice row transaction before making the network request. The advisory lock
+          // is session-scoped and remains held on this connection.
+          await db.query('COMMIT');
+          transactionOpen = false;
+          const retriedOrder = await cashfreeFetch(config, '/orders', {
+            method: 'POST',
+            headers: { 'x-idempotency-key': savedIdempotencyKey },
+            body: JSON.stringify(savedRequest),
+          });
+          if (retriedOrder.order_id !== pendingOrderId
+            || typeof retriedOrder.payment_session_id !== 'string' || !retriedOrder.payment_session_id) {
+            return res.status(502).json({
+              error: 'The earlier checkout is still being verified. Please retry shortly or contact support.',
+            });
+          }
+          await persistPaymentSession(String(pendingPayment.id), pendingOrderId, retriedOrder.payment_session_id);
+          return res.status(200).json({
+            orderId: pendingOrderId, paymentSessionId: retriedOrder.payment_session_id,
+            environment: config.environment, reused: true,
+          });
+        }
+
         const existingOrder = await cashfreeFetch(config, `/orders/${encodeURIComponent(pendingOrderId)}`, { method: 'GET' });
+        const recoveredSessionId = pendingSessionId
+          || (typeof existingOrder.payment_session_id === 'string' ? existingOrder.payment_session_id : '');
         const action = resolvePendingCashfreeOrderAction(
-          pendingOrderId, pendingSessionId, existingOrder.order_status,
+          pendingOrderId, recoveredSessionId, existingOrder.order_status,
           existingOrder.order_id, existingOrder.order_currency, existingOrder.order_amount, pendingPayment.amount,
         );
         if (action === 'settle') {
@@ -334,8 +407,13 @@ export function createCashfreeRouter(pool: Pool | null): Router {
           return await respond(409, { error: 'This invoice payment has already completed. Refresh your invoice to see the verified status.' }, true);
         }
         if (action === 'reuse') {
+          if (!pendingSessionId && recoveredSessionId) {
+            await db.query('COMMIT');
+            transactionOpen = false;
+            await persistPaymentSession(String(pendingPayment.id), pendingOrderId, recoveredSessionId);
+          }
           return await respond(200, {
-            orderId: pendingOrderId, paymentSessionId: pendingSessionId,
+            orderId: pendingOrderId, paymentSessionId: recoveredSessionId,
             environment: config.environment, reused: true,
           }, true);
         }
@@ -356,30 +434,24 @@ export function createCashfreeRouter(pool: Pool | null): Router {
       if (!/^\d{10}$/.test(phone)) return await respond(400, { error: 'A valid 10-digit customer phone number is required on the account.' });
 
       const orderId = `kk_${Date.now()}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+      const idempotencyKey = randomUUID();
       const baseUrl = config.publicUrl;
-      const order = await cashfreeFetch(config, '/orders', {
-        method: 'POST',
-        body: JSON.stringify({
-          order_id: orderId,
-          order_amount: outstanding,
-          order_currency: 'INR',
-          customer_details: {
-            customer_id: String(user.id),
-            customer_phone: phone,
-            customer_email: String(user.email || ''),
-            customer_name: String(user.name || 'KlickKar Customer').slice(0, 100),
-          },
-          order_expiry_time: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
-          order_meta: {
-            return_url: `${baseUrl}/?cashfree_order_id={order_id}`,
-            notify_url: `${baseUrl}/api/cashfree/webhook`,
-          },
-          order_note: `KlickKar invoice ${String(invoice.invoice_number)}`,
-        }),
-      });
-      if (order.order_id !== orderId || typeof order.payment_session_id !== 'string' || !order.payment_session_id) {
-        return await respond(502, { error: 'Cashfree did not return a valid checkout session.' });
-      }
+      // Persist a minimal, exact request snapshot so retries cannot drift when account details change.
+      const orderRequest = {
+        order_id: orderId,
+        order_amount: outstanding,
+        order_currency: 'INR',
+        customer_details: {
+          customer_id: String(user.id),
+          customer_phone: phone,
+        },
+        order_expiry_time: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+        order_meta: {
+          return_url: `${baseUrl}/?cashfree_order_id={order_id}`,
+          notify_url: `${baseUrl}/api/cashfree/webhook`,
+        },
+        order_note: `KlickKar invoice ${String(invoice.invoice_number)}`,
+      };
       const paymentId = randomUUID();
       const receiptNumber = `KK-REC-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
       await db.query(
@@ -388,18 +460,35 @@ export function createCashfreeRouter(pool: Pool | null): Router {
            idempotency_key,metadata)
          VALUES ($1,$2,$3,$4,$5,$6,'INR','Cashfree','Pending',$7,$8::jsonb)`,
         [paymentId, receiptNumber, invoice.booking_id, invoiceId, user.id, outstanding,
-          `cashfree:${orderId}`, JSON.stringify({
-            cashfreeOrderId: orderId, cashfreePaymentSessionId: order.payment_session_id,
+          idempotencyKey, JSON.stringify({
+            cashfreeOrderId: orderId, cashfreeCreateOrderPayload: orderRequest,
             invoiceNumber: invoice.invoice_number, gateway: 'Cashfree',
           })]);
-      return await respond(201, {
+      // Commit the stable order ID, exact payload and UUID before the outbound gateway request.
+      // The session-level invoice advisory lock remains held after this row transaction commits.
+      await db.query('COMMIT');
+      transactionOpen = false;
+
+      const order = await cashfreeFetch(config, '/orders', {
+        method: 'POST',
+        headers: { 'x-idempotency-key': idempotencyKey },
+        body: JSON.stringify(orderRequest),
+      });
+      if (order.order_id !== orderId || typeof order.payment_session_id !== 'string' || !order.payment_session_id) {
+        return res.status(502).json({ error: 'Cashfree did not return a valid checkout session.' });
+      }
+      await persistPaymentSession(paymentId, orderId, order.payment_session_id);
+      return res.status(201).json({
         orderId, paymentSessionId: order.payment_session_id,
         environment: config.environment,
-      }, true);
+      });
     } catch (error) {
       console.error('Cashfree order creation failed:', error instanceof Error ? error.name : 'UnknownError');
-      // Roll back the invoice row lock before releasing the dedicated session.
-      if (checkoutLock) await checkoutLock.client.query('ROLLBACK').catch(() => undefined);
+      // Roll back only an active row transaction. A committed Pending order survives gateway timeouts.
+      if (checkoutLock && transactionOpen) {
+        await checkoutLock.client.query('ROLLBACK').catch(() => undefined);
+        transactionOpen = false;
+      }
       return res.status(502).json({ error: 'Could not start online checkout. No payment was recorded as successful.' });
     } finally {
       await checkoutLock?.release().catch(() => undefined);

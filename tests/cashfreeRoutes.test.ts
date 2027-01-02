@@ -29,6 +29,7 @@ test('Cashfree API requests refuse redirects and protect gateway credentials fro
       headers: new Headers({
         'x-client-secret': 'untrusted-override',
         'x-custom-trace': 'trace-123',
+        'x-idempotency-key': '123e4567-e89b-42d3-a456-426614174099',
       }),
     });
 
@@ -39,6 +40,7 @@ test('Cashfree API requests refuse redirects and protect gateway credentials fro
     assert.equal(headers.get('x-client-secret'), 'test-secret');
     assert.equal(headers.get('x-api-version'), '2025-01-01');
     assert.equal(headers.get('x-custom-trace'), 'trace-123');
+    assert.equal(headers.get('x-idempotency-key'), '123e4567-e89b-42d3-a456-426614174099');
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -1034,7 +1036,7 @@ test('Cashfree checkout happy path creates only a pending INR record and release
           customer_phone: '+91 98765 43210',
         }], rowCount: 1 };
       }
-      if (sql.includes('SELECT id,amount,metadata FROM payment_records')) return { rows: [], rowCount: 0 };
+      if (sql.includes('SELECT id,amount,idempotency_key,metadata FROM payment_records')) return { rows: [], rowCount: 0 };
       if (sql.includes('SELECT COALESCE(SUM(amount),0) AS paid')) {
         assert.deepEqual(values, [invoiceId]);
         return { rows: [{ paid: '25.25' }], rowCount: 1 };
@@ -1042,6 +1044,12 @@ test('Cashfree checkout happy path creates only a pending INR record and release
       if (sql.includes('INSERT INTO payment_records')) {
         insertedValues = values;
         assert.match(sql, /'INR','Cashfree','Pending'/);
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE payment_records') && sql.includes("metadata->>'cashfreeOrderId'")) {
+        assert.equal(values?.[0], insertedValues?.[0]);
+        const patch = JSON.parse(String(values?.[1])) as Record<string, unknown>;
+        assert.equal(patch.cashfreePaymentSessionId, 'sandbox-session-placeholder');
         return { rows: [], rowCount: 1 };
       }
       if (sql.includes('pg_advisory_unlock')) {
@@ -1071,6 +1079,9 @@ test('Cashfree checkout happy path creates only a pending INR record and release
     assert.equal(url, 'https://sandbox.cashfree.com/pg/orders');
     assert.equal(init?.method, 'POST');
     assert.equal(init?.redirect, 'error');
+    const headers = new Headers(init?.headers);
+    assert.match(headers.get('x-idempotency-key') || '', /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    assert.ok(transaction.includes('COMMIT'), 'the Pending order must commit before the Cashfree request');
     gatewayRequest = {
       url,
       init,
@@ -1132,14 +1143,22 @@ test('Cashfree checkout happy path creates only a pending INR record and release
     assert.equal(insertedValues?.[3], invoiceId);
     assert.equal(insertedValues?.[4], customerId);
     assert.equal(insertedValues?.[5], 74.75);
-    assert.equal(insertedValues?.[6], 'cashfree:' + String(body.orderId));
-    const metadata = JSON.parse(String(insertedValues?.[7])) as Record<string, unknown>;
+    const idempotencyKey = String(insertedValues?.[6] || '');
+    assert.match(idempotencyKey, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    assert.equal(new Headers(gatewayRequest?.init?.headers).get('x-idempotency-key'), idempotencyKey);
+    const metadata = JSON.parse(String(insertedValues?.[7])) as Record<string, any>;
     assert.equal(metadata.cashfreeOrderId, body.orderId);
-    assert.equal(metadata.cashfreePaymentSessionId, 'sandbox-session-placeholder');
     assert.equal(metadata.gateway, 'Cashfree');
+    assert.equal(metadata.cashfreeCreateOrderPayload?.order_id, body.orderId);
+    assert.equal(metadata.cashfreeCreateOrderPayload?.order_amount, 74.75);
+    assert.equal(metadata.cashfreeCreateOrderPayload?.customer_details?.customer_phone, '9876543210');
+    assert.equal(Object.hasOwn(metadata.cashfreeCreateOrderPayload?.customer_details || {}, 'customer_email'), false);
+    assert.equal(Object.hasOwn(metadata, 'cashfreePaymentSessionId'), false,
+      'the payment session is stored only after Cashfree responds');
 
     assert.ok(transaction.includes('BEGIN'));
-    assert.ok(transaction.includes('COMMIT'));
+    assert.ok(transaction.filter((sql) => sql === 'COMMIT').length >= 2,
+      'the pending order and later session update use separate commits');
     assert.equal(transaction.some((sql) => sql.includes("UPDATE payment_records SET status='Paid'")), false,
       'checkout creation must never mark a payment as successful');
     assert.ok(transaction.some((sql) => sql.includes('pg_try_advisory_lock')));
@@ -1208,7 +1227,7 @@ test('Cashfree checkout reuses a matching active pending order without creating 
           customer_phone: '9876543210',
         }], rowCount: 1 };
       }
-      if (sql.includes('SELECT id,amount,metadata FROM payment_records')) {
+      if (sql.includes('SELECT id,amount,idempotency_key,metadata FROM payment_records')) {
         assert.deepEqual(values, [invoiceId]);
         return { rows: [{
           id: 'existing-pending-payment',
@@ -1293,6 +1312,165 @@ test('Cashfree checkout reuses a matching active pending order without creating 
     assert.ok(transaction.includes('COMMIT'));
     assert.ok(transaction.some((sql) => sql.includes('pg_advisory_unlock')));
     assert.equal(released, true, 'the dedicated invoice-lock session must always be released');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    globalThis.fetch = originalFetch;
+    for (const key of envKeys) {
+      const value = previousEnv.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+
+test('Cashfree checkout recovers a gateway timeout with the same persisted order ID, payload and UUID', async () => {
+  const envKeys = ['CASHFREE_ENABLED', 'CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY', 'CASHFREE_ENV', 'PUBLIC_APP_URL'] as const;
+  const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
+  process.env.CASHFREE_ENABLED = 'true';
+  process.env.CASHFREE_APP_ID = 'sandbox-app-id';
+  process.env.CASHFREE_SECRET_KEY = 'sandbox-test-secret';
+  process.env.CASHFREE_ENV = 'sandbox';
+  process.env.PUBLIC_APP_URL = 'https://klickkar-security-staging.onrender.com';
+
+  const originalFetch = globalThis.fetch;
+  const token = createSessionToken();
+  const customerId = '123e4567-e89b-42d3-a456-426614174000';
+  const invoiceId = '123e4567-e89b-42d3-a456-426614174001';
+  const bookingId = '123e4567-e89b-42d3-a456-426614174002';
+  const user = {
+    id: customerId, email: 'customer@example.com', full_name: 'Test Customer',
+    phone: '9876543210', company_name: null, role: 'customer', status: 'active',
+    created_at: new Date(), last_login_at: null,
+  };
+  const transaction: string[] = [];
+  let pendingPayment: Record<string, any> | null = null;
+  let insertCount = 0;
+  let simulatedRemoteOrderCreated = false;
+  const gatewayAttempts: Array<{ body: string; key: string }> = [];
+  let released = false;
+
+  const client = {
+    query: async (sql: string, values?: unknown[]) => {
+      transaction.push(sql);
+      if (sql.includes('pg_try_advisory_lock')) {
+        assert.deepEqual(values, ['klickkar:cashfree-checkout:' + invoiceId]);
+        return { rows: [{ locked: true }], rowCount: 1 };
+      }
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [], rowCount: 1 };
+      if (sql.includes('SELECT i.id,i.invoice_number,i.booking_id,i.total,i.customer_user_id')) {
+        return { rows: [{
+          id: invoiceId, invoice_number: 'KK-INV-STAGING-RETRY', booking_id: bookingId,
+          total: '100.00', customer_user_id: customerId, status: 'Issued',
+          payment_status: 'Unpaid', customer_phone: '9876543210',
+        }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT id,amount,idempotency_key,metadata FROM payment_records')) {
+        return { rows: pendingPayment ? [pendingPayment] : [], rowCount: pendingPayment ? 1 : 0 };
+      }
+      if (sql.includes('SELECT COALESCE(SUM(amount),0) AS paid')) {
+        return { rows: [{ paid: '0.00' }], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO payment_records')) {
+        insertCount += 1;
+        pendingPayment = {
+          id: values?.[0], amount: values?.[5], idempotency_key: values?.[6],
+          metadata: JSON.parse(String(values?.[7])),
+        };
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE payment_records') && sql.includes("metadata->>'cashfreeOrderId'")) {
+        assert.ok(pendingPayment);
+        const patch = JSON.parse(String(values?.[1])) as Record<string, unknown>;
+        pendingPayment.metadata = { ...pendingPayment.metadata, ...patch };
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes('pg_advisory_unlock')) {
+        assert.deepEqual(values, ['klickkar:cashfree-checkout:' + invoiceId]);
+        return { rows: [{ pg_advisory_unlock: true }], rowCount: 1 };
+      }
+      throw new Error('Unexpected database query in Cashfree timeout-retry test: ' + sql);
+    },
+    release: () => { released = true; },
+  };
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM user_sessions s')) {
+        assert.equal(values?.[0], hashSessionToken(token));
+        return { rows: [user], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO rate_limit_counters')) return { rows: [{ hit_count: 1 }], rowCount: 1 };
+      throw new Error('Unexpected pool query in Cashfree timeout-retry test: ' + sql);
+    },
+    connect: async () => client,
+  } as any;
+
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    assert.equal(String(input), 'https://sandbox.cashfree.com/pg/orders');
+    assert.equal(init?.method, 'POST');
+    assert.equal(init?.redirect, 'error');
+    assert.ok(transaction.includes('COMMIT'), 'the local Pending payment must commit before contacting Cashfree');
+    const body = String(init?.body || '');
+    const key = new Headers(init?.headers).get('x-idempotency-key') || '';
+    assert.match(key, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    gatewayAttempts.push({ body, key });
+    if (gatewayAttempts.length === 1) {
+      simulatedRemoteOrderCreated = true;
+      throw new Error('simulated socket timeout after Cashfree accepted the order');
+    }
+    assert.equal(simulatedRemoteOrderCreated, true);
+    return {
+      ok: true,
+      json: async () => ({
+        order_id: JSON.parse(body).order_id,
+        payment_session_id: 'sandbox-recovered-session',
+      }),
+    } as Response;
+  }) as typeof fetch;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/cashfree', createCashfreeRouter(pool));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not start Cashfree timeout-retry test server');
+  const origin = 'http://127.0.0.1:' + address.port;
+
+  try {
+    const request = () => originalFetch(origin + '/api/cashfree/orders', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: origin,
+        Cookie: SESSION_COOKIE_NAME + '=' + token,
+      },
+      body: JSON.stringify({ invoiceId }),
+    });
+    const firstResponse = await request();
+    assert.equal(firstResponse.status, 502);
+    assert.ok(simulatedRemoteOrderCreated);
+    assert.ok(pendingPayment, 'the precommitted Pending payment must survive the gateway timeout');
+    assert.equal(insertCount, 1);
+    assert.equal(Object.hasOwn(pendingPayment.metadata, 'cashfreePaymentSessionId'), false);
+
+    const secondResponse = await request();
+    assert.equal(secondResponse.status, 200);
+    assert.deepEqual(await secondResponse.json(), {
+      orderId: pendingPayment.metadata.cashfreeOrderId,
+      paymentSessionId: 'sandbox-recovered-session',
+      environment: 'sandbox',
+      reused: true,
+    });
+    assert.equal(gatewayAttempts.length, 2);
+    assert.equal(gatewayAttempts[1].body, gatewayAttempts[0].body,
+      'retry must replay the exact request body persisted before the first gateway call');
+    assert.equal(gatewayAttempts[1].key, gatewayAttempts[0].key,
+      'retry must reuse the original persisted idempotency UUID');
+    assert.equal(insertCount, 1, 'retry must not create another payment row');
+    assert.equal(pendingPayment.metadata.cashfreePaymentSessionId, 'sandbox-recovered-session');
+    assert.equal(transaction.filter((sql) => sql.includes('INSERT INTO payment_records')).length, 1);
+    assert.equal(released, true, 'invoice advisory lock connections are released');
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     globalThis.fetch = originalFetch;
