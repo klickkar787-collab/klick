@@ -1259,12 +1259,12 @@ test('Cashfree webhook records a distinct successful payment ID without settling
       gatewayReads += 1;
       return { ok: true, json: async () => gatewayOrder } as Response;
     }
-    if (url === 'https://sandbox.cashfree.com/pg/orders/' + orderId + '/payments/333333333333') {
+    if (url === 'https://sandbox.cashfree.com/pg/orders/' + orderId + '/payments/222222222222') {
       paymentReads += 1;
       return {
         ok: true,
         json: async () => ({
-          cf_payment_id: '333333333333', order_id: orderId, payment_status: 'SUCCESS',
+          cf_payment_id: '222222222222', order_id: orderId, payment_status: 'SUCCESS',
           payment_currency: 'INR', order_currency: 'INR', order_amount: 125.5, payment_amount: 125.5,
         }),
       } as Response;
@@ -1357,6 +1357,7 @@ test('Cashfree webhook does not overwrite a failed payment record when the order
   const queries: string[] = [];
   let released = false;
   let gatewayReads = 0;
+  let paymentReads = 0;
   const client = {
     query: async (sql: string, values?: unknown[]) => {
       queries.push(sql);
@@ -1380,11 +1381,24 @@ test('Cashfree webhook does not overwrite a failed payment record when the order
   };
   const pool = { connect: async () => client } as any;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    assert.equal(String(input), 'https://sandbox.cashfree.com/pg/orders/' + orderId);
+    const url = String(input);
     assert.equal(init?.method, 'GET');
     assert.equal(init?.redirect, 'error');
-    gatewayReads += 1;
-    return { ok: true, json: async () => gatewayOrder } as Response;
+    if (url === 'https://sandbox.cashfree.com/pg/orders/' + orderId) {
+      gatewayReads += 1;
+      return { ok: true, json: async () => gatewayOrder } as Response;
+    }
+    if (url === 'https://sandbox.cashfree.com/pg/orders/' + orderId + '/payments/333333333333') {
+      paymentReads += 1;
+      return {
+        ok: true,
+        json: async () => ({
+          cf_payment_id: '333333333333', order_id: orderId, payment_status: 'SUCCESS',
+          payment_currency: 'INR', order_currency: 'INR', order_amount: 125.5, payment_amount: 125.5,
+        }),
+      } as Response;
+    }
+    throw new Error('Unexpected Cashfree URL in terminal payment-state test: ' + url);
   }) as typeof fetch;
 
   const app = express();
