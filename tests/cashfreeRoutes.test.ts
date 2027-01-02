@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import express from 'express';
-import { acquireInvoiceCheckoutLock, cashfreeFetch, cashfreeWebhookShouldRetrySettlement, isCashfreeSettlementConfirmed, cashfreeVerificationStatus, resolvePendingCashfreeOrderAction, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl } from '../src/server/cashfreeRoutes.ts';
+import { acquireInvoiceCheckoutLock, cashfreeFetch, cashfreeWebhookShouldRetrySettlement, isCashfreeSettlementConfirmed, cashfreeVerificationStatus, resolvePendingCashfreeOrderAction, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl, isCashfreeINROrderAmountSupported } from '../src/server/cashfreeRoutes.ts';
 import { createSessionToken, hashSessionToken } from '../src/server/authCrypto.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
@@ -44,6 +44,17 @@ test('Cashfree API requests refuse redirects and protect gateway credentials fro
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('Cashfree INR orders enforce the gateway minimum amount before order creation', () => {
+  assert.equal(isCashfreeINROrderAmountSupported(0.99), false);
+  assert.equal(isCashfreeINROrderAmountSupported(0.01), false);
+  assert.equal(isCashfreeINROrderAmountSupported(0), false);
+  assert.equal(isCashfreeINROrderAmountSupported(1), true);
+  assert.equal(isCashfreeINROrderAmountSupported(1.01), true);
+  assert.equal(isCashfreeINROrderAmountSupported(100.25), true);
+  assert.equal(isCashfreeINROrderAmountSupported(Number.NaN), false);
+  assert.equal(isCashfreeINROrderAmountSupported(Number.POSITIVE_INFINITY), false);
 });
 
 test('Cashfree webhook signature verifies timestamp plus exact raw body', () => {

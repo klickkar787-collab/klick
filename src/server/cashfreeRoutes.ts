@@ -56,6 +56,11 @@ export async function lockBookingForCashfreeReconciliation(client: PoolClient, b
   await client.query('SELECT id FROM bookings WHERE id=$1 FOR UPDATE', [bookingId]);
 }
 
+export function isCashfreeINROrderAmountSupported(amount: unknown): boolean {
+  const value = Number(amount);
+  return Number.isFinite(value) && value >= 1;
+}
+
 export function cashfreeWebhookShouldRetrySettlement(kind: string): boolean {
   return kind !== 'paid' && kind !== 'already_paid';
 }
@@ -431,6 +436,11 @@ export function createCashfreeRouter(pool: Pool | null): Router {
          WHERE invoice_id=$1 AND status IN ('Paid','Partially Paid')`, [invoiceId]);
       const outstanding = Math.round((Number(invoice.total) - Number(paidResult.rows[0].paid)) * 100) / 100;
       if (!Number.isFinite(outstanding) || outstanding <= 0) return await respond(409, { error: 'No outstanding invoice balance remains.' });
+      if (!isCashfreeINROrderAmountSupported(outstanding)) {
+        return await respond(409, {
+          error: 'Cashfree online checkout requires a minimum outstanding INR balance of ₹1.00. Please contact KlickKar support for assistance.',
+        });
+      }
       const phone = String(invoice.customer_phone || '').replace(/[^0-9]/g, '').slice(-10);
       if (!/^\d{10}$/.test(phone)) return await respond(400, { error: 'A valid 10-digit customer phone number is required on the account.' });
 
