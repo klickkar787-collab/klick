@@ -27,7 +27,7 @@ test('GST invoice UI prevents manual Paid statuses that must come from recorded 
 
 import express from 'express';
 import type { Pool } from 'pg';
-import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, exceedsCashOnSiteJobLimit, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasValidInvoiceAggregateTotals, hasMatchingGstStateOfSupply, hasMatchingGstTypeForPlaceOfSupply, hasValidQuotationInvoiceItems, hasValidQuotationInvoiceTotals, hasValidQuotationApprovalTotal, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
+import { createWorkflowRouter, resolveBookingProgress, resolveCashOnSitePolicy, exceedsCashOnSiteJobLimit, parseLeadConversionInput, parsePaymentInput, parseQuoteInput, parseBookingStatusInput, parseBookingSiteVisitProposalInput, parseBookingSiteVisitReviewInput, isSamePaymentRequest, isValidInvoiceGstBreakdown, hasValidInvoiceAggregateTotals, hasMatchingGstStateOfSupply, hasMatchingGstTypeForPlaceOfSupply, hasValidQuotationInvoiceItems, hasValidQuotationInvoiceTotals, hasValidQuotationApprovalTotal, hasPendingCashfreeCheckout, lockPaymentIdempotencyKey, canProviderSetBookingStatus, canProviderTransitionBookingStatus, lockActiveProviderForAssignment, canRejectQuotation, canApproveQuotationForBooking, canAssignProviderToBooking, lockBookingForPaymentReconciliation, bookingStatusAfterQuotationSent, bookingStatusAfterQuotationApproved } from '../src/server/workflowRoutes.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 import { OFFICIAL_COMPANY_DETAILS } from '../src/data/companyDetails.ts';
 import { isValidGstPlaceOfSupply } from '../src/utils/gstStateCodes.ts';
@@ -264,6 +264,34 @@ test('booking status parser rejects oversized notes instead of silently truncati
   });
   assert.equal(parseBookingStatusInput({ status: 'In Progress', notes: 'x'.repeat(2000) })?.notes?.length, 2000);
   assert.equal(parseBookingStatusInput({ status: 'In Progress', progress: 101 }), null);
+});
+
+test('Partner site visit proposal parser accepts only future India dates and approved time windows', () => {
+  assert.deepEqual(parseBookingSiteVisitProposalInput({
+    visitDate: '2099-04-19',
+    timeSlot: '09:00-12:00',
+    notes: '  Please arrange gate access.  ',
+  }), {
+    visitDate: '2099-04-19',
+    timeSlot: '09:00-12:00',
+    notes: 'Please arrange gate access.',
+  });
+  assert.equal(parseBookingSiteVisitProposalInput({ visitDate: '2020-01-01', timeSlot: '09:00-12:00' }), null);
+  assert.equal(parseBookingSiteVisitProposalInput({ visitDate: '2099-02-30', timeSlot: '09:00-12:00' }), null);
+  assert.equal(parseBookingSiteVisitProposalInput({ visitDate: '2099-04-19', timeSlot: '08:00-09:00' }), null);
+  assert.equal(parseBookingSiteVisitProposalInput({ visitDate: '2099-04-19', timeSlot: '09:00-12:00', notes: 'x'.repeat(801) }), null);
+  assert.equal(parseBookingSiteVisitProposalInput([]), null);
+});
+
+test('Admin site visit review parser accepts only confirm or decline decisions', () => {
+  assert.deepEqual(parseBookingSiteVisitReviewInput({ decision: 'confirmed', notes: 'Confirmed with customer.' }), {
+    decision: 'confirmed',
+    notes: 'Confirmed with customer.',
+  });
+  assert.deepEqual(parseBookingSiteVisitReviewInput({ decision: 'declined' }), { decision: 'declined', notes: '' });
+  assert.equal(parseBookingSiteVisitReviewInput({ decision: 'pending' }), null);
+  assert.equal(parseBookingSiteVisitReviewInput({ decision: 'confirmed', notes: 'x'.repeat(501) }), null);
+  assert.equal(parseBookingSiteVisitReviewInput([]), null);
 });
 
 test('custom invoice aggregate totals stay bounded and reconcile', () => {
