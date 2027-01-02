@@ -207,6 +207,15 @@ export interface BookingSiteVisitProposal {
   reviewNotes?: string;
 }
 
+export interface BookingSiteVisitPhoto {
+  id: string;
+  contentType: 'image/jpeg' | 'image/png' | 'image/webp';
+  size: number;
+  caption: string;
+  uploadedAt: string;
+  uploadedBy: string;
+}
+
 export interface Booking {
   id: string;
   bookingNumber: string;
@@ -234,6 +243,7 @@ export interface Booking {
   progressPercentage?: number;
   images?: string[];
   siteVisitProposal?: BookingSiteVisitProposal;
+  siteVisitPhotos?: BookingSiteVisitPhoto[];
   // Payment tracking & Terms
   paymentStatus: PaymentStatus;
   paidAmount: number;
