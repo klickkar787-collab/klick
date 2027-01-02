@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
 import express from 'express';
-import { acquireInvoiceCheckoutLock, cashfreeFetch, cashfreeWebhookShouldRetrySettlement, isCashfreeSettlementConfirmed, cashfreeVerificationStatus, resolvePendingCashfreeOrderAction, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl, isCashfreeINROrderAmountSupported } from '../src/server/cashfreeRoutes.ts';
+import { acquireInvoiceCheckoutLock, cashfreeFetch, isVerifiedCashfreePaymentForOrder, cashfreeWebhookShouldRetrySettlement, isCashfreeSettlementConfirmed, cashfreeVerificationStatus, resolvePendingCashfreeOrderAction, createCashfreeRouter, verifyCashfreeWebhookSignature, lockBookingForCashfreeReconciliation, isCashfreeWebhookTimestampFresh, validateCashfreePublicUrl, isCashfreeINROrderAmountSupported } from '../src/server/cashfreeRoutes.ts';
 import { createSessionToken, hashSessionToken } from '../src/server/authCrypto.ts';
 import { SESSION_COOKIE_NAME } from '../src/server/authRoutes.ts';
 
@@ -44,6 +44,30 @@ test('Cashfree API requests refuse redirects and protect gateway credentials fro
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test('Cashfree payment-by-ID verification requires matching order, ID, INR currency, SUCCESS status and exact amounts', () => {
+  const payment = {
+    cf_payment_id: '123456789012',
+    order_id: 'kk_1766000000000_abcdef0123456789',
+    payment_status: 'SUCCESS',
+    payment_currency: 'INR',
+    order_currency: 'INR',
+    order_amount: 125.5,
+    payment_amount: 125.5,
+  };
+  const orderId = 'kk_1766000000000_abcdef0123456789';
+  assert.equal(isVerifiedCashfreePaymentForOrder(payment, orderId, '123456789012', 125.5), true);
+  assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, cf_payment_id: '999999999999' }, orderId, '123456789012', 125.5), false);
+  assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, order_id: 'another-order' }, orderId, '123456789012', 125.5), false);
+  assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, payment_status: 'PENDING' }, orderId, '123456789012', 125.5), false);
+  assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, payment_currency: 'USD' }, orderId, '123456789012', 125.5), false);
+  assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, order_currency: 'USD' }, orderId, '123456789012', 125.5), false);
+  assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, order_amount: 125.49 }, orderId, '123456789012', 125.5), false);
+  assert.equal(isVerifiedCashfreePaymentForOrder({ ...payment, payment_amount: 125.49 }, orderId, '123456789012', 125.5), false);
+  assert.equal(isVerifiedCashfreePaymentForOrder(payment, orderId, 'not-numeric', 125.5), false);
+  assert.equal(isVerifiedCashfreePaymentForOrder(payment, orderId, '123456789012', Number.NaN), false);
 });
 
 test('Cashfree INR orders enforce the gateway minimum amount before order creation', () => {
@@ -1047,7 +1071,7 @@ test('Cashfree webhook verifies a signed success event and settles only after ga
     type: 'PAYMENT_SUCCESS_WEBHOOK',
     data: {
       order: { order_id: orderId },
-      payment: { payment_status: 'SUCCESS', cf_payment_id: 'cf-payment-123' },
+      payment: { payment_status: 'SUCCESS', cf_payment_id: '123456789012' },
     },
   }));
   const signature = createHmac('sha256', secret).update(timestamp).update(webhookBody).digest('base64');
@@ -1087,11 +1111,21 @@ test('Cashfree webhook verifies a signed success event and settles only after ga
   const pool = { connect: async () => client } as any;
 
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    if (String(input).startsWith('https://sandbox.cashfree.com/pg/orders/')) {
-      assert.equal(init?.method, 'GET');
-      assert.equal(init?.redirect, 'error');
-      gatewayVerified = true;
+    const url = String(input);
+    assert.equal(init?.method, 'GET');
+    assert.equal(init?.redirect, 'error');
+    if (url === `https://sandbox.cashfree.com/pg/orders/${orderId}`) {
       return { ok: true, json: async () => gatewayOrder } as Response;
+    }
+    if (url === `https://sandbox.cashfree.com/pg/orders/${orderId}/payments/123456789012`) {
+      gatewayVerified = true;
+      return {
+        ok: true,
+        json: async () => ({
+          cf_payment_id: '123456789012', order_id: orderId, payment_status: 'SUCCESS',
+          payment_currency: 'INR', order_currency: 'INR', order_amount: 125.5, payment_amount: 125.5,
+        }),
+      } as Response;
     }
     return originalFetch(input, init);
   }) as typeof fetch;
@@ -1126,7 +1160,7 @@ test('Cashfree webhook verifies a signed success event and settles only after ga
     assert.ok(transaction.some((sql) => sql.includes('INSERT INTO audit_log')));
     assert.equal(transaction.at(-1), 'COMMIT');
     const paymentUpdateIndex = transaction.findIndex((sql) => sql.includes("UPDATE payment_records SET status='Paid'"));
-    assert.equal(transactionValues[paymentUpdateIndex]?.[1], 'cf-payment-123');
+    assert.equal(transactionValues[paymentUpdateIndex]?.[1], '123456789012');
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     globalThis.fetch = originalFetch;
@@ -1160,7 +1194,7 @@ test('Cashfree webhook records a distinct successful payment ID without settling
   };
   const paymentMetadata: Record<string, unknown> = {
     cashfreeOrderId: orderId,
-    cashfreePaymentId: 'cf-payment-primary',
+    cashfreePaymentId: '111111111111',
   };
   let duplicateAuditWrites = 0;
   let invoiceUpdates = 0;
@@ -1206,8 +1240,8 @@ test('Cashfree webhook records a distinct successful payment ID without settling
       if (sql.includes('INSERT INTO audit_log')) {
         assert.match(sql, /payment\.cashfree_duplicate_success_detected/);
         const auditMetadata = JSON.parse(String(values?.[1])) as Record<string, unknown>;
-        assert.equal(auditMetadata.primaryCfPaymentId, 'cf-payment-primary');
-        assert.equal(auditMetadata.duplicateCfPaymentId, 'cf-payment-secondary');
+        assert.equal(auditMetadata.primaryCfPaymentId, '111111111111');
+        assert.equal(auditMetadata.duplicateCfPaymentId, '222222222222');
         duplicateAuditWrites += 1;
         return { rows: [], rowCount: 1 };
       }
@@ -1216,12 +1250,26 @@ test('Cashfree webhook records a distinct successful payment ID without settling
     release: () => { released = true; },
   };
   const pool = { connect: async () => client } as any;
+  let paymentReads = 0;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    assert.equal(String(input), 'https://sandbox.cashfree.com/pg/orders/' + orderId);
+    const url = String(input);
     assert.equal(init?.method, 'GET');
     assert.equal(init?.redirect, 'error');
-    gatewayReads += 1;
-    return { ok: true, json: async () => gatewayOrder } as Response;
+    if (url === 'https://sandbox.cashfree.com/pg/orders/' + orderId) {
+      gatewayReads += 1;
+      return { ok: true, json: async () => gatewayOrder } as Response;
+    }
+    if (url === 'https://sandbox.cashfree.com/pg/orders/' + orderId + '/payments/333333333333') {
+      paymentReads += 1;
+      return {
+        ok: true,
+        json: async () => ({
+          cf_payment_id: '333333333333', order_id: orderId, payment_status: 'SUCCESS',
+          payment_currency: 'INR', order_currency: 'INR', order_amount: 125.5, payment_amount: 125.5,
+        }),
+      } as Response;
+    }
+    throw new Error('Unexpected Cashfree URL in terminal payment-state test: ' + url);
   }) as typeof fetch;
 
   const app = express();
@@ -1240,7 +1288,7 @@ test('Cashfree webhook records a distinct successful payment ID without settling
       type: 'PAYMENT_SUCCESS_WEBHOOK',
       data: {
         order: { order_id: orderId },
-        payment: { payment_status: 'SUCCESS', cf_payment_id: 'cf-payment-secondary' },
+        payment: { payment_status: 'SUCCESS', cf_payment_id: '222222222222' },
       },
     }));
     const signature = createHmac('sha256', secret).update(timestamp).update(webhookBody).digest('base64');
@@ -1265,9 +1313,10 @@ test('Cashfree webhook records a distinct successful payment ID without settling
     assert.deepEqual(await repeated.json(), { received: true, duplicatePaymentDetected: true });
 
     assert.equal(gatewayReads, 2, 'each signed event is checked against the canonical Cashfree order');
+    assert.equal(paymentReads, 2, 'each payment ID is independently fetched and verified');
     assert.equal(duplicateAuditWrites, 1, 'the same secondary payment ID is audited only once');
-    assert.deepEqual(paymentMetadata.cashfreeDuplicatePaymentIds, ['cf-payment-secondary']);
-    assert.equal(paymentMetadata.cashfreePaymentId, 'cf-payment-primary',
+    assert.deepEqual(paymentMetadata.cashfreeDuplicatePaymentIds, ['222222222222']);
+    assert.equal(paymentMetadata.cashfreePaymentId, '111111111111',
       'the original successful payment ID remains the primary transaction reference');
     assert.equal(invoiceUpdates, 0, 'the invoice is not settled a second time');
     assert.equal(primaryPaymentSettlements, 0, 'the primary payment reference is not overwritten');
@@ -1354,7 +1403,7 @@ test('Cashfree webhook does not overwrite a failed payment record when the order
       type: 'PAYMENT_SUCCESS_WEBHOOK',
       data: {
         order: { order_id: orderId },
-        payment: { payment_status: 'SUCCESS', cf_payment_id: 'cf-payment-late' },
+        payment: { payment_status: 'SUCCESS', cf_payment_id: '333333333333' },
       },
     }));
     const signature = createHmac('sha256', secret).update(timestamp).update(webhookBody).digest('base64');
@@ -1371,6 +1420,7 @@ test('Cashfree webhook does not overwrite a failed payment record when the order
     assert.equal(response.status, 409, 'the conflicting success remains retryable for reconciliation');
     assert.deepEqual(await response.json(), { received: false });
     assert.equal(gatewayReads, 1);
+    assert.equal(paymentReads, 1);
     assert.equal(queries.filter((sql) => sql === 'ROLLBACK').length, 1);
     assert.equal(queries.some((sql) => sql === 'COMMIT'), false);
     assert.equal(queries.some((sql) => sql.startsWith('UPDATE ') || sql.startsWith('INSERT ')), false,
