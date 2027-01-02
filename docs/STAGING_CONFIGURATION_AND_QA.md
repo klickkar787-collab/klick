@@ -1,6 +1,6 @@
 # KlickKar staging configuration and QA handoff
 
-Last reviewed: 2027-01-01  
+Last reviewed: 2027-01-02  
 Scope: development branch and Render staging only. Production is intentionally out of scope.
 
 ## Current release-readiness checkpoint (2027-01-01)
@@ -38,6 +38,25 @@ The pull-request browser workflow runs the read-only role checks for each config
 ### Payment sandbox boundary
 
 Cashfree sandbox checkout, return/webhook verification, and manual-confirmation E2E are not yet verified. Do not enable or modify payment behavior, make gateway requests, or test checkout until the owner explicitly authorizes the work and verified sandbox access is available. No live payment or billing action is part of this staging checklist.
+
+#### Implemented safeguards in the current feature branch (2027-01-02)
+
+The following are source-code and automated-test findings for branch HEAD `07ac764cdc16421686d51768c597f15be9fb13d5`. They are **not** evidence of a completed Cashfree sandbox transaction:
+
+- Checkout rejects an outstanding INR amount below ₹1.00 before contacting Cashfree. An invoice-scoped PostgreSQL advisory lock serializes checkout creation. The Pending payment row, stable order ID, UUID idempotency key and exact Create Order request snapshot are committed before the gateway request; retries reuse the same key and saved request rather than creating a fresh attempt.
+- For a signed `SUCCESS` webhook, the server checks timestamp freshness and the HMAC signature over the raw request body, then retrieves the canonical order and the individual payment using `GET /orders/{order_id}/payments/{cf_payment_id}`.
+- Before opening the settlement transaction, the individual payment response must match the supplied payment ID and order ID, report `SUCCESS`, be captured, use INR for payment and order currency, have a positive payment amount, and have an order amount matching the verified Cashfree order amount. Invoice settlement then independently checks the verified order amount against the local Pending payment row. A Cashfree service fee can make `payment_amount` differ from `order_amount`; this is intentionally not treated as an invoice amount mismatch.
+- Uncaptured or mismatched payment details are rejected with HTTP 409 for reconciliation; Cashfree lookup failures return HTTP 500 so the webhook can be retried. Invalid individual payment details must not open a settlement transaction.
+- Automatic settlement is limited to local `Pending` payment rows. Repeated success for the already-settled primary payment does not settle twice. A distinct successful payment ID for an already-paid order is recorded in payment metadata and the audit log for manual duplicate-payment/refund reconciliation; it does not increase the invoice total again or overwrite the primary transaction reference.
+- The authenticated `POST /api/cashfree/verify/:orderId` flow is a separate order-level verification path; the individual-payment-ID lookup described above is performed by the signed success-webhook path. Do not describe either mocked route tests as a real gateway E2E.
+
+Automated coverage at the recorded HEAD is **525/525 tests passed** (including mocked Cashfree payment-lookup failure, uncaptured payment, wrong-order and amount-mismatch cases, plus the no-database-touch assertion). CI and staging browser/HTTP smoke success do not verify real checkout, redirect/return, Cashfree webhook delivery, settlement, or refunds.
+
+#### Cashfree API-version gate
+
+`src/server/cashfreeRoutes.ts` currently pins `x-api-version: 2025-01-01`. Cashfree's [current Payments API overview](https://cashfreepayments-d00050e9.mintlify.dev/docs/api-reference/payments/latest/overview) identifies `2026-01-01` as the latest version and lists `2025-01-01` as a previous version. The [2025-01-01 overview](https://cashfreepayments-d00050e9.mintlify.dev/docs/api-reference/payments/previous/v2025-01-01/overview) itself directs new integrations to the newer version. Keep the current pin unchanged until an authorized sandbox compatibility run covers Create Order, Get Order, Get Payment by ID, signed webhooks, idempotent retries and settlement under the proposed version. Do not switch the version solely because the docs default changed.
+
+Before any gateway test, re-check the current Render environment key names/configuration without exposing values, confirm `CASHFREE_ENV=sandbox` and the staging public URL, and obtain explicit owner authorization. Never test with production credentials or initiate a live payment.
 
 
 ## Current staging deployment handoff (2026-12-25)
